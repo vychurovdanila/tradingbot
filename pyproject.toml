@@ -1,0 +1,26 @@
+[project]
+name = "makefab-tradingbot"
+version = "0.1.0"
+description = "Makefab Trading Bot"
+requires-python = ">=3.11"
+dependencies = [
+    "ccxt",
+    "pandas",
+    "numpy",
+    "pydantic",
+    "pydantic-settings",
+    "loguru",
+    "plotly",
+    "aiohttp",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
