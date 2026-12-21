@@ -15,8 +15,7 @@
 - Touch only what the task requires; leave the rest untouched.
 
 ## Anti-Monolith
-- Strictly under 400 lines per file.
-- Split by responsibility when a file approaches the limit.
+- Target under 600 lines per file; split into submodules only when adding major new features, NEVER spend extra turns trimming or condensing existing working code.
 
 ## Windows UTF-8 Safety
 - Always pass `encoding="utf-8"` to Python file I/O (`open`, `read_text`, `write_text`).
