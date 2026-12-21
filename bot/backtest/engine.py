@@ -1,0 +1,397 @@
+"""Strategy v2.0 backtest execution engine.
+
+Event-driven engine that replays Strategy v2.0 signals bar-by-bar over the
+unified ``5m`` timeline. It enforces zero look-ahead bias (a signal confirmed
+on bar ``i-1`` is executed at bar ``i``'s ``open``), the portfolio
+``max_open_positions`` cap and a UTC daily drawdown kill-switch, and applies
+the mandatory ``0.08%`` fee + slippage per side on every entry and exit.
+
+Intrabar exits are evaluated in a fixed, conservative order on each ``5m`` bar:
+``SL`` first (worst-case), then ``TP1`` (closes half, stop -> breakeven), then
+``TP2`` (closes the rest), then the time-stop. A position that loses
+``daily_stop_pct`` of the day-start equity in UTC terms is force-closed with the
+``DAILY_STOP`` reason and blocks new entries until the next UTC day.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+from pydantic import BaseModel, ConfigDict
+
+from bot.app.core.backtest_config import BacktestConfig
+from bot.backtest.signals import compute_indicators, generate_signals
+
+__all__ = [
+    "TIME_STOP_BARS",
+    "BacktestResult",
+    "ExitReason",
+    "Side",
+    "TradeRecord",
+    "run_backtest",
+]
+
+Side = Literal["LONG", "SHORT"]
+ExitReason = Literal["SL", "TP1+TP2", "TP1+BE", "TP1+TIME", "TIME", "DAILY_STOP"]
+
+# --- strategy execution constants -----------------------------------------
+TIME_STOP_BARS: int = 24  # close a position after this many 5m bars in trade
+MIN_STOP_DIST_PCT: float = 0.005  # floor for the stop distance (0.5%)
+IMPULSE_ATR_MULT: float = 1.5  # impulse-based stop component
+ATR_PADDING_MULT: float = 0.2  # extra ATR padding on the impulse component
+WICK_STD_MULT: float = 1.0  # TP1 sits at vwap +/- this many vwap stds
+
+
+class TradeRecord(BaseModel):
+    """A single closed round-trip trade."""
+
+    model_config = ConfigDict(frozen=True)
+
+    symbol: str
+    side: Side
+    entry_time: int
+    exit_time: int
+    entry_price: float
+    exit_price: float
+    size_usd: float
+    pnl_usd: float
+    pnl_pct: float
+    exit_reason: ExitReason
+
+
+class BacktestResult(BaseModel):
+    """Aggregate outcome of a full Strategy v2.0 backtest run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    initial_deposit: float
+    final_equity: float
+    net_pnl_pct: float
+    max_drawdown_pct: float
+    win_rate: float
+    profit_factor: float
+    sharpe_ratio: float
+    total_trades: int
+    trades: list[TradeRecord]
+    equity_curve: list[tuple[int, float]]
+
+
+class _Position:
+    """Mutable in-flight position with average-cost accounting.
+
+    ``qty`` reaches ``0.0`` exactly once on the final close so the engine can
+    detect a fully-closed position via :attr:`closed`. Partial exits reduce
+    ``qty`` while accumulating realised ``pnl`` and ``fees``.
+    """
+
+    __slots__ = (
+        "bars", "entry_notional", "entry_price", "entry_time", "exit_notional",
+        "fees", "pnl", "qty", "side", "stop_price", "symbol", "tp1_done",
+        "tp1_price", "tp2_price", "vwap", "vwap_std",
+    )
+
+    def __init__(
+        self, symbol: str, side: Side, entry_time: int, entry_price: float,
+        size_usd: float, vwap: float, vwap_std: float, stop_price: float,
+        tp1_price: float, tp2_price: float, fee_rate: float,
+    ) -> None:
+        self.symbol = symbol
+        self.side = side
+        self.entry_time = entry_time
+        self.entry_price = entry_price
+        self.qty = size_usd / entry_price
+        self.vwap = vwap
+        self.vwap_std = vwap_std
+        self.stop_price = stop_price
+        self.tp1_price = tp1_price
+        self.tp2_price = tp2_price
+        self.entry_notional = size_usd
+        self.exit_notional = 0.0
+        self.bars = 0
+        self.tp1_done = False
+        # Entry fee + slippage is charged immediately on the full notional.
+        self.fees = size_usd * fee_rate
+        self.pnl = -self.fees
+
+    @property
+    def closed(self) -> bool:
+        return self.qty <= 1e-12
+
+    def _reduce(self, quantity: float, price: float, fee_rate: float) -> None:
+        """Close ``quantity`` units at ``price``, booking gross and fees."""
+        gross = (price - self.entry_price) * quantity
+        if self.side == "SHORT":
+            gross = -gross
+        fee = quantity * price * fee_rate
+        self.pnl += gross - fee
+        self.fees += fee
+        self.exit_notional += quantity * price
+        self.qty -= quantity
+
+
+def _as_float(value: object) -> float:
+    """Coerce a pandas scalar to ``float`` (``NaN`` -> ``0.0``)."""
+    number = float(value)  # type: ignore[arg-type]
+    return 0.0 if np.isnan(number) else number
+
+
+def _stop_dist_pct(entry_price: float, atr_15m: float, impulse_dist: float) -> float:
+    """Return the fractional stop distance (floored at 0.5%)."""
+    distance = min(
+        IMPULSE_ATR_MULT * atr_15m,
+        impulse_dist + ATR_PADDING_MULT * atr_15m,
+    )
+    return max(MIN_STOP_DIST_PCT, distance / entry_price)
+
+
+def _position_size(equity: float, stop_dist_pct: float, config: BacktestConfig) -> float:
+    """Return the notional size in USDT, capped by ``max_leverage``."""
+    risk_based = equity * config.risk_per_trade / stop_dist_pct
+    return min(risk_based, equity * config.max_leverage)
+
+
+def _build_position(
+    symbol: str, side: Side, bar: pd.Series, size_usd: float, config: BacktestConfig
+) -> _Position:
+    """Construct a position from the execution bar and its strategy levels."""
+    entry_price = _as_float(bar["open"])
+    vwap = _as_float(bar["vwap"])
+    vwap_std = _as_float(bar["vwap_std"])
+    atr_15m = _as_float(bar["atr_15m"])
+    impulse_dist = abs(vwap - entry_price)
+    stop_pct = _stop_dist_pct(entry_price, atr_15m, impulse_dist)
+
+    if side == "LONG":
+        stop_price = entry_price * (1.0 - stop_pct)
+        tp1_price = vwap - WICK_STD_MULT * vwap_std
+        tp2_price = vwap
+    else:
+        stop_price = entry_price * (1.0 + stop_pct)
+        tp1_price = vwap + WICK_STD_MULT * vwap_std
+        tp2_price = vwap
+
+    return _Position(
+        symbol, side, int(bar["timestamp"]), entry_price, size_usd, vwap,
+        vwap_std, stop_price, tp1_price, tp2_price, config.fee_slippage_per_side,
+    )
+
+
+def _sl_hit(position: _Position, high: float, low: float) -> bool:
+    """Whether the protective stop is touched intrabar."""
+    if position.side == "LONG":
+        return low <= position.stop_price
+    return high >= position.stop_price
+
+
+def _tp_hit(position: _Position, level: float, high: float, low: float) -> bool:
+    """Whether a take-profit level is touched intrabar."""
+    if position.side == "LONG":
+        return high >= level
+    return low <= level
+
+
+def _evaluate_exits(
+    position: _Position, bar: pd.Series, fee_rate: float, result: list[TradeRecord]
+) -> None:
+    """Apply intrabar exit rules for one bar, appending trades as they close.
+
+    Order is conservative and deterministic: ``SL`` first, then ``TP1`` (also
+    moving the stop to breakeven), then ``TP2`` on the remainder. A time-stop
+    close at the bar's ``close`` is applied when the position survives
+    :data:`TIME_STOP_BARS` bars.
+    """
+    high = _as_float(bar["high"])
+    low = _as_float(bar["low"])
+    exit_time = int(bar["timestamp"])
+
+    # 1) Stop-loss takes precedence (worst-case fill within the bar).
+    if _sl_hit(position, high, low):
+        position._reduce(position.qty, position.stop_price, fee_rate)
+        result.append(_finalise(position, exit_time, position.stop_price, "SL"))
+        return
+
+    # 2) TP1: close half, move the stop to breakeven.
+    if not position.tp1_done and _tp_hit(position, position.tp1_price, high, low):
+        half = position.qty * 0.5
+        position._reduce(half, position.tp1_price, fee_rate)
+        position.tp1_done = True
+        position.stop_price = position.entry_price
+
+    # 3) TP2: close the remaining half at vwap.
+    if position.tp1_done and _tp_hit(position, position.tp2_price, high, low):
+        position._reduce(position.qty, position.tp2_price, fee_rate)
+        result.append(_finalise(position, exit_time, position.tp2_price, "TP1+TP2"))
+        return
+
+    # 4) Time-stop: close the remainder at the bar close after N bars.
+    if position.bars >= TIME_STOP_BARS:
+        close = _as_float(bar["close"])
+        position._reduce(position.qty, close, fee_rate)
+        reason: ExitReason = "TP1+TIME" if position.tp1_done else "TIME"
+        result.append(_finalise(position, exit_time, close, reason))
+
+
+def _finalise(position: _Position, exit_time: int, exit_price: float,
+              reason: ExitReason) -> TradeRecord:
+    """Materialise a fully-closed position into a :class:`TradeRecord`."""
+    notional = position.entry_notional
+    return TradeRecord(
+        symbol=position.symbol, side=position.side, entry_time=position.entry_time,
+        exit_time=exit_time, entry_price=position.entry_price, exit_price=exit_price,
+        size_usd=notional, pnl_usd=position.pnl,
+        pnl_pct=position.pnl / notional if notional else 0.0, exit_reason=reason,
+    )
+
+
+def _prepare(
+    data_by_symbol: dict[str, tuple[pd.DataFrame, pd.DataFrame]],
+) -> tuple[dict[str, pd.DataFrame], list[int]]:
+    """Compute per-symbol indicator/signal frames and the unified 5m timeline."""
+    frames: dict[str, pd.DataFrame] = {}
+    for symbol, (df_5m, df_15m) in data_by_symbol.items():
+        frame = compute_indicators(df_5m, df_15m)
+        frame["signal"] = generate_signals(frame).to_numpy()
+        frame = frame.sort_values("timestamp").reset_index(drop=True)
+        frames[symbol] = frame
+    timeline = sorted({int(ts) for frame in frames.values() for ts in frame["timestamp"]})
+    return frames, timeline
+
+
+def _metrics(
+    equity_curve: list[tuple[int, float]], trades: list[TradeRecord], initial_deposit: float
+) -> tuple[float, float, float, float, float]:
+    """Return ``(final_equity, max_dd, win_rate, profit_factor, sharpe)``."""
+    final_equity = equity_curve[-1][1] if equity_curve else initial_deposit
+    peak = initial_deposit
+    max_dd = 0.0
+    for _, equity in equity_curve:
+        peak = max(peak, equity)
+        if peak > 0.0:
+            max_dd = max(max_dd, (peak - equity) / peak)
+    wins = [t.pnl_usd for t in trades if t.pnl_usd > 0.0]
+    losses = [-t.pnl_usd for t in trades if t.pnl_usd < 0.0]
+    win_rate = len(wins) / len(trades) if trades else 0.0
+    gross_loss = sum(losses)
+    profit_factor = sum(wins) / gross_loss if gross_loss > 0.0 else 0.0
+
+    equities = np.array([equity for _, equity in equity_curve], dtype=float)
+    returns = np.diff(equities) / equities[:-1] if len(equities) > 1 else np.array([])
+    returns = returns[np.isfinite(returns)]
+    sharpe = float(returns.mean() / returns.std()) if returns.size and returns.std() > 0 else 0.0
+    return final_equity, max_dd, win_rate, profit_factor, sharpe
+
+
+def run_backtest(
+    data_by_symbol: dict[str, tuple[pd.DataFrame, pd.DataFrame]],
+    config: BacktestConfig,
+) -> BacktestResult:
+    """Run the Strategy v2.0 backtest and return aggregate results.
+
+    ``data_by_symbol`` maps each symbol to a ``(5m, 15m)`` DataFrame pair.
+    Indicators and signals are computed per symbol via :func:`compute_indicators`
+    and :func:`generate_signals`; a signal confirmed on bar ``i-1`` is executed
+    at bar ``i``'s ``open`` (no look-ahead). The engine enforces the
+    ``max_open_positions`` cap and a UTC daily drawdown kill-switch of
+    ``-config.daily_stop_pct`` from the day-start equity.
+    """
+    fee_rate = config.fee_slippage_per_side
+    frames, timeline = _prepare(data_by_symbol)
+    cursors: dict[str, int] = {symbol: 0 for symbol in frames}
+    positions: list[_Position] = []
+    trades: list[TradeRecord] = []
+    equity_curve: list[tuple[int, float]] = []
+
+    realised = 0.0
+    current_day: object = None
+    day_start_equity = config.initial_deposit
+    kill_switch = False
+
+    for ts in timeline:
+        day = pd.Timestamp(ts, unit="ms", tz="UTC").date()
+        if day != current_day:
+            current_day = day
+            day_start_equity = config.initial_deposit + realised
+            kill_switch = False
+
+        # Advance the per-symbol cursors to this timestamp's bar.
+        bars: dict[str, pd.Series] = {}
+        for symbol, frame in frames.items():
+            cursor = cursors[symbol]
+            if cursor < len(frame) and int(frame.at[cursor, "timestamp"]) == ts:
+                bars[symbol] = frame.loc[cursor]
+                cursors[symbol] = cursor + 1
+
+        # (a) Mark-to-market equity at the bar open for the daily check.
+        open_equity = config.initial_deposit + realised + sum(pos.pnl for pos in positions)
+        daily_limit = day_start_equity * (1.0 - config.daily_stop_pct)
+
+        # (b) Daily kill-switch: force-close everything once, block new entries.
+        if not kill_switch and open_equity <= daily_limit:
+            kill_switch = True
+            for position in positions:
+                bar = bars.get(position.symbol)
+                if bar is None:
+                    continue
+                price = _as_float(bar["open"])
+                position._reduce(position.qty, price, fee_rate)
+                trade = _finalise(position, ts, price, "DAILY_STOP")
+                trades.append(trade)
+                realised += trade.pnl_usd
+            positions = []
+
+        # (c) Intrabar exits for open positions (rule order applied per bar).
+        for position in list(positions):
+            bar = bars.get(position.symbol)
+            if bar is None:
+                continue
+            position.bars += 1
+            before = len(trades)
+            _evaluate_exits(position, bar, fee_rate, trades)
+            if len(trades) > before:
+                realised += trades[-1].pnl_usd
+            if position.closed:
+                positions.remove(position)
+
+        # (d) New entries on signals confirmed on the previous bar.
+        equity = config.initial_deposit + realised + sum(pos.pnl for pos in positions)
+        if not kill_switch and len(positions) < config.max_open_positions:
+            for symbol, frame in frames.items():
+                bar = bars.get(symbol)
+                if bar is None:
+                    continue
+                cursor = cursors[symbol]
+                if cursor < 2:  # need a previous bar to confirm the signal
+                    continue
+                if int(frame.at[cursor - 2, "signal"]) == 0:
+                    continue
+                if len(positions) >= config.max_open_positions:
+                    break
+                side: Side = "LONG" if int(frame.at[cursor - 2, "signal"]) == 1 else "SHORT"
+                entry_price = _as_float(bar["open"])
+                vwap = _as_float(bar["vwap"])
+                atr_15m = _as_float(bar["atr_15m"])
+                stop_pct = _stop_dist_pct(entry_price, atr_15m, abs(vwap - entry_price))
+                size_usd = _position_size(equity, stop_pct, config)
+                positions.append(_build_position(symbol, side, bar, size_usd, config))
+
+        # (e) Mark-to-market equity at the bar close for the equity curve.
+        close_equity = config.initial_deposit + realised + sum(pos.pnl for pos in positions)
+        equity_curve.append((ts, close_equity))
+
+    final_equity, max_dd, win_rate, profit_factor, sharpe = _metrics(
+        equity_curve, trades, config.initial_deposit
+    )
+    return BacktestResult(
+        initial_deposit=config.initial_deposit,
+        final_equity=final_equity,
+        net_pnl_pct=(final_equity / config.initial_deposit) - 1.0,
+        max_drawdown_pct=max_dd,
+        win_rate=win_rate,
+        profit_factor=profit_factor,
+        sharpe_ratio=sharpe,
+        total_trades=len(trades),
+        trades=trades,
+        equity_curve=equity_curve,
+    )
