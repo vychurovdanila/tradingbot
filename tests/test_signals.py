@@ -1,4 +1,4 @@
-"""Unit tests for :mod:`bot.backtest.signals` (indicators & Strategy v2.0)."""
+"""Unit tests for :mod:`bot.backtest.signals` (indicators & Strategy v2.1)."""
 
 from __future__ import annotations
 
@@ -117,47 +117,68 @@ def test_atr_15m_no_lookahead_and_shifted_close() -> None:
 
 
 def signal_frame() -> pd.DataFrame:
+    # Strategy v2.1 two-bar layout: the impulse bar is two bars before the
+    # signal bar and the confirmation bar is the most recently closed bar.
     frame = flat_5m(60)
     frame["vwap"] = 100.0
     frame["vwap_std"] = 1.0
     frame["vol_spike"] = False
     frame["oi_delta"] = -0.02
     frame["funding_rate"] = 0.0
-    # Wick pierces below vwap - 2.5*std, close reclaims above vwap - 2.2*std.
-    frame.loc[39, ["low", "high", "close"]] = [96.0, 101.0, 99.0]
-    frame.loc[40, "vol_spike"] = True
+    # Impulse bar at index 39: low pierces below vwap - 2.0*std, volume spikes.
+    frame.loc[39, ["low", "high", "close"]] = [97.0, 101.0, 99.0]
+    frame.loc[39, "vol_spike"] = True
+    # Confirmation bar at index 40: close reclaims above vwap - 1.8*std.
+    frame.loc[40, ["low", "high", "close"]] = [98.0, 101.0, 99.0]
     return frame
 
 
 def short_frame() -> pd.DataFrame:
     frame = signal_frame()
-    frame.loc[39, ["high", "low", "close"]] = [104.0, 99.0, 101.0]
+    # Impulse bar at index 39: high pierces above vwap + 2.0*std.
+    frame.loc[39, ["high", "low", "close"]] = [103.0, 99.0, 101.0]
+    # Confirmation bar at index 40: close falls back below vwap + 1.8*std.
+    frame.loc[40, ["high", "low", "close"]] = [102.0, 99.0, 101.0]
     return frame
 
 
 def test_long_and_short_triggers() -> None:
-    assert generate_signals(signal_frame()).iloc[40] == 1
-    assert generate_signals(short_frame()).iloc[40] == -1
+    # Signal is emitted one bar after the confirmation bar (executed at its open).
+    assert generate_signals(signal_frame()).iloc[41] == 1
+    assert generate_signals(short_frame()).iloc[41] == -1
 
 
 @pytest.mark.parametrize(
-    ("factory", "column", "value"),
+    ("factory", "index", "column", "value"),
     [
-        (signal_frame, "vol_spike", False),  # volume spike required
-        (signal_frame, "oi_delta", -0.001),  # OI must contract below -0.015
-        (signal_frame, "funding_rate", 0.0005),  # LONG blocked by + funding
-        (short_frame, "funding_rate", -0.0005),  # SHORT blocked by - funding
+        (signal_frame, 39, "vol_spike", False),  # impulse bar requires a spike
+        (signal_frame, 39, "oi_delta", -0.001),  # OI must contract below -0.004
+        (signal_frame, 40, "funding_rate", 0.0005),  # LONG blocked by + funding
+        (short_frame, 39, "vol_spike", False),  # impulse bar requires a spike
+        (short_frame, 39, "oi_delta", -0.001),  # OI must contract below -0.004
+        (short_frame, 40, "funding_rate", -0.0005),  # SHORT blocked by - funding
     ],
 )
-def test_filters_suppress_signal(factory: Callable[[], pd.DataFrame], column: str, value: float) -> None:
+def test_filters_suppress_signal(
+    factory: Callable[[], pd.DataFrame], index: int, column: str, value: float
+) -> None:
     frame = factory()
-    frame.loc[40, column] = value
-    assert generate_signals(frame).iloc[40] == 0
+    frame.loc[index, column] = value
+    assert generate_signals(frame).iloc[41] == 0
+
+
+def test_impulse_and_confirmation_must_be_separate_bars() -> None:
+    # A single bar cannot serve as both impulse and confirmation: with no
+    # pierce on the impulse bar (index 39) the confirmation close alone is not
+    # enough to fire.
+    frame = signal_frame()
+    frame.loc[39, ["low", "close"]] = [99.5, 99.0]  # impulse no longer pierces
+    assert generate_signals(frame).iloc[41] == 0
 
 
 def test_signals_flat_without_impulse_dtype_and_index() -> None:
     frame = signal_frame()
-    frame.loc[39, ["low", "close"]] = [99.5, 100.0]  # no wick beyond the band
+    frame.loc[39, "low"] = 99.5  # impulse wick fails to pierce the 2.0*std band
     signals = generate_signals(frame)
     assert (signals == 0).all()
     assert signals.dtype == np.int8

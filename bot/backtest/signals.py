@@ -1,4 +1,4 @@
-"""Indicator computation and Strategy v2.0 signal generation for backtesting.
+"""Indicator computation and Strategy v2.1 signal generation for backtesting.
 
 Implements the Intraday Liquidation & VWAP Mean Reversion logic described in
 ``docs/STRATEGY_SPEC.md``. All indicators are derived strictly from *closed*
@@ -10,9 +10,11 @@ bars to guarantee zero look-ahead bias:
   (close-time) ``15m`` stamps, so a ``5m`` bar only ever sees a ``15m`` bar
   that had already closed at or before that ``5m`` timestamp.
 
-Signals are emitted on the ``5m`` bar at which the setup is confirmed and are
-meant to be executed on the *next* bar's open; impulse checks are therefore
-shifted by one bar.
+Strategy v2.1 evaluates an entry across two consecutive *closed* ``5m`` bars:
+the **impulse** bar (``shift(2)``) pierces the outer band with a volume spike
+and OI contraction, and the **confirmation** bar (``shift(1)``) closes back
+inside the inner band. A signal at bar ``0`` is therefore executable at bar
+``0``'s open using only data through bar ``shift(1)``'s close.
 """
 
 from __future__ import annotations
@@ -36,17 +38,17 @@ __all__ = [
     "generate_signals",
 ]
 
-# --- indicator parameters (Strategy v2.0) ---------------------------------
+# --- indicator parameters (Strategy v2.1) ---------------------------------
 VWAP_STD_WINDOW: int = 48  # rolling bars for the VWAP-deviation std
 VOL_SMA_WINDOW: int = 20  # rolling bars for the volume average
-VOL_SPIKE_MULT: float = 2.5  # volume must exceed this multiple of its SMA
+VOL_SPIKE_MULT: float = 2.0  # volume must exceed this multiple of its SMA
 OI_DELTA_LOOKBACK: int = 3  # bars used to measure the OI change
 ATR_PERIOD: int = 14  # ATR lookback on the 15m frame
 
-# --- signal thresholds (Strategy v2.0) ------------------------------------
-IMPULSE_STD_MULT: float = 2.5  # wick must pierce this many VWAP std-devs
-RECLAIM_STD_MULT: float = 2.2  # close must reclaim inside this band
-OI_DELTA_THRESHOLD: float = -0.015  # long/short require OI contraction
+# --- signal thresholds (Strategy v2.1) ------------------------------------
+IMPULSE_STD_MULT: float = 2.0  # impulse wick must pierce this many VWAP std-devs
+RECLAIM_STD_MULT: float = 1.8  # close must reclaim inside this band
+OI_DELTA_THRESHOLD: float = -0.004  # long/short require OI contraction (0.4%)
 FUNDING_LONG_MAX: float = 0.0001  # funding must not be positive for a LONG
 FUNDING_SHORT_MIN: float = -0.0001  # funding must not be negative for a SHORT
 
@@ -135,7 +137,7 @@ def _atr_15m_context(df_15m: pd.DataFrame, df_5m: pd.DataFrame) -> pd.Series:
 
 
 def compute_indicators(df_5m: pd.DataFrame, df_15m: pd.DataFrame) -> pd.DataFrame:
-    """Return ``df_5m`` enriched with Strategy v2.0 indicator columns.
+    """Return ``df_5m`` enriched with Strategy v2.1 indicator columns.
 
     Adds ``vwap``, ``vwap_std``, ``vol_sma20``, ``vol_spike``, ``oi_delta`` and
     ``atr_15m``. The input frames are not mutated. Rows are processed in
@@ -179,44 +181,50 @@ def generate_signals(df: pd.DataFrame) -> pd.Series:
     """Return a ``pd.Series`` of signals (``1`` LONG, ``-1`` SHORT, ``0`` flat).
 
     ``df`` must already carry the indicator columns produced by
-    :func:`compute_indicators` plus ``funding_rate``. Impulse conditions are
-    shifted by one bar so a signal at bar ``i`` relies solely on data up to bar
-    ``i``'s close and can be executed at bar ``i + 1``'s open. The returned
-    series is ``int8``-typed and index-aligned with ``df``.
+    :func:`compute_indicators` plus ``funding_rate``. Strategy v2.1 splits the
+    setup across two consecutive *closed* bars: the **impulse** bar at
+    ``shift(2)`` pierces the outer band with a volume spike and OI contraction,
+    while the **confirmation** bar at ``shift(1)`` closes back inside the inner
+    band. A signal emitted at bar ``0`` therefore relies solely on closed data
+    and is executed at bar ``0``'s open. The returned series is ``int8``-typed
+    and index-aligned with ``df``.
     """
     _require_columns(
         df,
         ("vwap", "vwap_std", "vol_spike", "oi_delta", "funding_rate"),
     )
 
-    band_prev = df["vwap_std"].shift(1)
-    vwap_prev = df["vwap"].shift(1)
-    low_prev = df["low"].shift(1)
-    high_prev = df["high"].shift(1)
-    close_prev = df["close"].shift(1)
+    # --- Impulse bar (T-1: the bar that closed two bars ago) --------------
+    vwap_imp = df["vwap"].shift(2)
+    band_imp = df["vwap_std"].shift(2)
+    low_imp = df["low"].shift(2)
+    high_imp = df["high"].shift(2)
+    vol_spike_imp = df["vol_spike"].shift(2, fill_value=False)
+    oi_imp = df["oi_delta"].shift(2)
 
-    funding = df["funding_rate"]
-    flow_ok = df["oi_delta"] < OI_DELTA_THRESHOLD
+    # --- Confirmation bar (T: the most recently closed bar) ---------------
+    vwap_conf = df["vwap"].shift(1)
+    band_conf = df["vwap_std"].shift(1)
+    close_conf = df["close"].shift(1)
+    funding_conf = df["funding_rate"].shift(1)
 
-    long_impulse = low_prev <= (vwap_prev - IMPULSE_STD_MULT * band_prev)
-    long_reclaim = close_prev > (vwap_prev - RECLAIM_STD_MULT * band_prev)
-    long_cond = (
-        long_impulse
-        & long_reclaim
-        & flow_ok
-        & df["vol_spike"]
-        & (funding <= FUNDING_LONG_MAX)
+    flow_ok = oi_imp < OI_DELTA_THRESHOLD
+
+    long_impulse = (
+        (low_imp <= (vwap_imp - IMPULSE_STD_MULT * band_imp)) & vol_spike_imp
     )
-
-    short_impulse = high_prev >= (vwap_prev + IMPULSE_STD_MULT * band_prev)
-    short_reclaim = close_prev < (vwap_prev + RECLAIM_STD_MULT * band_prev)
-    short_cond = (
-        short_impulse
-        & short_reclaim
-        & flow_ok
-        & df["vol_spike"]
-        & (funding >= FUNDING_SHORT_MIN)
+    long_confirm = (close_conf > (vwap_conf - RECLAIM_STD_MULT * band_conf)) & (
+        funding_conf <= FUNDING_LONG_MAX
     )
+    long_cond = long_impulse & flow_ok & long_confirm
+
+    short_impulse = (
+        (high_imp >= (vwap_imp + IMPULSE_STD_MULT * band_imp)) & vol_spike_imp
+    )
+    short_confirm = (close_conf < (vwap_conf + RECLAIM_STD_MULT * band_conf)) & (
+        funding_conf >= FUNDING_SHORT_MIN
+    )
+    short_cond = short_impulse & flow_ok & short_confirm
 
     signals = pd.Series(0, index=df.index, dtype="int8")
     signals[long_cond.fillna(False)] = 1

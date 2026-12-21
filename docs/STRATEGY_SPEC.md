@@ -1,9 +1,9 @@
-# Strategy v2.0 — Intraday Liquidation & VWAP Mean Reversion
+# Strategy v2.1 — Intraday Liquidation & VWAP Mean Reversion
 
-Formal specification for the Strategy v2.0 engine on **Bybit USDT Linear Perpetuals**.
+Formal specification for the Strategy v2.1 engine on **Bybit USDT Linear Perpetuals**.
 
 - Status: Specification (draft for implementation)
-- Version: `2.0`
+- Version: `2.1`
 - Market type: USDT-margined linear perpetual futures (Bybit)
 - Trading mode: Intraday mean reversion, flat by end of session
 - Timezone reference: **UTC** for every timestamp, reset, and daily boundary
@@ -99,7 +99,7 @@ OI_Delta = (OI_t - OI_{t-3}) / OI_{t-3}
 - Flags abnormal participation on the signal bar.
 
 ```
-Volume_Spike = (Volume_t > 2.5 * SMA(Volume, 20))
+Volume_Spike = (Volume_t > 2.0 * SMA(Volume, 20))
 ```
 
 - `SMA(Volume, 20)` is the simple moving average of the 20 preceding closed `5m` bars.
@@ -113,39 +113,41 @@ Volume_Spike = (Volume_t > 2.5 * SMA(Volume, 20))
 
 ## 4. Entry Rules
 
-A signal requires an **impulse** bar that pierces the outer band, immediately followed by
-an **confirmation** bar that closes back inside the inner band, plus OI, volume, and
-funding filters. All conditions are evaluated on **closed** `5m` bars.
+A signal requires an **impulse** bar (`T-1`, the bar that closed two bars before execution)
+that pierces the outer band with a volume spike and OI contraction, immediately followed by
+a **confirmation** bar (`T`, the most recently closed bar) that closes back inside the inner
+band. The signal is emitted at bar `T` and executed at bar `T + 1`'s open. All conditions
+are evaluated on **closed** `5m` bars only.
 
 ### 4.1 LONG
 
 | # | Condition |
 |---|-----------|
-| 1 | Impulse: `5m Low < VWAP - 2.5 * σ` |
-| 2 | Confirmation: `5m Close > VWAP - 2.2 * σ` (close back above inner band) |
-| 3 | `OI_Delta < -0.015` (`-1.5%`) |
-| 4 | `Volume_Spike == True` |
-| 5 | `Funding Rate <= 0.0001` (`0.01%`) |
+| 1 | Impulse (`T-1`): `5m Low <= VWAP - 2.0 * σ` |
+| 2 | Impulse (`T-1`): `Volume_Spike == True` |
+| 3 | Impulse (`T-1`): `OI_Delta < -0.004` (`-0.4%`) |
+| 4 | Confirmation (`T`): `5m Close > VWAP - 1.8 * σ` (close back above inner band) |
+| 5 | Confirmation (`T`): `Funding Rate <= 0.0001` (`+0.01%`) |
 
 - Rationale: forced downside liquidation + de-leveraging (OI falling) into a stretched
-  price, with a reclaim of the inner band as the reversal trigger.
+  price, with a reclaim of the inner band on the next bar as the reversal trigger.
 
 ### 4.2 SHORT
 
 | # | Condition |
 |---|-----------|
-| 1 | Impulse: `5m High > VWAP + 2.5 * σ` |
-| 2 | Confirmation: `5m Close < VWAP + 2.2 * σ` (close back below inner band) |
-| 3 | `OI_Delta < -0.015` (`-1.5%`) |
-| 4 | `Volume_Spike == True` |
-| 5 | `Funding Rate >= -0.0001` (`-0.01%`) |
+| 1 | Impulse (`T-1`): `5m High >= VWAP + 2.0 * σ` |
+| 2 | Impulse (`T-1`): `Volume_Spike == True` |
+| 3 | Impulse (`T-1`): `OI_Delta < -0.004` (`-0.4%`) |
+| 4 | Confirmation (`T`): `5m Close < VWAP + 1.8 * σ` (close back below inner band) |
+| 5 | Confirmation (`T`): `Funding Rate >= -0.0001` (`-0.01%`) |
 
 - Rationale: symmetric to LONG — upside liquidation/de-leveraging into a stretched
-  price, with a reclaim of the inner band as the reversal trigger.
+  price, with a reclaim of the inner band on the next bar as the reversal trigger.
 
 ### 4.3 Entry execution
 
-- Entry price: market fill on the bar **immediately after** the confirmation bar.
+- Entry price: market fill on the bar **immediately after** the confirmation bar (`T + 1`).
 - Sizing is derived in §5.2; leverage is capped at `3.0x`.
 
 ---
