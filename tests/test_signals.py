@@ -88,6 +88,21 @@ def test_oi_delta_lookback_and_default() -> None:
     assert (plain["oi_delta"] == -0.02).all()
 
 
+def test_funding_rate_fallback_when_column_absent() -> None:
+    # No ``funding_rate`` column: ``compute_indicators`` must inject a neutral
+    # 0.0 so the downstream signal layer never fails on a missing column.
+    out = compute_indicators(flat_5m(60), flat_15m(1))
+    assert "funding_rate" in out.columns
+    assert (out["funding_rate"] == 0.0).all()
+
+    # ``generate_signals`` then runs on the enriched frame without raising and
+    # returns an aligned ``int8`` series (a neutral funding is never blocking).
+    signals = generate_signals(out)
+    assert signals.dtype == np.int8
+    assert signals.index.equals(out.index)
+    assert len(signals) == len(out)
+
+
 def test_atr_15m_no_lookahead_and_shifted_close() -> None:
     # ATR(14) needs 14 closed 15m candles; early 5m bars stay NaN.
     out = compute_indicators(flat_5m(48), flat_15m(ATR_PERIOD + 1))

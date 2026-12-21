@@ -163,6 +163,12 @@ def compute_indicators(df_5m: pd.DataFrame, df_15m: pd.DataFrame) -> pd.DataFram
     else:
         out["oi_delta"] = -0.02
 
+    # --- Funding rate fallback -------------------------------------------
+    # A neutral 0.0 funding keeps signals computable when the loader could not
+    # provide the column; it is never disqualifying for either direction.
+    if "funding_rate" not in out.columns:
+        out["funding_rate"] = 0.0
+
     # --- 15m ATR context (no look-ahead) ---------------------------------
     out["atr_15m"] = _atr_15m_context(df_15m, out)
 

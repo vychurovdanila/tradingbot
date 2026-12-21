@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import csv
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final, Self
 
 import aiohttp
+import pandas as pd
 from loguru import logger
 
 from bot.app.core.backtest_config import BacktestConfig
@@ -77,6 +77,29 @@ def _to_millis(moment: datetime) -> int:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
     return int(moment.timestamp() * 1000)
+
+
+def _merge_asof(
+    left: pd.DataFrame, right: pd.DataFrame, value_column: str
+) -> pd.DataFrame:
+    """Left-merge ``right``'s ``value_column`` onto ``left`` on ``timestamp``.
+
+    Backwards ``merge_asof`` propagates the latest known ``value_column`` at or
+    before each ``left`` timestamp, so every row stays populated without any
+    look-ahead. A no-op when ``right`` is empty (the column is then absent, which
+    the signal layer treats with a safe default).
+    """
+    if right.empty:
+        return left
+
+    merged = pd.merge_asof(
+        left.sort_values("timestamp"),
+        right.sort_values("timestamp"),
+        on="timestamp",
+        direction="backward",
+    )
+    merged.index = left.index
+    return merged
 
 
 @dataclass(slots=True, frozen=True)
@@ -303,13 +326,26 @@ class BybitDataLoader:
 
         Returns the path of the written CSV file.
         """
+        frame = pd.DataFrame(
+            [
+                {
+                    "timestamp": candle.timestamp, "open": candle.open,
+                    "high": candle.high, "low": candle.low, "close": candle.close,
+                    "volume": candle.volume, "turnover": candle.turnover,
+                }
+                for candle in candles
+            ],
+            columns=list(CSV_HEADER),
+        )
+        return self._save_frame(symbol, interval_label, frame)
+
+    def _save_frame(
+        self, symbol: str, interval_label: str, frame: pd.DataFrame
+    ) -> Path:
+        """Write ``frame`` to ``{symbol}_{interval_label}.csv`` (UTF-8, LF)."""
         path = self._csv_path(symbol, interval_label)
-        with path.open("w", encoding="utf-8", newline="") as handle:
-            writer = csv.writer(handle, lineterminator="\n")
-            writer.writerow(CSV_HEADER)
-            for candle in candles:
-                writer.writerow(candle.as_row())
-        logger.info("saved {} candles -> {}", len(candles), path)
+        frame.to_csv(path, index=False, encoding="utf-8", lineterminator="\n")
+        logger.info("saved {} candles -> {}", len(frame), path)
         return path
 
     # -- orchestration -----------------------------------------------------
@@ -341,12 +377,61 @@ class BybitDataLoader:
         for label, interval in KLINE_INTERVALS.items():
             request = KlineRequest(label, interval, window_start, window_end)
             candles = await self.fetch_klines(contract, request)
-            written[label] = self.save_klines(contract, label, candles)
+            frame = self._candles_to_frame(candles)
 
-            await self.fetch_open_interest(contract, request)
-            await self.fetch_funding_history(contract, request)
+            if label == "5m":
+                # Enrich the 5m frame with OI and funding rate, left-merged on
+                # timestamp so every candle keeps a value (no look-ahead).
+                oi_frame = await self._open_interest_frame(contract, request)
+                funding_frame = await self._funding_frame(contract, request)
+                frame = _merge_asof(frame, oi_frame, "open_interest")
+                frame = _merge_asof(frame, funding_frame, "funding_rate")
+            else:
+                await self.fetch_open_interest(contract, request)
+                await self.fetch_funding_history(contract, request)
+
+            written[label] = self._save_frame(contract, label, frame)
 
         return written
+
+    @staticmethod
+    def _candles_to_frame(candles: list[Candle]) -> pd.DataFrame:
+        """Convert ``candles`` into a ``timestamp``-first DataFrame."""
+        return pd.DataFrame(
+            [
+                {
+                    "timestamp": candle.timestamp, "open": candle.open,
+                    "high": candle.high, "low": candle.low, "close": candle.close,
+                    "volume": candle.volume, "turnover": candle.turnover,
+                }
+                for candle in candles
+            ],
+            columns=list(CSV_HEADER),
+        )
+
+    async def _open_interest_frame(
+        self, symbol: str, request: KlineRequest
+    ) -> pd.DataFrame:
+        """Return an ``open_interest`` series from the OI history endpoint."""
+        records = await self.fetch_open_interest(symbol, request)
+        return pd.DataFrame(
+            {
+                "timestamp": [int(rec["timestamp"]) for rec in records],
+                "open_interest": [float(rec["openInterest"]) for rec in records],
+            }
+        )
+
+    async def _funding_frame(
+        self, symbol: str, request: KlineRequest
+    ) -> pd.DataFrame:
+        """Return a ``funding_rate`` series from the funding history endpoint."""
+        records = await self.fetch_funding_history(symbol, request)
+        return pd.DataFrame(
+            {
+                "timestamp": [int(rec["fundingRateTimestamp"]) for rec in records],
+                "funding_rate": [float(rec["fundingRate"]) for rec in records],
+            }
+        )
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
