@@ -1,0 +1,1 @@
+"""Makefab trading bot package."""
