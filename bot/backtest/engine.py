@@ -1,29 +1,34 @@
-"""Strategy v4.5 backtest execution engine.
+"""Strategy v5.0 backtest execution engine.
 
-Event-driven engine that replays Strategy v4.5 (1H Volatility Squeeze
-Breakout with EMA(200) slope filter and ATR Trailing Stop) signals bar-by-bar
-over the unified ``1H`` timeline. It enforces zero look-ahead bias (a signal
-confirmed on bar ``i-1`` is executed at bar ``i``'s ``open``), the portfolio
-``max_open_positions`` cap and a UTC daily drawdown kill-switch, and applies the
-mandatory ``Bybit VIP0`` ``0.055%`` taker fee on every entry and market exit.
+Event-driven engine that replays Strategy v5.0 (1H Volatility Squeeze
+Breakout with OI-confirmed signals, EMA(200) slope filter and ATR Trailing Stop)
+signals bar-by-bar over the unified ``1H`` timeline. It enforces zero look-ahead
+bias (a signal confirmed on bar ``i-1`` is executed at bar ``i``'s ``open``), the
+portfolio ``max_open_positions`` cap and a UTC daily drawdown kill-switch, and
+applies the mandatory ``Bybit VIP0`` ``0.055%`` taker fee on every market exit
+plus the ``0.02%`` Maker fee on the pullback-limit entry and the ``TP1`` limit.
 
 Risk management follows the ATR-scaled model: the protective stop sits
 ``2.0 * atr_1h`` from entry (floored at ``0.8%`` of price), the first target
 ``TP1`` sits ``3.6 * atr_1h`` from entry (closing half), and only once ``TP1``
 is hit is the stop moved to breakeven (the entry price) for the remainder, which
 is then managed by a tighter ratcheting ``1.2 * atr_1h`` trailing stop (v4.5).
-The ``TP1`` tranche is a resting *Maker* limit order and is booked with the
-``0.0002`` maker fee, while the market entry, the stop-loss, the trailing stop
+
+Strategy v5.0 entries are resting *Maker* limit orders: the fill price is placed
+``PULLBACK_ATR_MULT`` (``0.20``) ``ATR`` *behind* the closed signal bar's close
+(below it for ``LONG``, above it for ``SHORT``) and is only opened when the entry
+bar retraces to it (``row.low <= limit_px`` for ``LONG``, ``row.high >= limit_px``
+for ``SHORT``). The ``TP1`` tranche is likewise a resting *Maker* limit order and
+is booked with the ``0.0002`` maker fee, while the stop-loss, the trailing stop
 and the time-stop are charged the taker ``config.fee_slippage_per_side``.
-Position sizing is fee-aware: the round-trip taker fee
-(``2 * fee_slippage_per_side``) is added to the stop distance, so a full
-stop-out (fees included) costs at most ``config.risk_per_trade`` of equity.
-Intrabar exits are evaluated in a fixed, conservative order on each ``1H`` bar:
-``SL`` first (worst-case), then ``TP1`` (closing half, moving the stop to
-breakeven and arming the trailing stop), then the trailing stop, then the
-time-stop. A position that loses ``daily_stop_pct`` of the day-start equity in
-UTC terms is force-closed with the ``DAILY_STOP`` reason and blocks new entries
-until the next UTC day.
+Position sizing is fee-aware: the round-trip fee (entry + exit) is added to the
+stop distance, so a full stop-out (fees included) costs at most
+``config.risk_per_trade`` of equity. Intrabar exits are evaluated in a fixed,
+conservative order on each ``1H`` bar: ``SL`` first (worst-case), then ``TP1``
+(closing half, moving the stop to breakeven and arming the trailing stop), then
+the trailing stop, then the time-stop. A position that loses ``daily_stop_pct``
+of the day-start equity in UTC terms is force-closed with the ``DAILY_STOP``
+reason and blocks new entries until the next UTC day.
 """
 
 from __future__ import annotations
@@ -35,7 +40,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict
 
 from bot.app.core.backtest_config import BacktestConfig
-from bot.backtest.signals import compute_indicators, generate_signals
+from bot.backtest.signals import PULLBACK_ATR_MULT, compute_indicators, generate_signals
 
 __all__ = [
     "ATR_STOP_MULT",
@@ -191,11 +196,16 @@ def _position_size(equity: float, stop_dist_pct: float, config: BacktestConfig) 
 
 
 def _build_position(
-    symbol: str, side: Side, bar: pd.Series, atr: float, size_usd: float,
-    config: BacktestConfig,
+    symbol: str, side: Side, entry_time: int, entry_price: float, atr: float,
+    size_usd: float, config: BacktestConfig, fee_rate: float,
 ) -> _Position:
-    """Construct a position from the execution bar and its ATR-derived levels."""
-    entry_price = _as_float(bar["open"])
+    """Construct a position from the (limit-filled) entry bar and its ATR levels.
+
+    ``entry_price`` is the pullback limit fill price (v5.0): ``0.20 * ATR`` behind
+    the signal bar's close, filled as a Maker order and charged ``fee_rate``
+    (``MAKER_FEE_RATE``). Stop and ``TP1`` levels are derived from it exactly as
+    in the market-entry model.
+    """
     stop_pct = _stop_dist_pct(entry_price, atr)
 
     if side == "LONG":
@@ -206,9 +216,35 @@ def _build_position(
         tp1_price = entry_price - ATR_TP1_MULT * atr
 
     return _Position(
-        symbol, side, int(bar["timestamp"]), entry_price, size_usd, atr,
-        stop_price, tp1_price, config.fee_slippage_per_side,
+        symbol, side, entry_time, entry_price, size_usd, atr,
+        stop_price, tp1_price, fee_rate,
     )
+
+
+def _pullback_limit_price(prev_close: float, prev_atr_1h: float, side: Side) -> float:
+    """Return the v5.0 pullback limit price for the given side.
+
+    The resting limit order sits ``PULLBACK_ATR_MULT`` (``0.20``) ``ATR`` *behind*
+    the closed signal bar's close: below it for ``LONG`` (waiting for a dip) and
+    above it for ``SHORT`` (waiting for a bounce)::
+
+        limit_px = prev_close - side_sign * PULLBACK_ATR_MULT * prev_atr_1h
+
+    where ``side_sign`` is ``+1`` for ``LONG`` and ``-1`` for ``SHORT``.
+    """
+    direction = 1.0 if side == "LONG" else -1.0
+    return prev_close - direction * PULLBACK_ATR_MULT * prev_atr_1h
+
+
+def _pullback_filled(side: Side, limit_px: float, high: float, low: float) -> bool:
+    """Whether the entry bar retraced to the resting limit price.
+
+    A ``LONG`` limit fills when the bar's ``low`` trades at or below ``limit_px``;
+    a ``SHORT`` limit fills when the bar's ``high`` trades at or above it.
+    """
+    if side == "LONG":
+        return low <= limit_px
+    return high >= limit_px
 
 
 def _sl_hit(position: _Position, high: float, low: float) -> bool:
@@ -443,9 +479,25 @@ def run_backtest(
                     break
                 side: Side = "LONG" if int(frame.at[cursor - 2, "signal"]) == 1 else "SHORT"
                 atr = _as_float(frame.at[cursor - 2, "atr_1h"])
-                stop_pct = _stop_dist_pct(_as_float(bar["open"]), atr)
+                # v5.0 pullback limit entry: place the resting Maker limit
+                # 0.20 * ATR behind the signal bar's close and only open when
+                # the current entry bar retraces to it.
+                signal_bar = frame.loc[cursor - 2]
+                limit_px = _pullback_limit_price(
+                    _as_float(signal_bar["close"]), atr, side
+                )
+                if not _pullback_filled(
+                    side, limit_px, _as_float(bar["high"]), _as_float(bar["low"])
+                ):
+                    continue
+                stop_pct = _stop_dist_pct(limit_px, atr)
                 size_usd = _position_size(equity, stop_pct, config)
-                positions.append(_build_position(symbol, side, bar, atr, size_usd, config))
+                positions.append(
+                    _build_position(
+                        symbol, side, int(bar["timestamp"]), limit_px, atr,
+                        size_usd, config, MAKER_FEE_RATE,
+                    )
+                )
 
         # (e) Mark-to-market equity at the bar close for the equity curve.
         close_equity = config.initial_deposit + realised + sum(pos.pnl for pos in positions)

@@ -1,4 +1,4 @@
-"""Unit tests for :mod:`bot.backtest.signals` (indicators & Strategy v4.5)."""
+"""Unit tests for :mod:`bot.backtest.signals` (indicators & Strategy v5.0)."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from bot.backtest.signals import (
     EMA_SLOW,
     FUNDING_LONG_MAX,
     FUNDING_SHORT_MIN,
+    PULLBACK_ATR_MULT,
     SQUEEZE_MIN_PERIODS,
     VOL_BREAKOUT_MULT,
     VOL_SMA_WINDOW,
@@ -204,8 +205,9 @@ def test_volume_breakout_flag() -> None:
 
 
 def signal_frame() -> pd.DataFrame:
-    # Strategy v4.5 layout: all bar conditions live on shift(1) and the signal
-    # fires on the following bar (executed at that bar's open).
+    # Strategy v5.0 layout: all bar conditions live on shift(1) and the signal
+    # fires on the following bar (executed at that bar's open). Open interest
+    # rises on the breakout bar so the v5.0 ``oi_up`` confirmation passes.
     n = 60
     frame = flat_5m(n)
     frame["close"] = 100.0
@@ -218,9 +220,13 @@ def signal_frame() -> pd.DataFrame:
     frame["squeeze_on"] = False
     frame["vol_breakout"] = False
     frame["oi_buildup"] = True
+    # v5.0 OI confirmation: flat OI everywhere except a rising step on bar 40
+    # (strictly above bar 39), so ``(oi > oi.shift(1)).shift(1)`` is True at the
+    # signal bar (index 41).
+    frame["open_interest"] = 100.0
     frame["funding_rate"] = 0.0
     # Breakout bar at index 40: close above the upper band + volume expansion,
-    # the prior bar (index 39) was compressed.
+    # the prior bar (index 39) was compressed, and OI ticks up.
     frame.loc[40, ["close", "bb_upper", "bb_lower", "vol_breakout"]] = [
         102.0,
         101.0,
@@ -228,6 +234,7 @@ def signal_frame() -> pd.DataFrame:
         True,
     ]
     frame.loc[40, "squeeze_on"] = True
+    frame.loc[40, "open_interest"] = 110.0
     return frame
 
 
@@ -270,6 +277,8 @@ def test_no_lookahead_signal_uses_prior_bar_only() -> None:
         (signal_frame, 40, "ema200", 103.0),  # needs the macro uptrend filter
         # v4.5: a flat/negative EMA(200) 24-bar slope suppresses the LONG.
         (signal_frame, 40, "ema200", 96.5),
+        # v5.0: flat open interest on the signal bar suppresses the LONG.
+        (signal_frame, 40, "open_interest", 100.0),
         (short_frame, 40, "squeeze_on", False),  # prior bar must be compressed
         (short_frame, 40, "close", 99.5),  # needs a close below the lower band
         (short_frame, 40, "vol_breakout", False),  # needs the volume breakout
@@ -279,6 +288,8 @@ def test_no_lookahead_signal_uses_prior_bar_only() -> None:
         (short_frame, 40, "ema200", 96.0),  # needs the macro downtrend filter
         # v4.5: a flat/positive EMA(200) 24-bar slope suppresses the SHORT.
         (short_frame, 40, "ema200", 101.5),
+        # v5.0: flat open interest on the signal bar suppresses the SHORT.
+        (short_frame, 40, "open_interest", 100.0),
     ],
 )
 def test_filters_suppress_signal(
@@ -312,6 +323,34 @@ def test_ema200_slope_filter_blocks_counter_trend_breakouts() -> None:
     flat_down = short_frame()
     flat_down["ema200"] = 101.0  # constant -> zero slope, still above the close
     assert generate_signals(flat_down).iloc[41] == 0
+
+
+def test_oi_up_filter_confirms_rising_open_interest() -> None:
+    # v5.0: rising open interest on the *closed* signal bar is required. The
+    # breakout bar (index 40) steps OI up above index 39, so the LONG/SHORT fire.
+    assert PULLBACK_ATR_MULT == pytest.approx(0.20)
+    assert generate_signals(signal_frame()).iloc[41] == 1
+    assert generate_signals(short_frame()).iloc[41] == -1
+
+    # Holding OI flat on the breakout bar (no rise vs index 39) suppresses both.
+    flat_oi_up = signal_frame()
+    flat_oi_up.loc[40, "open_interest"] = 100.0
+    assert generate_signals(flat_oi_up).iloc[41] == 0
+
+    flat_oi_down = short_frame()
+    flat_oi_down.loc[40, "open_interest"] = 100.0
+    assert generate_signals(flat_oi_down).iloc[41] == 0
+
+    # A falling OI on the signal bar (index 40) likewise suppresses the signal.
+    falling = signal_frame()
+    falling.loc[40, "open_interest"] = 90.0
+    assert generate_signals(falling).iloc[41] == 0
+
+    # The OI filter is evaluated on shift(1): OI on the *signal* bar (41) is
+    # irrelevant; only the comparison on the closed bar 40 vs 39 matters.
+    shifted = signal_frame()
+    shifted.loc[41, "open_interest"] = 1.0  # bump on the entry bar, ignored
+    assert generate_signals(shifted).iloc[41] == 1
 
 
 def test_signals_flat_without_breakout_dtype_and_index() -> None:

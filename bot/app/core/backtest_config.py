@@ -1,4 +1,4 @@
-"""Strategy v4.5 backtest configuration.
+"""Strategy v5.0 backtest configuration.
 
 Validated settings for the 1H Volatility Squeeze Breakout backtest described
 in ``docs/STRATEGY_SPEC.md``. Values are loaded from the environment / ``.env``
@@ -12,7 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class BacktestConfig(BaseSettings):
-    """Runtime configuration for the Strategy v4.5 backtester.
+    """Runtime configuration for the Strategy v5.0 backtester.
 
     All monetary values are expressed in USDT and all percentages as
     signed/unsigned fractions (``0.01`` == ``1%``).
@@ -35,7 +35,7 @@ class BacktestConfig(BaseSettings):
             "XRP/USDT:USDT",
         ],
         min_length=1,
-        description="Top-4 liquid USDT linear perpetual majors traded in v4.5.",
+        description="Top-4 liquid USDT linear perpetual majors traded in v5.0.",
     )
     initial_deposit: float = Field(
         default=1000.0,
@@ -43,10 +43,10 @@ class BacktestConfig(BaseSettings):
         description="Starting account equity in USDT.",
     )
     risk_per_trade: float = Field(
-        default=0.0125,
+        default=0.0175,
         gt=0.0,
         le=0.1,
-        description="Fraction of current equity risked per trade (0.0125 == 1.25%).",
+        description="Fraction of current equity risked per trade (0.0175 == 1.75%).",
     )
     max_leverage: float = Field(
         default=3.0,
@@ -57,10 +57,10 @@ class BacktestConfig(BaseSettings):
 
     # --- Portfolio & risk limits -----------------------------------------
     daily_stop_pct: float = Field(
-        default=0.0375,
+        default=0.0525,
         gt=0.0,
         le=1.0,
-        description="Daily UTC kill-switch drawdown threshold (0.0375 == 3.75%).",
+        description="Daily UTC kill-switch drawdown threshold (0.0525 == 5.25%).",
     )
     max_open_positions: int = Field(
         default=2,

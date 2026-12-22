@@ -1,10 +1,10 @@
-"""Strategy v4.5 production (live) configuration.
+"""Strategy v5.0 production (live) configuration.
 
 Validated settings for the live trading bot described in
 ``docs/STRATEGY_SPEC.md``. Required secrets (Bybit API pair and Telegram bot
 token) are read from the environment / ``.env`` file (UTF-8) and validated at
 startup, so the process fails fast when anything is missing. Trading and
-safety parameters mirror the v4.5 defaults used by the backtester.
+safety parameters mirror the v5.0 defaults used by the backtester.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class LiveConfig(BaseSettings):
-    """Runtime configuration for the live Strategy v4.5 trading bot.
+    """Runtime configuration for the live Strategy v5.0 trading bot.
 
     All monetary values are expressed in USDT and all percentages as
     signed/unsigned fractions (``0.01`` == ``1%``). ``dry_run`` and ``testnet``
@@ -62,7 +62,7 @@ class LiveConfig(BaseSettings):
         ),
     )
 
-    # --- Trading parameters (Strategy v4.5) ------------------------------
+    # --- Trading parameters (Strategy v5.0) ------------------------------
     pairs: list[str] = Field(
         default=[
             "BTC/USDT:USDT",
@@ -71,13 +71,13 @@ class LiveConfig(BaseSettings):
             "XRP/USDT:USDT",
         ],
         min_length=1,
-        description="Top-4 liquid USDT linear perpetual majors traded in v4.5.",
+        description="Top-4 liquid USDT linear perpetual majors traded in v5.0.",
     )
     risk_per_trade: float = Field(
-        default=0.0125,
+        default=0.0175,
         gt=0.0,
         le=0.1,
-        description="Fraction of current equity risked per trade (0.0125 == 1.25%).",
+        description="Fraction of current equity risked per trade (0.0175 == 1.75%).",
     )
     max_leverage: float = Field(
         default=3.0,
@@ -86,10 +86,10 @@ class LiveConfig(BaseSettings):
         description="Maximum allowed leverage (hard cap 10.0x).",
     )
     daily_stop_pct: float = Field(
-        default=0.0375,
+        default=0.0525,
         gt=0.0,
         le=1.0,
-        description="Daily UTC kill-switch drawdown threshold (0.0375 == 3.75%).",
+        description="Daily UTC kill-switch drawdown threshold (0.0525 == 5.25%).",
     )
     max_open_positions: int = Field(
         default=2,

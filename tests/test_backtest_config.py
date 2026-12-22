@@ -29,9 +29,9 @@ def test_default_values(defaults: BacktestConfig) -> None:
         "XRP/USDT:USDT",
     ]
     assert defaults.initial_deposit == 1000.0
-    assert defaults.risk_per_trade == 0.0125
+    assert defaults.risk_per_trade == 0.0175
     assert defaults.max_leverage == 3.0
-    assert defaults.daily_stop_pct == 0.0375
+    assert defaults.daily_stop_pct == 0.0525
     assert defaults.max_open_positions == 2
     assert defaults.fee_slippage_per_side == 0.00055
     assert defaults.data_dir == "data/raw"
@@ -40,7 +40,7 @@ def test_default_values(defaults: BacktestConfig) -> None:
 
 def test_risk_amount_on_default_deposit(defaults: BacktestConfig) -> None:
     risk_amount = defaults.initial_deposit * defaults.risk_per_trade
-    assert risk_amount == pytest.approx(12.5)
+    assert risk_amount == pytest.approx(17.5)
 
 
 @pytest.mark.parametrize("bad_risk", [0.0, -0.01, -1.0])

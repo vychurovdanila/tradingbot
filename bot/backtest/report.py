@@ -1,4 +1,4 @@
-"""Standalone Plotly HTML report builder and CLI runner for Strategy v4.5.
+"""Standalone Plotly HTML report builder and CLI runner for Strategy v5.0.
 
 Produces a single self-contained HTML file (Plotly.js embedded, no external
 network dependency) with a Russian-labelled summary table, an equity curve and
@@ -6,7 +6,7 @@ a drawdown panel. Also exposes a ``python -m bot.backtest.report`` entry point
 that loads ``{symbol}_5m.csv`` / ``{symbol}_15m.csv`` from
 :attr:`BacktestConfig.data_dir`, runs :func:`bot.backtest.engine.run_backtest`
 for every configured pair and writes
-``reports_dir/backtest_v4_5.html``.
+``reports_dir/backtest_v5_0.html``.
 
 Code and comments are English; all report / CLI labels are Russian per the
 project language rules.
@@ -46,7 +46,7 @@ DEFAULT_SYMBOLS: tuple[str, ...] = (
     "SOL/USDT:USDT",
     "XRP/USDT:USDT",
 )
-DEFAULT_REPORT_NAME: str = "backtest_v4_5.html"
+DEFAULT_REPORT_NAME: str = "backtest_v5_0.html"
 
 # Russian table title and the (label, formatted value) metric rows.
 TABLE_TITLE: str = "Сводные метрики"
@@ -236,9 +236,9 @@ def load_frames(data_dir: str | Path, symbol: str) -> tuple[pd.DataFrame, pd.Dat
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    """Parse CLI arguments for the Strategy v4.5 report runner."""
+    """Parse CLI arguments for the Strategy v5.0 report runner."""
     parser = argparse.ArgumentParser(
-        description="Run the Strategy v4.5 backtest and render an HTML report.",
+        description="Run the Strategy v5.0 backtest and render an HTML report.",
     )
     parser.add_argument(
         "--symbols",
@@ -254,7 +254,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--output",
         default=None,
-        help="HTML report path (default: <reports_dir>/backtest_v4_5.html).",
+        help="HTML report path (default: <reports_dir>/backtest_v5_0.html).",
     )
     return parser.parse_args(argv)
 

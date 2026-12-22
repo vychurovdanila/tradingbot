@@ -1,12 +1,13 @@
-"""Indicator computation and Strategy v4.5 signal generation for backtesting.
+"""Indicator computation and Strategy v5.0 signal generation for backtesting.
 
 Implements the ``1H`` Volatility Squeeze Breakout logic. The strategy trades a
 Bollinger-band volatility *squeeze* that releases with a volume-backed breakout
 in the direction of the ``EMA(20)/EMA(50)`` trend, gated by a slow ``EMA(200)``
 macro-trend filter plus a ``24``-bar ``EMA(200)`` slope confirmation (v4.5)
-that suppresses counter-trend false breakouts, while open interest builds up and
-funding stays non-adverse. Everything is derived strictly from *closed* bars to
-guarantee zero look-ahead bias:
+that suppresses counter-trend false breakouts, while open interest builds up
+*and is rising* (v5.0 ``OI``-confirmed filter) and funding stays non-adverse.
+Everything is derived strictly from *closed* bars to guarantee zero look-ahead
+bias:
 
 * ``df_15m`` is resampled onto the ``1h`` timeline (``label="left"``,
   ``closed="left"``) to build the OHLCV bars the indicators are computed on.
@@ -15,6 +16,11 @@ guarantee zero look-ahead bias:
 * Every bar condition in :func:`generate_signals` is shifted by ``shift(1)``, so
   a signal emitted at bar ``i`` uses data strictly up to the close of the
   already-closed ``1H`` bar ``i-1`` and is executed at bar ``i``'s open.
+
+Strategy v5.0 entries are limit orders placed ``PULLBACK_ATR_MULT`` ``ATR``
+*behind* the signal bar's close (a pullback retracement), filled by the engine
+at a Maker fee; the ``OI``-confirmed filter requires open interest on the closed
+signal bar to exceed its value one bar earlier.
 """
 
 from __future__ import annotations
@@ -34,6 +40,7 @@ __all__ = [
     "FUNDING_SHORT_MIN",
     "INDICATOR_COLUMNS",
     "OI_LOOKBACK",
+    "PULLBACK_ATR_MULT",
     "RESAMPLE_RULE",
     "SQUEEZE_LOOKBACK",
     "SQUEEZE_QUANTILE",
@@ -43,7 +50,7 @@ __all__ = [
     "generate_signals",
 ]
 
-# --- indicator parameters (Strategy v4.5) ---------------------------------
+# --- indicator parameters (Strategy v5.0) ---------------------------------
 RESAMPLE_RULE: str = "1h"  # resample the 15m frame onto the 1H timeline
 EMA_FAST: int = 20  # fast EMA lookback on the 1H frame (trend filter)
 EMA_SLOW: int = 50  # slow EMA lookback on the 1H frame (trend filter)
@@ -60,9 +67,16 @@ VOL_SMA_WINDOW: int = 20  # rolling window for the volume average
 VOL_BREAKOUT_MULT: float = 1.8  # volume must exceed this multiple of its SMA
 ATR_PERIOD: int = 14  # Wilder ATR lookback on the 1H frame
 
-# --- signal thresholds (Strategy v4.5) ------------------------------------
+# --- entry parameters (Strategy v5.0) ------------------------------------
+# Limit-entry pullback: the resting limit order sits this many ATRs *behind*
+# the signal bar's close (below it for LONG, above it for SHORT) and is filled
+# by the engine at a Maker fee when the next bar retraces to it.
+PULLBACK_ATR_MULT: float = 0.20
+
+# --- signal thresholds (Strategy v5.0) -----------------------------------
 FUNDING_LONG_MAX: float = 0.0003  # LONG allowed while funding <= this level
 FUNDING_SHORT_MIN: float = -0.0003  # SHORT allowed while funding >= this level
+
 
 # Indicator columns written onto the 1H frame.
 INDICATOR_COLUMNS: tuple[str, ...] = (
@@ -175,7 +189,7 @@ def _atr_1h(
 
 
 def compute_indicators(df_5m: pd.DataFrame, df_15m: pd.DataFrame) -> pd.DataFrame:
-    """Return the ``1H`` frame enriched with Strategy v4.5 indicator columns.
+    """Return the ``1H`` frame enriched with Strategy v5.0 indicator columns.
 
     The ``15m`` frame is resampled onto the ``1h`` timeline and the ``5m`` flow
     features (``open_interest`` / ``funding_rate``) are merged backward on
@@ -233,15 +247,17 @@ def generate_signals(df: pd.DataFrame) -> pd.Series:
     """Return a ``pd.Series`` of signals (``1`` LONG, ``-1`` SHORT, ``0`` flat).
 
     ``df`` must carry the ``1H`` indicator columns produced by
-    :func:`compute_indicators` plus ``funding_rate``. Every bar condition is
-    evaluated on ``shift(1)`` values so a signal emitted at bar ``i`` uses data
-    strictly up to the close of the already-closed ``1H`` bar ``i-1`` and is
-    executed at bar ``i``'s open (zero look-ahead). The v4.5 macro-trend filter
-    additionally requires the ``EMA(200)`` slope over the last
-    :data:`EMA_SLOPE_LOOKBACK` bars to confirm the trade direction
-    (rising for ``LONG``, falling for ``SHORT``), eliminating counter-trend
-    false breakouts. The returned series is ``int8``-typed and
-    index-aligned with ``df``.
+    :func:`compute_indicators` plus ``open_interest`` and ``funding_rate``. Every
+    bar condition is evaluated on ``shift(1)`` values so a signal emitted at bar
+    ``i`` uses data strictly up to the close of the already-closed ``1H`` bar
+    ``i-1`` and is executed at bar ``i``'s open (zero look-ahead). The v4.5
+    macro-trend filter additionally requires the ``EMA(200)`` slope over the last
+    :data:`EMA_SLOPE_LOOKBACK` bars to confirm the trade direction (rising for
+    ``LONG``, falling for ``SHORT``), eliminating counter-trend false breakouts.
+    The v5.0 ``OI``-confirmed filter requires open interest on the closed signal
+    bar to exceed its value one bar earlier (``oi_up``, ``shift(1)``); when the
+    open-interest series is missing the filter renders permissive. The returned
+    series is ``int8``-typed and index-aligned with ``df``.
     """
     _require_columns(
         df,
@@ -255,6 +271,7 @@ def generate_signals(df: pd.DataFrame) -> pd.Series:
             "squeeze_on",
             "vol_breakout",
             "oi_buildup",
+            "open_interest",
             "funding_rate",
         ),
     )
@@ -263,6 +280,10 @@ def generate_signals(df: pd.DataFrame) -> pd.Series:
     squeeze_on = df["squeeze_on"].shift(1, fill_value=False)
     vol_breakout = df["vol_breakout"].shift(1, fill_value=False)
     oi_buildup = df["oi_buildup"].shift(1, fill_value=True)
+    # v5.0 OI confirmation: OI on the closed signal bar must be *rising*
+    # (strictly above its previous bar value). Evaluated on shift(1) and a
+    # permissive default so a missing OI series never blocks the signal.
+    oi_up = (df["open_interest"] > df["open_interest"].shift(1)).shift(1).fillna(True)
     close = df["close"].shift(1)
     bb_upper = df["bb_upper"].shift(1)
     bb_lower = df["bb_lower"].shift(1)
@@ -282,6 +303,7 @@ def generate_signals(df: pd.DataFrame) -> pd.Series:
         & (ema200 > ema200_slope)
         & vol_breakout
         & oi_buildup
+        & oi_up
         & (funding <= FUNDING_LONG_MAX)
     )
 
@@ -294,6 +316,7 @@ def generate_signals(df: pd.DataFrame) -> pd.Series:
         & (ema200 < ema200_slope)
         & vol_breakout
         & oi_buildup
+        & oi_up
         & (funding >= FUNDING_SHORT_MIN)
     )
 

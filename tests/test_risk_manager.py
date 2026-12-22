@@ -86,9 +86,9 @@ def test_update_equity_keeps_baseline_within_same_day() -> None:
 
 
 def test_utc_day_rollover_resets_baseline_and_rearms_kill_switch() -> None:
-    manager = RiskManager(_make_config())
+    manager = RiskManager(_make_config(daily_stop_pct=0.0375))
     manager.update_equity(10_000.0, _utc(2026, 1, 1, 10))
-    # Trip the kill-switch inside day 1.
+    # Trip the kill-switch inside day 1 (-5% breaches the pinned -3.75% limit).
     manager.update_equity(9_500.0, _utc(2026, 1, 1, 23))
     assert manager.killed is True
 
@@ -100,10 +100,10 @@ def test_utc_day_rollover_resets_baseline_and_rearms_kill_switch() -> None:
 
 
 def test_daily_drawdown_at_threshold_trips_kill_switch() -> None:
-    manager = RiskManager(_make_config())  # daily_stop_pct == 0.0375
+    manager = RiskManager(_make_config())  # daily_stop_pct == 0.0525
     manager.update_equity(10_000.0, _utc(2026, 1, 1, 8))
-    # Exactly -3.75% must trip the switch (<= comparison).
-    manager.update_equity(9_625.0, _utc(2026, 1, 1, 9))
+    # Exactly -5.25% must trip the switch (<= comparison).
+    manager.update_equity(9_475.0, _utc(2026, 1, 1, 9))
     assert manager.killed is True
 
     allowed, reason = manager.can_open_trade(open_positions_count=0)
@@ -115,7 +115,7 @@ def test_daily_drawdown_at_threshold_trips_kill_switch() -> None:
 def test_drawdown_above_threshold_keeps_trading() -> None:
     manager = RiskManager(_make_config())
     manager.update_equity(10_000.0, _utc(2026, 1, 1, 8))
-    # -3.0% stays inside the 3.75% budget.
+    # -3.0% stays inside the 5.25% budget.
     manager.update_equity(9_700.0, _utc(2026, 1, 1, 9))
     assert manager.killed is False
     allowed, reason = manager.can_open_trade(open_positions_count=0)
@@ -256,9 +256,10 @@ def test_build_trade_plan_uses_gateway_rounding() -> None:
     plan = manager.build_trade_plan(SYMBOL, 1, entry, atr, 10_000.0, gateway)
 
     assert plan is not None
-    # stop_dist = 0.01; qty floored to 0.001-step, TP1 to half of it.
-    assert plan.qty == pytest.approx(0.187)
-    assert plan.tp1_qty == pytest.approx(0.093)
+    # v5.0 risk 1.75%: fee-aware notional = 10000*0.0175/(0.01+0.0011); qty
+    # floored to 0.001-step, TP1 to half of it.
+    assert plan.qty == pytest.approx(0.262)
+    assert plan.tp1_qty == pytest.approx(0.131)
     assert plan.stop_loss == pytest.approx(59400.0)
     assert plan.tp1_price == pytest.approx(61080.0)
     # All returned values must be exact multiples of the instrument step/tick.
