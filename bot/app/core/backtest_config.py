@@ -1,8 +1,8 @@
-"""Strategy v2.0 backtest configuration.
+"""Strategy v4.5 backtest configuration.
 
-Validated settings for the Intraday Liquidation & VWAP Mean Reversion
-backtest described in ``docs/STRATEGY_SPEC.md``. Values are loaded from the
-environment / ``.env`` file (UTF-8) and overridable per instance.
+Validated settings for the 1H Volatility Squeeze Breakout backtest described
+in ``docs/STRATEGY_SPEC.md``. Values are loaded from the environment / ``.env``
+file (UTF-8) and overridable per instance.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class BacktestConfig(BaseSettings):
-    """Runtime configuration for the Strategy v2.0 backtester.
+    """Runtime configuration for the Strategy v4.5 backtester.
 
     All monetary values are expressed in USDT and all percentages as
     signed/unsigned fractions (``0.01`` == ``1%``).
@@ -27,16 +27,26 @@ class BacktestConfig(BaseSettings):
     )
 
     # --- Account & sizing -------------------------------------------------
+    pairs: list[str] = Field(
+        default=[
+            "BTC/USDT:USDT",
+            "ETH/USDT:USDT",
+            "SOL/USDT:USDT",
+            "XRP/USDT:USDT",
+        ],
+        min_length=1,
+        description="Top-4 liquid USDT linear perpetual majors traded in v4.5.",
+    )
     initial_deposit: float = Field(
         default=1000.0,
         gt=0.0,
         description="Starting account equity in USDT.",
     )
     risk_per_trade: float = Field(
-        default=0.01,
+        default=0.0125,
         gt=0.0,
         le=0.1,
-        description="Fraction of current equity risked per trade (0.01 == 1%).",
+        description="Fraction of current equity risked per trade (0.0125 == 1.25%).",
     )
     max_leverage: float = Field(
         default=3.0,
@@ -47,10 +57,10 @@ class BacktestConfig(BaseSettings):
 
     # --- Portfolio & risk limits -----------------------------------------
     daily_stop_pct: float = Field(
-        default=0.03,
+        default=0.0375,
         gt=0.0,
         le=1.0,
-        description="Daily UTC kill-switch drawdown threshold (0.03 == 3%).",
+        description="Daily UTC kill-switch drawdown threshold (0.0375 == 3.75%).",
     )
     max_open_positions: int = Field(
         default=2,

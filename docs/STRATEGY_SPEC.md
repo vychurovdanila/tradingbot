@@ -1,9 +1,9 @@
-# Strategy v4.0 — 1H Volatility Squeeze Breakout with ATR Trailing Stop
+# Strategy v4.5 — 1H Volatility Squeeze Breakout with ATR Trailing Stop
 
-Formal specification for the Strategy v4.0 engine on **Bybit USDT Linear Perpetuals**.
+Formal specification for the Strategy v4.5 engine on **Bybit USDT Linear Perpetuals**.
 
-- Status: Specification (draft for implementation)
-- Version: `4.0`
+- Status: Final (production parameters validated)
+- Version: `4.5`
 - Market type: USDT-margined linear perpetual futures (Bybit)
 - Trading mode: Multi-hour trend-continuation after a volatility-squeeze breakout, managed by an ATR trailing stop
 - Timezone reference: **UTC** for every timestamp, reset, and daily boundary
@@ -12,7 +12,7 @@ Formal specification for the Strategy v4.0 engine on **Bybit USDT Linear Perpetu
 
 ## 1. Universe
 
-The strategy trades a fixed whitelist of five high-liquidity USDT linear perpetuals:
+The strategy trades a fixed whitelist of the four most liquid USDT linear perpetuals:
 
 | # | Symbol (ccxt) | Notes |
 |---|---------------|-------|
@@ -20,11 +20,10 @@ The strategy trades a fixed whitelist of five high-liquidity USDT linear perpetu
 | 2 | `ETH/USDT:USDT` | Major alt |
 | 3 | `SOL/USDT:USDT` | High-beta alt |
 | 4 | `XRP/USDT:USDT` | High-beta alt |
-| 5 | `SUI/USDT:USDT` | High-beta alt |
 
 - Symbols are rendered in ccxt unified format (`BASE/QUOTE:SETTLE`).
-- No other instruments are eligible; the universe is static for v4.0.
-- All symbols share one identical parameter set (no per-symbol tuning in v4.0).
+- No other instruments are eligible; the universe is static for v4.5.
+- All symbols share one identical parameter set (no per-symbol tuning in v4.5).
 
 ---
 
@@ -65,7 +64,22 @@ trend_dir =  0   otherwise           (warming up / flat)
 - `EMA` is the standard exponential moving average (`adjust=False`).
 - `LONG` setups require `EMA20 > EMA50`; `SHORT` setups require `EMA20 < EMA50`.
 
-### 3.2 Bollinger bands & squeeze on `1H`
+### 3.2 Macro trend filter — `EMA(200)` and its `24`-bar slope
+
+- A slow `EMA(200)` regime filter that must agree with the trade direction, plus a
+  `24`-bar slope confirmation that suppresses counter-trend breakouts.
+
+```
+EMA200       = EMA(Close, span=200)   # on 1H closes
+EMA200_slope = EMA200.shift(24)       # EMA(200) measured 24 closed 1H bars earlier
+```
+
+- `LONG` requires `Close > EMA200` **and** `EMA200 > EMA200_slope` (rising macro trend).
+- `SHORT` requires `Close < EMA200` **and** `EMA200 < EMA200_slope` (falling macro trend).
+- The slope window `EMA_SLOPE_LOOKBACK = 24` bars (`24h`) is read on the already-closed
+  signal bar (`shift(1)` relative to the decision moment).
+
+### 3.3 Bollinger bands & squeeze on `1H`
 
 - Bollinger bands and their normalised width define the volatility compression.
 
@@ -87,7 +101,7 @@ squeeze_on = (bb_width <= quantile(bb_width, 0.30, window=100, min_periods=20)).
 - The rolling window is `100` `1H` bars with a `20`-bar warm-up; the flag is shifted by one
   bar so it refers to the already-closed bar.
 
-### 3.3 Volume breakout on `1H`
+### 3.4 Volume breakout on `1H`
 
 - Flags abnormal participation on the breakout bar.
 
@@ -97,7 +111,7 @@ vol_breakout = (Volume > 1.8 * SMA(Volume, 20))
 
 - `SMA(Volume, 20)` is the simple moving average of the 20 preceding closed `1H` bars.
 
-### 3.4 Open-interest build-up
+### 3.5 Open-interest build-up
 
 - Confirms that open interest is building rather than unwinding.
 
@@ -107,12 +121,12 @@ oi_buildup = (OI > SMA(OI, window=24, min_periods=5))
 
 - When `open_interest` is unavailable the flag defaults to `True` (neutral).
 
-### 3.5 Funding rate
+### 3.6 Funding rate
 
 - Latest funding rate at decision time, as a signed fraction
   (e.g. `0.0001` = `0.01%`).
 
-### 3.6 ATR(14) on `1H`
+### 3.7 ATR(14) on `1H`
 
 - Wilder's ATR with period `14` on `1H` candles; drives both the stop and the target.
 
@@ -139,9 +153,10 @@ funding stays non-adverse. The signal is emitted at bar `T` and executed at bar 
 | 1 | Squeeze (`T-1`): `squeeze_on == True` (prior bar's band width in the bottom 30% quantile) |
 | 2 | Breakout (`T`): `Close > bb_upper` |
 | 3 | Trend (`T`): `EMA20 > EMA50` |
-| 4 | Volume (`T`): `vol_breakout == True` |
-| 5 | Flow (`T`): `oi_buildup == True` |
-| 6 | Funding (`T`): `Funding Rate <= 0.0003` (`+0.03%`) |
+| 4 | Macro (`T`): `Close > EMA200` and `EMA200 > EMA200_slope` (rising `24`-bar slope) |
+| 5 | Volume (`T`): `vol_breakout == True` |
+| 6 | Flow (`T`): `oi_buildup == True` |
+| 7 | Funding (`T`): `Funding Rate <= 0.0003` (`+0.03%`) |
 
 ### 4.2 SHORT (downtrend squeeze breakout)
 
@@ -150,13 +165,14 @@ funding stays non-adverse. The signal is emitted at bar `T` and executed at bar 
 | 1 | Squeeze (`T-1`): `squeeze_on == True` |
 | 2 | Breakout (`T`): `Close < bb_lower` |
 | 3 | Trend (`T`): `EMA20 < EMA50` |
-| 4 | Volume (`T`): `vol_breakout == True` |
-| 5 | Flow (`T`): `oi_buildup == True` |
-| 6 | Funding (`T`): `Funding Rate >= -0.0003` (`-0.03%`) |
+| 4 | Macro (`T`): `Close < EMA200` and `EMA200 < EMA200_slope` (falling `24`-bar slope) |
+| 5 | Volume (`T`): `vol_breakout == True` |
+| 6 | Flow (`T`): `oi_buildup == True` |
+| 7 | Funding (`T`): `Funding Rate >= -0.0003` (`-0.03%`) |
 
 - Rationale: a compressed range (low band width) that releases with a volume-backed break in
-  the direction of the prevailing trend, confirmed by rising open interest and non-adverse
-  funding, marks a continuation entry.
+  the direction of the prevailing trend and the rising/falling `EMA(200)` macro slope,
+  confirmed by rising open interest and non-adverse funding, marks a continuation entry.
 
 ### 4.3 Entry execution
 
@@ -171,21 +187,25 @@ funding stays non-adverse. The signal is emitted at bar `T` and executed at bar 
 
 | Parameter | Value |
 |-----------|-------|
-| Risk per trade | `1.0%` of current equity (`$10` on `$1,000`) |
+| Risk per trade | `1.25%` of current equity (`$12.50` on `$1,000`) |
 | Max leverage | `3.0x` |
 | Max concurrent positions | `2` |
-| Daily UTC kill-switch | `-3.0%` of session-start equity |
+| Daily UTC kill-switch | `-3.75%` of session-start equity |
 
-- **Kill-switch**: if realized + unrealized intraday P&L reaches `-3.0%` of the equity at
+- **Kill-switch**: if realized + unrealized intraday P&L reaches `-3.75%` of the equity at
   `00:00 UTC`, all positions are closed at market and no new entries are taken until the
   next `00:00 UTC` reset.
 
 ### 5.2 Position sizing
 
+Sizing is fee-aware: the round-trip taker fee (`2 * fee_slippage_per_side`) is added to the
+stop distance so a full stop-out, fees included, costs at most `risk_per_trade` of equity.
+
 ```
-stop_dist_pct = max(0.008, (2.0 * atr_1h) / entry_price)   # see §5.3
-size_usd      = min(equity * risk_per_trade / stop_dist_pct, equity * max_leverage)
-qty           = size_usd / entry_price
+stop_dist_pct      = max(0.008, (2.0 * atr_1h) / entry_price)   # see §5.3
+effective_stop_pct = stop_dist_pct + 2 * fee_slippage_per_side
+size_usd           = min(equity * risk_per_trade / effective_stop_pct, equity * max_leverage)
+qty                = size_usd / entry_price
 ```
 
 - Only **`2`** positions may be open concurrently; a third signal is skipped.
@@ -205,10 +225,10 @@ stop_dist_pct = max(0.008, (2.0 * atr_1h) / entry_price)
 
 | Target | Size | Price | Post-action |
 |--------|------|-------|-------------|
-| `TP1` | `50%` | `entry ± 2.5 * atr_1h` (toward entry direction) | Move stop to breakeven, arm the trailing stop |
-| Trailing | `50%` (remainder) | ratcheting `2.0 * atr_1h` from the running extreme | Close on the trailing stop |
+| `TP1` | `50%` | `entry ± 3.6 * atr_1h` (toward entry direction) | Move stop to breakeven, arm the trailing stop |
+| Trailing | `50%` (remainder) | ratcheting `1.2 * atr_1h` from the running extreme | Close on the trailing stop |
 
-- LONG: `TP1 = entry + 2.5 * atr_1h`; SHORT: `TP1 = entry - 2.5 * atr_1h`.
+- LONG: `TP1 = entry + 3.6 * atr_1h`; SHORT: `TP1 = entry - 3.6 * atr_1h`.
 - On `TP1` fill, the stop is moved to the entry price (breakeven, fees excluded) and the
   trailing peak is initialised (`trail_extreme = high` for LONG, `low` for SHORT).
 - After `TP1`, on each closed `1H` bar the peak is advanced
@@ -216,8 +236,8 @@ stop_dist_pct = max(0.008, (2.0 * atr_1h) / entry_price)
   and the stop is ratcheted **forward only**:
 
 ```
-LONG:  sl = max(sl, trail_extreme - 2.0 * atr_1h)
-SHORT: sl = min(sl, trail_extreme + 2.0 * atr_1h)
+LONG:  sl = max(sl, trail_extreme - 1.2 * atr_1h)
+SHORT: sl = min(sl, trail_extreme + 1.2 * atr_1h)
 ```
 
 - A trailing-stop fill after `TP1` is booked with the `TP1+TRAIL` exit reason.
@@ -228,9 +248,10 @@ On each `1H` bar the exits are evaluated in a fixed, worst-case order:
 
 1. `SL` — the protective stop is checked first (a bar that touches both the stop and `TP1`
    is treated as a stop-out; `TP1+TRAIL` is used when `TP1` was already hit).
-2. `TP1` — if not yet filled and the bar touches `entry ± 2.5 * atr_1h`, close half, move the
-   stop to breakeven and arm the trailing stop.
-3. Trailing stop — ratchet the ATR trailing stop on the remainder and close if it is touched.
+2. `TP1` — if not yet filled and the bar touches `entry ± 3.6 * atr_1h`, close half as a
+   resting **Maker** limit order, move the stop to breakeven and arm the trailing stop.
+3. Trailing stop — ratchet the `1.2 * atr_1h` ATR trailing stop on the remainder and close if
+   it is touched.
 4. Time-stop — see §5.6.
 
 ### 5.6 Time-Stop
@@ -240,8 +261,12 @@ On each `1H` bar the exits are evaluated in a fixed, worst-case order:
 
 ### 5.7 Backtest friction
 
-- `0.08%` per side, `0.16%` round-trip, applied to notional on entry and exit
-  (includes fees + slippage assumption). No friction is modelled separately.
+- Market entry, stop-loss, trailing-stop and time-stop exits pay the Bybit VIP0 **taker** fee of
+  `0.055%` per side (`fee_slippage_per_side = 0.00055`), applied to notional on entry and exit
+  (includes the slippage assumption).
+- The `TP1` tranche is a resting **Maker** limit order and is booked with the Bybit VIP0
+  **maker** fee of `0.02%` (`0.0002`), reflecting the lower cost of providing liquidity.
+- No friction is modelled separately beyond these fees.
 
 ---
 
@@ -254,13 +279,14 @@ On each `1H` bar the exits are evaluated in a fixed, worst-case order:
 
 - Backtest configuration is defined by `bot/app/core/backtest_config.py`
   (`BacktestConfig`) and loaded from environment / `.env` (UTF-8).
-- Defaults: `initial_deposit=1000.0`, `risk_per_trade=0.01`, `max_leverage=3.0`,
-  `daily_stop_pct=0.03`, `max_open_positions=2`, `fee_slippage_per_side=0.0008`.
-- The HTML report is written to `data/reports/backtest_v4.html` by default.
+- Defaults: `pairs = [BTC/USDT:USDT, ETH/USDT:USDT, SOL/USDT:USDT, XRP/USDT:USDT]`,
+  `initial_deposit=1000.0`, `risk_per_trade=0.0125`, `max_leverage=3.0`,
+  `daily_stop_pct=0.0375`, `max_open_positions=2`, `fee_slippage_per_side=0.00055`.
+- The HTML report is written to `data/reports/backtest_v4_5.html` by default.
 
 ---
 
-## 7. Non-Goals (v4.0)
+## 7. Non-Goals (v4.5)
 
 - No shorting of assets outside the §1 universe.
 - No multi-timeframe parameter sweeps / per-symbol tuning.

@@ -22,10 +22,16 @@ def defaults(monkeypatch: pytest.MonkeyPatch) -> BacktestConfig:
 
 
 def test_default_values(defaults: BacktestConfig) -> None:
+    assert defaults.pairs == [
+        "BTC/USDT:USDT",
+        "ETH/USDT:USDT",
+        "SOL/USDT:USDT",
+        "XRP/USDT:USDT",
+    ]
     assert defaults.initial_deposit == 1000.0
-    assert defaults.risk_per_trade == 0.01
+    assert defaults.risk_per_trade == 0.0125
     assert defaults.max_leverage == 3.0
-    assert defaults.daily_stop_pct == 0.03
+    assert defaults.daily_stop_pct == 0.0375
     assert defaults.max_open_positions == 2
     assert defaults.fee_slippage_per_side == 0.00055
     assert defaults.data_dir == "data/raw"
@@ -34,7 +40,7 @@ def test_default_values(defaults: BacktestConfig) -> None:
 
 def test_risk_amount_on_default_deposit(defaults: BacktestConfig) -> None:
     risk_amount = defaults.initial_deposit * defaults.risk_per_trade
-    assert risk_amount == pytest.approx(10.0)
+    assert risk_amount == pytest.approx(12.5)
 
 
 @pytest.mark.parametrize("bad_risk", [0.0, -0.01, -1.0])
@@ -79,6 +85,7 @@ def test_custom_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     _clean_env(monkeypatch)
     cfg = BacktestConfig(
         _env_file=None,
+        pairs=["DOGE/USDT:USDT", "ADA/USDT:USDT"],
         initial_deposit=5000.0,
         risk_per_trade=0.02,
         max_leverage=5.0,
@@ -88,6 +95,7 @@ def test_custom_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
         data_dir="data/custom",
         reports_dir="data/custom_reports",
     )
+    assert cfg.pairs == ["DOGE/USDT:USDT", "ADA/USDT:USDT"]
     assert cfg.initial_deposit == 5000.0
     assert cfg.risk_per_trade == 0.02
     assert cfg.max_leverage == 5.0
@@ -96,6 +104,12 @@ def test_custom_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cfg.fee_slippage_per_side == 0.001
     assert cfg.data_dir == "data/custom"
     assert cfg.reports_dir == "data/custom_reports"
+
+
+def test_empty_pairs_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    with pytest.raises(ValidationError):
+        BacktestConfig(_env_file=None, pairs=[])
 
 
 def test_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
