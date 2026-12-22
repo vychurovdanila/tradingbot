@@ -61,10 +61,13 @@ class BacktestConfig(BaseSettings):
 
     # --- Costs ------------------------------------------------------------
     fee_slippage_per_side: float = Field(
-        default=0.0008,
+        default=0.00055,
         ge=0.0,
         le=0.01,
-        description="Fee + slippage per side as a fraction (0.0008 == 0.08%).",
+        description=(
+            "Bybit VIP0 standard taker fee per side as a fraction "
+            "(0.00055 == 0.055%)."
+        ),
     )
 
     # --- Data & reports ---------------------------------------------------

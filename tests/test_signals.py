@@ -12,6 +12,7 @@ from bot.backtest.signals import (
     BB_PERIOD,
     BB_STD_MULT,
     EMA_FAST,
+    EMA_MACRO,
     EMA_SLOW,
     FUNDING_LONG_MAX,
     FUNDING_SHORT_MIN,
@@ -135,7 +136,7 @@ def test_bollinger_band_and_width() -> None:
     assert last["bb_lower"] == pytest.approx(last["bb_mid"] - BB_STD_MULT * last["bb_std"])
     assert last["bb_width"] == pytest.approx((last["bb_upper"] - last["bb_lower"]) / last["bb_mid"])
     # Equal EMA spans are distinct constants; EMA20 leads a rising series.
-    assert EMA_FAST < EMA_SLOW
+    assert EMA_FAST < EMA_SLOW < EMA_MACRO
     rising = compute_indicators(flat_5m(1), ramp_hours(BB_PERIOD + 2, step=2.0))
     assert rising["ema20"].iloc[-1] > rising["ema50"].iloc[-1]
 
@@ -213,6 +214,7 @@ def signal_frame() -> pd.DataFrame:
     frame["bb_lower"] = 99.0
     frame["ema20"] = 101.5  # > ema50 -> uptrend
     frame["ema50"] = 100.0
+    frame["ema200"] = 99.0  # < close -> macro uptrend (v4.1 filter)
     frame["squeeze_on"] = False
     frame["vol_breakout"] = False
     frame["oi_buildup"] = True
@@ -232,6 +234,7 @@ def signal_frame() -> pd.DataFrame:
 def short_frame() -> pd.DataFrame:
     frame = signal_frame()
     frame["ema20"] = 98.5  # < ema50 -> downtrend
+    frame["ema200"] = 101.0  # > close -> macro downtrend (v4.1 filter)
     # Breakout bar at index 40: close below the lower band.
     frame.loc[40, ["close", "bb_upper", "bb_lower"]] = [97.0, 101.0, 99.0]
     return frame
@@ -263,12 +266,14 @@ def test_no_lookahead_signal_uses_prior_bar_only() -> None:
         (signal_frame, 40, "oi_buildup", False),  # needs OI build-up
         (signal_frame, 40, "funding_rate", FUNDING_LONG_MAX + 0.0001),  # + funding
         (signal_frame, 40, "ema20", 99.0),  # needs the uptrend filter
+        (signal_frame, 40, "ema200", 103.0),  # needs the macro uptrend filter
         (short_frame, 40, "squeeze_on", False),  # prior bar must be compressed
         (short_frame, 40, "close", 99.5),  # needs a close below the lower band
         (short_frame, 40, "vol_breakout", False),  # needs the volume breakout
         (short_frame, 40, "oi_buildup", False),  # needs OI build-up
         (short_frame, 40, "funding_rate", FUNDING_SHORT_MIN - 0.0001),  # - funding
         (short_frame, 40, "ema20", 101.0),  # needs the downtrend filter
+        (short_frame, 40, "ema200", 96.0),  # needs the macro downtrend filter
     ],
 )
 def test_filters_suppress_signal(

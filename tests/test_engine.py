@@ -8,8 +8,10 @@ import pandas as pd
 from bot.app.core.backtest_config import BacktestConfig
 from bot.backtest import engine
 from bot.backtest.engine import (
+    ATR_BE_MULT,
     ATR_STOP_MULT,
     ATR_TP1_MULT,
+    ATR_TRAIL_MULT,
     MIN_STOP_DIST_PCT,
     TIME_STOP_BARS,
     _position_size,
@@ -125,50 +127,50 @@ def test_stop_loss_exit(monkeypatch) -> None:
 
 
 def test_tp1_then_ratcheting_atr_trailing_stop(monkeypatch) -> None:
-    # atr = 1 -> TP1 = 102.5. Bar 2 spikes to 103 and closes at 102 (TP1 half
-    # out, stop -> breakeven, trailing stop armed at 101). Bar 3 runs to 108,
-    # ratcheting the trailing stop to 106; bar 4 collapses to 105 and stops the
-    # remainder out at 106 on the next closed bar.
+    # atr = 1 -> TP1 = 103.5, trail = 1.5 * atr. Bar 2 spikes to 104 (TP1 half
+    # out, trail armed at 104 - 1.5 = 102.5, low held at 103). Bar 3 runs to 108,
+    # ratcheting the trailing stop to 106.5; bar 4 collapses to 106 and stops the
+    # remainder out at 106.5 on the next closed bar.
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 103.0, 101.5, 102.0]
-    frame.loc[3, ["open", "high", "low", "close"]] = [102.0, 108.0, 102.0, 107.0]
-    frame.loc[4, ["open", "high", "low", "close"]] = [107.0, 107.0, 105.0, 105.0]
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 104.0, 103.0, 103.6]
+    frame.loc[3, ["open", "high", "low", "close"]] = [103.6, 108.0, 103.0, 107.0]
+    frame.loc[4, ["open", "high", "low", "close"]] = [107.0, 107.0, 106.0, 106.0]
     _inject(monkeypatch, atr=1.0, signal_at=0)
     result = run_backtest({"BTC": pair(frame)}, cfg())
 
     assert result.total_trades == 1
     trade = result.trades[0]
     assert trade.exit_reason == "TP1+TRAIL"
-    assert trade.exit_price == 106.0
+    assert trade.exit_price == 106.5
     assert trade.pnl_usd > 0.0
     assert result.win_rate == 1.0
 
 
 def test_tp1_breakeven_then_ratchet_stop(monkeypatch) -> None:
-    # atr = 2 -> TP1 = 105. Bar 2 tags 105 (half out, stop -> breakeven 100) and
-    # ratchets the trailing stop to 101 (extreme 105 - 2*2). Bar 3 dips to 100
-    # and exits the remainder at 101 with the TP1+TRAIL reason.
+    # atr = 2 -> TP1 = 107. Bar 2 tags 107 (half out) and arms the trailing stop
+    # to 104 (extreme 107 - 1.5*2). Bar 3 dips to 104 and exits the remainder at
+    # 104 with the TP1+TRAIL reason.
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 105.0, 101.5, 104.0]
-    frame.loc[3, ["open", "high", "low", "close"]] = [104.0, 104.0, 100.0, 101.0]
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 107.0, 101.5, 104.0]
+    frame.loc[3, ["open", "high", "low", "close"]] = [104.0, 104.0, 103.0, 101.0]
     _inject(monkeypatch, atr=2.0, signal_at=0)
     result = run_backtest({"BTC": pair(frame)}, cfg())
 
     assert result.total_trades == 1
     trade = result.trades[0]
     assert trade.exit_reason == "TP1+TRAIL"
-    assert trade.exit_price == 101.0
+    assert trade.exit_price == 104.0
 
 
 def test_short_tp1_then_trailing_stop(monkeypatch) -> None:
-    # SHORT at 100, atr = 1 -> TP1 = 97.5. Bar 2 dips to 97 (half out, stop ->
-    # breakeven, trailing stop armed at 99). Bar 3 runs down to 92, ratcheting
-    # the trailing stop to 94; bar 4 rallies to 95 and stops the remainder out
-    # at 94 (TP1+TRAIL).
+    # SHORT at 100, atr = 1 -> TP1 = 96.5, trail = 1.5 * atr. Bar 2 dips to 96
+    # (TP1 half out, trail armed at 96 + 1.5 = 97.5). Bar 3 runs down to 92,
+    # ratcheting the trailing stop to 93.5; bar 4 rallies to 94 and stops the
+    # remainder out at 93.5 (TP1+TRAIL).
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [97.5, 97.6, 97.0, 97.2]
-    frame.loc[3, ["open", "high", "low", "close"]] = [97.2, 97.3, 92.0, 93.0]
-    frame.loc[4, ["open", "high", "low", "close"]] = [93.0, 95.0, 93.0, 94.0]
+    frame.loc[2, ["open", "high", "low", "close"]] = [96.5, 97.4, 96.0, 96.4]
+    frame.loc[3, ["open", "high", "low", "close"]] = [96.4, 97.0, 92.0, 92.6]
+    frame.loc[4, ["open", "high", "low", "close"]] = [92.6, 94.0, 93.0, 93.6]
     _inject(monkeypatch, atr=1.0, signal_at=0, side=-1)
     result = run_backtest({"BTC": pair(frame)}, cfg())
 
@@ -176,20 +178,40 @@ def test_short_tp1_then_trailing_stop(monkeypatch) -> None:
     trade = result.trades[0]
     assert trade.side == "SHORT"
     assert trade.exit_reason == "TP1+TRAIL"
-    assert trade.exit_price == 94.0
+    assert trade.exit_price == 93.5
     assert trade.pnl_usd > 0.0
 
 
+def test_breakeven_stop_protects_open_position(monkeypatch) -> None:
+    # atr = 1 -> stop 98, breakeven arming level 101.5. Bar 2 tags 102 without
+    # reaching TP1 (103.5), moving the stop to breakeven; bar 3 falls back to
+    # 100 (low 99.5 > 98) and exits the remainder at 100 (TP1+BE) instead of
+    # riding down to the original stop at a loss.
+    frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 102.0, 100.0, 101.5]
+    frame.loc[3, ["open", "high", "low", "close"]] = [101.5, 101.5, 99.5, 99.5]
+    _inject(monkeypatch, atr=1.0, signal_at=0)
+    result = run_backtest({"BTC": pair(frame)}, cfg())
+
+    assert result.total_trades == 1
+    trade = result.trades[0]
+    assert trade.exit_reason == "TP1+BE"
+    assert trade.exit_price == 100.0
+
+
 def test_execution_constants_match_spec() -> None:
-    # v4.0: 36-bar 1H time-stop, 2.0*ATR stop, 2.5*ATR TP1, 0.8% stop floor.
+    # v4.1: 36-bar 1H time-stop, 2.0*ATR stop, 3.5*ATR TP1, 1.5*ATR trail,
+    # 1.5*ATR breakeven arming, 0.8% stop floor.
     assert TIME_STOP_BARS == 36
     assert ATR_STOP_MULT == 2.0
-    assert ATR_TP1_MULT == 2.5
+    assert ATR_TP1_MULT == 3.5
+    assert ATR_BE_MULT == 1.5
+    assert ATR_TRAIL_MULT == 1.5
     assert MIN_STOP_DIST_PCT == 0.008
 
 
 def test_time_stop_closes_after_36_bars(monkeypatch) -> None:
-    # atr = 1 -> TP1 = 102.5 stays far above the flat 100 bars, so neither SL
+    # atr = 1 -> TP1 = 103.5 stays far above the flat 100 bars, so neither SL
     # nor TP1 ever triggers and the position is closed by the 36-bar time-stop.
     frame = bars_1h(40, o=100.0, h=100.0, low=100.0, c=100.0)
     _inject(monkeypatch, atr=1.0, signal_at=0)
@@ -206,12 +228,12 @@ def test_time_stop_closes_after_36_bars(monkeypatch) -> None:
 
 
 def test_fee_slippage_deducted_on_entry_and_exit(monkeypatch) -> None:
-    # atr = 2 -> TP1 = 105. Bar 2 tags 105 (half out at 105) and the trailing
-    # stop ratchets to 101; bar 3 dips to 100 and exits the remainder at 101.
+    # atr = 2 -> TP1 = 107. Bar 2 tags 107 (half out at 107) and the trailing
+    # stop arms to 104; bar 3 dips to 104 and exits the remainder at 104.
     # Fees are charged on entry and both exits.
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 105.0, 101.5, 104.0]
-    frame.loc[3, ["open", "high", "low", "close"]] = [104.0, 104.0, 100.0, 101.0]
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 107.0, 101.5, 104.0]
+    frame.loc[3, ["open", "high", "low", "close"]] = [104.0, 104.0, 103.0, 101.0]
     _inject(monkeypatch, atr=2.0, signal_at=0)
     result = run_backtest({"BTC": pair(frame)}, cfg())
     trade = result.trades[0]
@@ -219,16 +241,16 @@ def test_fee_slippage_deducted_on_entry_and_exit(monkeypatch) -> None:
     # stop = 2.0 * 2 / 100 = 0.04.
     size = min(1000.0 * 0.01 / 0.04, 1000.0 * 3.0)  # 250
     qty = size / 100.0
-    fee = 0.0008
+    fee = 0.00055
     half = qty * 0.5
     entry_fee = size * fee
-    exit_fee = half * 105.0 * fee + half * 101.0 * fee
-    expected = (105.0 - 100.0) * half + (101.0 - 100.0) * half - entry_fee - exit_fee
+    exit_fee = half * 107.0 * fee + half * 104.0 * fee
+    expected = (107.0 - 100.0) * half + (104.0 - 100.0) * half - entry_fee - exit_fee
 
     assert trade.size_usd == size
     assert trade.pnl_usd == expected
     # Fees strictly reduce PnL versus the frictionless gross.
-    gross = (105.0 - 100.0) * half + (101.0 - 100.0) * half
+    gross = (107.0 - 100.0) * half + (104.0 - 100.0) * half
     assert trade.pnl_usd < gross
 
 

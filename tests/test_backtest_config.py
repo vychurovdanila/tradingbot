@@ -27,7 +27,7 @@ def test_default_values(defaults: BacktestConfig) -> None:
     assert defaults.max_leverage == 3.0
     assert defaults.daily_stop_pct == 0.03
     assert defaults.max_open_positions == 2
-    assert defaults.fee_slippage_per_side == 0.0008
+    assert defaults.fee_slippage_per_side == 0.00055
     assert defaults.data_dir == "data/raw"
     assert defaults.reports_dir == "data/reports"
 

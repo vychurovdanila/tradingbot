@@ -2,7 +2,8 @@
 
 Implements the ``1H`` Volatility Squeeze Breakout logic. The strategy trades a
 Bollinger-band volatility *squeeze* that releases with a volume-backed breakout
-in the direction of the ``EMA(20)/EMA(50)`` trend, while open interest builds up
+in the direction of the ``EMA(20)/EMA(50)`` trend, gated by a slow ``EMA(200)``
+macro-trend filter, while open interest builds up
 and funding stays non-adverse. Everything is derived strictly from *closed*
 bars to guarantee zero look-ahead bias:
 
@@ -25,6 +26,7 @@ __all__ = [
     "BB_PERIOD",
     "BB_STD_MULT",
     "EMA_FAST",
+    "EMA_MACRO",
     "EMA_SLOW",
     "FUNDING_LONG_MAX",
     "FUNDING_SHORT_MIN",
@@ -43,6 +45,7 @@ __all__ = [
 RESAMPLE_RULE: str = "1h"  # resample the 15m frame onto the 1H timeline
 EMA_FAST: int = 20  # fast EMA lookback on the 1H frame (trend filter)
 EMA_SLOW: int = 50  # slow EMA lookback on the 1H frame (trend filter)
+EMA_MACRO: int = 200  # macro-trend EMA lookback on the 1H frame (v4.1 filter)
 BB_PERIOD: int = 20  # Bollinger-band lookback on the 1H frame
 BB_STD_MULT: float = 2.0  # Bollinger bands sit at mid +/- this many stds
 SQUEEZE_LOOKBACK: int = 100  # rolling window for the band-width quantile
@@ -62,6 +65,7 @@ FUNDING_SHORT_MIN: float = -0.0003  # SHORT allowed while funding >= this level
 INDICATOR_COLUMNS: tuple[str, ...] = (
     "ema20",
     "ema50",
+    "ema200",
     "bb_mid",
     "bb_std",
     "bb_upper",
@@ -172,7 +176,7 @@ def compute_indicators(df_5m: pd.DataFrame, df_15m: pd.DataFrame) -> pd.DataFram
 
     The ``15m`` frame is resampled onto the ``1h`` timeline and the ``5m`` flow
     features (``open_interest`` / ``funding_rate``) are merged backward on
-    ``timestamp``. Adds ``ema20``, ``ema50``, ``bb_mid``, ``bb_std``,
+    ``timestamp``. Adds ``ema20``, ``ema50``, ``ema200``, ``bb_mid``, ``bb_std``,
     ``bb_upper``, ``bb_lower``, ``bb_width``, ``squeeze_on``, ``oi_buildup``,
     ``vol_breakout`` and ``atr_1h``. The input frames are not mutated.
     """
@@ -188,6 +192,8 @@ def compute_indicators(df_5m: pd.DataFrame, df_15m: pd.DataFrame) -> pd.DataFram
     # --- Trend filter ----------------------------------------------------
     bars["ema20"] = close.ewm(span=EMA_FAST, adjust=False).mean()
     bars["ema50"] = close.ewm(span=EMA_SLOW, adjust=False).mean()
+    # Macro-trend filter: a slow EMA(200) that gates the direction of trade.
+    bars["ema200"] = close.ewm(span=EMA_MACRO, adjust=False).mean()
 
     # --- Bollinger bands & squeeze ---------------------------------------
     bars["bb_mid"] = close.rolling(BB_PERIOD).mean()
@@ -238,6 +244,7 @@ def generate_signals(df: pd.DataFrame) -> pd.Series:
             "bb_lower",
             "ema20",
             "ema50",
+            "ema200",
             "squeeze_on",
             "vol_breakout",
             "oi_buildup",
@@ -254,23 +261,26 @@ def generate_signals(df: pd.DataFrame) -> pd.Series:
     bb_lower = df["bb_lower"].shift(1)
     ema20 = df["ema20"].shift(1)
     ema50 = df["ema50"].shift(1)
+    ema200 = df["ema200"].shift(1)
     funding = df["funding_rate"].shift(1)
 
-    # LONG: squeezed range breaks above the upper band in an uptrend.
+    # LONG: squeezed range breaks above the upper band in a macro uptrend.
     long_cond = (
         squeeze_on
         & (close > bb_upper)
         & (ema20 > ema50)
+        & (close > ema200)
         & vol_breakout
         & oi_buildup
         & (funding <= FUNDING_LONG_MAX)
     )
 
-    # SHORT: squeezed range breaks below the lower band in a downtrend.
+    # SHORT: squeezed range breaks below the lower band in a macro downtrend.
     short_cond = (
         squeeze_on
         & (close < bb_lower)
         & (ema20 < ema50)
+        & (close < ema200)
         & vol_breakout
         & oi_buildup
         & (funding >= FUNDING_SHORT_MIN)
