@@ -37,8 +37,10 @@ _API_BASE: Final[str] = "https://api.telegram.org/bot"
 _POLL_TIMEOUT: Final[int] = 30
 _POLL_BACKOFF_SECONDS: Final[float] = 5.0
 
-# Per-request HTTP timeout (seconds) so a hung connection cannot stall the loop.
-_HTTP_TIMEOUT: Final[float] = 40.0
+# Per-request HTTP timeout (seconds) for the whole request/response cycle. It is
+# set above the ``getUpdates`` long-poll timeout (:data:`_POLL_TIMEOUT`) so the
+# client never aborts a legitimate long poll before Telegram replies.
+_HTTP_TIMEOUT: Final[int] = 60
 
 
 class TelegramNotifier:
@@ -96,7 +98,12 @@ class TelegramNotifier:
                     return None
                 return data
         except (TimeoutError, aiohttp.ClientError, OSError) as exc:
-            logger.warning("telegram: {} transport error: {}", method, exc)
+            logger.warning(
+                "telegram: {} transport error: {}: {}",
+                method,
+                type(exc).__name__,
+                exc,
+            )
             return None
 
     # --- outgoing alerts --------------------------------------------------

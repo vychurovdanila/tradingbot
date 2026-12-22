@@ -209,7 +209,7 @@ def compute_indicators(df_5m: pd.DataFrame, df_15m: pd.DataFrame) -> pd.DataFram
     squeezed = bars["bb_width"] <= bars["bb_width"].rolling(
         SQUEEZE_LOOKBACK, min_periods=SQUEEZE_MIN_PERIODS
     ).quantile(SQUEEZE_QUANTILE)
-    bars["squeeze_on"] = squeezed.shift(1).fillna(False).astype(bool)
+    bars["squeeze_on"] = squeezed.shift(1).astype("boolean").fillna(False).astype(bool)
 
     # --- Open-interest build-up ------------------------------------------
     oi = bars["open_interest"]
