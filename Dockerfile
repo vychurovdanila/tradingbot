@@ -11,11 +11,11 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# Install runtime dependencies from the project metadata first so the layer is
-# cached across source-only changes.
-COPY pyproject.toml ./
+# Install runtime-only dependencies first (excluding heavy dev/plotting extras)
+# so this layer stays cached across source-only changes and builds stay fast.
+RUN pip install --no-cache-dir ccxt pandas numpy pydantic pydantic-settings loguru aiohttp
+
 COPY bot ./bot
-RUN pip install --no-cache-dir .
 
 # Writable volumes for live SQLite state and rotated logs (mounted by compose).
 RUN mkdir -p /app/data/live /app/logs
