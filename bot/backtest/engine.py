@@ -1,14 +1,16 @@
-"""Strategy v2.0 backtest execution engine.
+"""Strategy v3.0 backtest execution engine.
 
-Event-driven engine that replays Strategy v2.0 signals bar-by-bar over the
+Event-driven engine that replays Strategy v3.0 signals bar-by-bar over the
 unified ``5m`` timeline. It enforces zero look-ahead bias (a signal confirmed
 on bar ``i-1`` is executed at bar ``i``'s ``open``), the portfolio
 ``max_open_positions`` cap and a UTC daily drawdown kill-switch, and applies
 the mandatory ``0.08%`` fee + slippage per side on every entry and exit.
 
-Intrabar exits are evaluated in a fixed, conservative order on each ``5m`` bar:
-``SL`` first (worst-case), then ``TP1`` (closes half, stop -> breakeven), then
-``TP2`` (closes the rest), then the time-stop. A position that loses
+Take-profit targets follow the trend-continuation levels: ``TP1`` sits at the
+session ``VWAP`` (closes half and moves the stop to breakeven) and ``TP2`` sits
+at ``VWAP ± 1.5σ`` for the remaining half. Intrabar exits are evaluated in a
+fixed, conservative order on each ``5m`` bar: ``SL`` first (worst-case), then
+``TP1``, then ``TP2``, then the time-stop. A position that loses
 ``daily_stop_pct`` of the day-start equity in UTC terms is force-closed with the
 ``DAILY_STOP`` reason and blocks new entries until the next UTC day.
 """
@@ -26,6 +28,7 @@ from bot.backtest.signals import compute_indicators, generate_signals
 
 __all__ = [
     "TIME_STOP_BARS",
+    "TP2_STD_MULT",
     "BacktestResult",
     "ExitReason",
     "Side",
@@ -37,11 +40,12 @@ Side = Literal["LONG", "SHORT"]
 ExitReason = Literal["SL", "TP1+TP2", "TP1+BE", "TP1+TIME", "TIME", "DAILY_STOP"]
 
 # --- strategy execution constants -----------------------------------------
-TIME_STOP_BARS: int = 24  # close a position after this many 5m bars in trade
+TIME_STOP_BARS: int = 36  # close a position after this many 5m bars in trade
 MIN_STOP_DIST_PCT: float = 0.005  # floor for the stop distance (0.5%)
 IMPULSE_ATR_MULT: float = 1.5  # impulse-based stop component
 ATR_PADDING_MULT: float = 0.2  # extra ATR padding on the impulse component
-WICK_STD_MULT: float = 1.0  # TP1 sits at vwap +/- this many vwap stds
+TP2_STD_MULT: float = 1.5  # TP2 sits at vwap +/- this many vwap stds
+
 
 
 class TradeRecord(BaseModel):
@@ -62,7 +66,7 @@ class TradeRecord(BaseModel):
 
 
 class BacktestResult(BaseModel):
-    """Aggregate outcome of a full Strategy v2.0 backtest run."""
+    """Aggregate outcome of a full Strategy v3.0 backtest run."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -165,12 +169,13 @@ def _build_position(
 
     if side == "LONG":
         stop_price = entry_price * (1.0 - stop_pct)
-        tp1_price = vwap - WICK_STD_MULT * vwap_std
-        tp2_price = vwap
+        tp1_price = vwap
+        tp2_price = vwap + TP2_STD_MULT * vwap_std
     else:
         stop_price = entry_price * (1.0 + stop_pct)
-        tp1_price = vwap + WICK_STD_MULT * vwap_std
-        tp2_price = vwap
+        tp1_price = vwap
+        tp2_price = vwap - TP2_STD_MULT * vwap_std
+
 
     return _Position(
         symbol, side, int(bar["timestamp"]), entry_price, size_usd, vwap,
@@ -197,10 +202,10 @@ def _evaluate_exits(
 ) -> None:
     """Apply intrabar exit rules for one bar, appending trades as they close.
 
-    Order is conservative and deterministic: ``SL`` first, then ``TP1`` (also
-    moving the stop to breakeven), then ``TP2`` on the remainder. A time-stop
-    close at the bar's ``close`` is applied when the position survives
-    :data:`TIME_STOP_BARS` bars.
+    Order is conservative and deterministic: ``SL`` first, then ``TP1`` at the
+    session ``VWAP`` (also moving the stop to breakeven), then ``TP2`` at
+    ``VWAP ± 1.5σ`` on the remainder. A time-stop close at the bar's ``close``
+    is applied when the position survives :data:`TIME_STOP_BARS` bars.
     """
     high = _as_float(bar["high"])
     low = _as_float(bar["low"])
@@ -287,7 +292,7 @@ def run_backtest(
     data_by_symbol: dict[str, tuple[pd.DataFrame, pd.DataFrame]],
     config: BacktestConfig,
 ) -> BacktestResult:
-    """Run the Strategy v2.0 backtest and return aggregate results.
+    """Run the Strategy v3.0 backtest and return aggregate results.
 
     ``data_by_symbol`` maps each symbol to a ``(5m, 15m)`` DataFrame pair.
     Indicators and signals are computed per symbol via :func:`compute_indicators`

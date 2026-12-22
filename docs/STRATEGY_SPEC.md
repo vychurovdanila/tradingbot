@@ -1,11 +1,11 @@
-# Strategy v2.1 — Intraday Liquidation & VWAP Mean Reversion
+# Strategy v3.0 — Trend-Filtered Liquidation Shakeout Continuation
 
-Formal specification for the Strategy v2.1 engine on **Bybit USDT Linear Perpetuals**.
+Formal specification for the Strategy v3.0 engine on **Bybit USDT Linear Perpetuals**.
 
 - Status: Specification (draft for implementation)
-- Version: `2.1`
+- Version: `3.0`
 - Market type: USDT-margined linear perpetual futures (Bybit)
-- Trading mode: Intraday mean reversion, flat by end of session
+- Trading mode: Intraday trend-continuation after a liquidation shakeout, flat by end of session
 - Timezone reference: **UTC** for every timestamp, reset, and daily boundary
 
 ---
@@ -23,8 +23,8 @@ The strategy trades a fixed whitelist of five high-liquidity USDT linear perpetu
 | 5 | `SUI/USDT:USDT` | High-beta alt |
 
 - Symbols are rendered in ccxt unified format (`BASE/QUOTE:SETTLE`).
-- No other instruments are eligible; the universe is static for v2.0.
-- All symbols share one identical parameter set (no per-symbol tuning in v2.0).
+- No other instruments are eligible; the universe is static for v3.0.
+- All symbols share one identical parameter set (no per-symbol tuning in v3.0).
 
 ---
 
@@ -33,12 +33,13 @@ The strategy trades a fixed whitelist of five high-liquidity USDT linear perpetu
 | Timeframe | Role |
 |-----------|------|
 | `5m`  | Signals, session VWAP, rolling σ, volume spike, open-interest (OI) delta |
-| `15m` | `ATR(14)` only |
+| `15m` | `ATR(14)` and the `EMA(50)`/`EMA(200)` trend filter |
 
 - Signal evaluation consumes **closed bars only** (the bar at index `t-1` relative to
   the decision moment); the currently forming bar is never used. Zero look-ahead.
-- The `15m` ATR is aligned to the `5m` timeline by using the most recent **completed**
-  `15m` bar (`floor(5m_ts / 15m) - 1`), then forward-filled onto each `5m` decision bar.
+- Both the `15m` ATR and the `15m` EMA50/EMA200 trend filter are aligned to the `5m`
+  timeline by using the most recent **completed** `15m` bar (stamped at its close time),
+  then merged onto each `5m` decision bar with `pandas.merge_asof(direction="backward")`.
 
 ---
 
@@ -109,45 +110,66 @@ Volume_Spike = (Volume_t > 2.0 * SMA(Volume, 20))
 - Latest funding rate at decision time, as a signed fraction
   (e.g. `0.0001` = `0.01%`).
 
+### 3.7 Trend Filter — `EMA(50)`/`EMA(200)` on `15m`
+
+- Directional regime filter derived from the `15m` EMA cross, consumed on **closed**
+  `15m` bars only (§2).
+
+```
+EMA50  = EMA(Close, span=50)       # on 15m closes
+EMA200 = EMA(Close, span=200)      # on 15m closes
+trend_dir =  1   if EMA50 > EMA200   (uptrend)
+trend_dir = -1   if EMA50 < EMA200   (downtrend)
+trend_dir =  0   otherwise           (warming up / flat)
+```
+
+- `EMA` is the standard exponential moving average (`adjust=False`).
+- `trend_dir` is merged onto the `5m` timeline by the most recent completed `15m` bar;
+  a `5m` bar that precedes the first closed `15m` bar reads `trend_dir = 0`.
+- `LONG` setups require `trend_dir == 1`; `SHORT` setups require `trend_dir == -1`.
+
 ---
 
 ## 4. Entry Rules
 
-A signal requires an **impulse** bar (`T-1`, the bar that closed two bars before execution)
-that pierces the outer band with a volume spike and OI contraction, immediately followed by
-a **confirmation** bar (`T`, the most recently closed bar) that closes back inside the inner
-band. The signal is emitted at bar `T` and executed at bar `T + 1`'s open. All conditions
-are evaluated on **closed** `5m` bars only.
+A signal is evaluated on a **single closed bar** (`T`, the most recently closed bar). That
+bar must **shake out** — wick beyond the `±1.5σ` outer band with a volume spike and OI
+contraction — and **reclaim** back inside the `±1.2σ` inner band, all while the `15m`
+trend filter agrees with the trade direction. The signal is emitted at bar `T` and executed
+at bar `T + 1`'s open. All conditions are evaluated on **closed** `5m` bars only.
 
-### 4.1 LONG
-
-| # | Condition |
-|---|-----------|
-| 1 | Impulse (`T-1`): `5m Low <= VWAP - 2.0 * σ` |
-| 2 | Impulse (`T-1`): `Volume_Spike == True` |
-| 3 | Impulse (`T-1`): `OI_Delta < -0.004` (`-0.4%`) |
-| 4 | Confirmation (`T`): `5m Close > VWAP - 1.8 * σ` (close back above inner band) |
-| 5 | Confirmation (`T`): `Funding Rate <= 0.0001` (`+0.01%`) |
-
-- Rationale: forced downside liquidation + de-leveraging (OI falling) into a stretched
-  price, with a reclaim of the inner band on the next bar as the reversal trigger.
-
-### 4.2 SHORT
+### 4.1 LONG (uptrend pullback shakeout)
 
 | # | Condition |
 |---|-----------|
-| 1 | Impulse (`T-1`): `5m High >= VWAP + 2.0 * σ` |
-| 2 | Impulse (`T-1`): `Volume_Spike == True` |
-| 3 | Impulse (`T-1`): `OI_Delta < -0.004` (`-0.4%`) |
-| 4 | Confirmation (`T`): `5m Close < VWAP + 1.8 * σ` (close back below inner band) |
-| 5 | Confirmation (`T`): `Funding Rate >= -0.0001` (`-0.01%`) |
+| 1 | Trend: `trend_dir == 1` (`15m EMA50 > EMA200`) |
+| 2 | Shakeout (`T`): `5m Low <= VWAP - 1.5 * σ` |
+| 3 | Reclaim (`T`): `5m Close > VWAP - 1.2 * σ` (close back above inner band) |
+| 4 | Flow (`T`): `OI_Delta < -0.003` (`-0.3%`) |
+| 5 | Shakeout (`T`): `Volume_Spike == True` |
+| 6 | Shakeout (`T`): `Funding Rate <= 0.0002` (`+0.02%`) |
 
-- Rationale: symmetric to LONG — upside liquidation/de-leveraging into a stretched
-  price, with a reclaim of the inner band on the next bar as the reversal trigger.
+- Rationale: in an established uptrend, forced downside liquidation + de-leveraging
+  (OI falling) briefly shakes price below the VWAP band; the same bar's reclaim of the
+  inner band marks the continuation entry.
+
+### 4.2 SHORT (downtrend rally shakeout)
+
+| # | Condition |
+|---|-----------|
+| 1 | Trend: `trend_dir == -1` (`15m EMA50 < EMA200`) |
+| 2 | Shakeout (`T`): `5m High >= VWAP + 1.5 * σ` |
+| 3 | Reclaim (`T`): `5m Close < VWAP + 1.2 * σ` (close back below inner band) |
+| 4 | Flow (`T`): `OI_Delta < -0.003` (`-0.3%`) |
+| 5 | Shakeout (`T`): `Volume_Spike == True` |
+| 6 | Shakeout (`T`): `Funding Rate >= -0.0002` (`-0.02%`) |
+
+- Rationale: symmetric to LONG — in a downtrend, upside liquidation/de-leveraging into a
+  stretched price, with the same bar's reclaim of the inner band as the continuation trigger.
 
 ### 4.3 Entry execution
 
-- Entry price: market fill on the bar **immediately after** the confirmation bar (`T + 1`).
+- Entry price: market fill on the bar **immediately after** the signal bar (`T + 1`).
 - Sizing is derived in §5.2; leverage is capped at `3.0x`.
 
 ---
@@ -198,17 +220,20 @@ stop_dist = max(stop_raw, 0.005 * entry_price)
 
 | Target | Size | Price | Post-action |
 |--------|------|-------|-------------|
-| `TP1` | `50%` | `1.0 * σ` from VWAP (toward entry direction) | Move stop to breakeven |
-| `TP2` | `50%` (remainder) | `VWAP` | Close the rest |
+| `TP1` | `50%` | `VWAP` (session mean) | Move stop to breakeven |
+| `TP2` | `50%` (remainder) | `1.5 * σ` from VWAP (toward entry direction) | Close the rest |
 
-- LONG: `TP1 = VWAP + 1.0 * σ`, `TP2 = VWAP`.
-- SHORT: `TP1 = VWAP - 1.0 * σ`, `TP2 = VWAP`.
+- LONG: `TP1 = VWAP`, `TP2 = VWAP + 1.5 * σ`.
+- SHORT: `TP1 = VWAP`, `TP2 = VWAP - 1.5 * σ`.
 - On `TP1` fill, the stop is moved to the entry price (breakeven, fees excluded).
+- Targets are trend-continuation levels: the first scale-out de-risks at the session mean
+  while the runner targets the extended `1.5σ` band.
 
 ### 5.5 Time-Stop
 
-- If `TP2` is not reached within **24** `5m` bars (**2h**) of entry, close the remaining
-  size at market on the next bar open.
+- If `TP2` is not reached within **36** `5m` bars (**3h**) of entry, close the remaining
+  size at market on the next bar open. The extended window gives trend-continuation moves
+  room to reach `TP2`.
 
 ### 5.6 Backtest friction
 
@@ -231,7 +256,7 @@ stop_dist = max(stop_raw, 0.005 * entry_price)
 
 ---
 
-## 7. Non-Goals (v2.0)
+## 7. Non-Goals (v3.0)
 
 - No shorting of assets outside the §1 universe.
 - No multi-timeframe parameter sweeps / per-symbol tuning.

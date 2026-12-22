@@ -1,4 +1,4 @@
-"""Unit tests for :mod:`bot.backtest.engine` (Strategy v2.0 execution engine)."""
+"""Unit tests for :mod:`bot.backtest.engine` (Strategy v3.0 execution engine)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,13 @@ import pandas as pd
 
 from bot.app.core.backtest_config import BacktestConfig
 from bot.backtest import engine
-from bot.backtest.engine import _position_size, _stop_dist_pct, run_backtest
+from bot.backtest.engine import (
+    TIME_STOP_BARS,
+    TP2_STD_MULT,
+    _position_size,
+    _stop_dist_pct,
+    run_backtest,
+)
 
 BAR = 5 * 60_000
 MIDNIGHT = 1_700_006_400_000  # 2023-11-15T00:00:00Z
@@ -118,11 +124,11 @@ def test_stop_loss_exit(monkeypatch) -> None:
 
 
 def test_tp1_tp2_full_flow(monkeypatch) -> None:
-    # vwap = 110 (std 0) -> TP1 = TP2 = 110; bar 2 spikes to 112 and closes
-    # both halves in one bar with the TP1+TP2 reason.
+    # vwap = 110, std = 2 -> TP1 = 110 (VWAP), TP2 = 113 (VWAP + 1.5σ); bar 2
+    # spikes to 114 and closes both halves in one bar with the TP1+TP2 reason.
     frame = bars_5m(4, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 112.0, 100.0, 111.0]
-    _inject(monkeypatch, level=110.0, atr=1.0, signal_at=0)
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 114.0, 100.0, 112.0]
+    _inject(monkeypatch, level=110.0, atr=1.0, signal_at=0, std=2.0)
     result = run_backtest({"BTC": pair(frame)}, cfg())
 
     assert result.total_trades == 1
@@ -133,11 +139,11 @@ def test_tp1_tp2_full_flow(monkeypatch) -> None:
 
 
 def test_breakeven_flow_after_tp1(monkeypatch) -> None:
-    # vwap = 110, std = 2 -> TP1 = 108, TP2 = 110. Bar 2 tags TP1 (half out,
-    # stop -> breakeven 100); bar 3 dips to 99 and stops the rest at 100.
+    # vwap = 110, std = 2 -> TP1 = 110 (VWAP), TP2 = 113. Bar 2 tags TP1 (half
+    # out, stop -> breakeven 100); bar 3 dips to 99 and stops the rest at 100.
     frame = bars_5m(5, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 109.0, 100.0, 108.0]
-    frame.loc[3, ["open", "high", "low", "close"]] = [108.0, 108.0, 99.0, 100.0]
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 110.0, 100.0, 109.0]
+    frame.loc[3, ["open", "high", "low", "close"]] = [109.0, 109.0, 99.0, 100.0]
     _inject(monkeypatch, level=110.0, atr=1.0, signal_at=0, std=2.0)
     result = run_backtest({"BTC": pair(frame)}, cfg())
 
@@ -148,9 +154,30 @@ def test_breakeven_flow_after_tp1(monkeypatch) -> None:
     assert trade.exit_price == 100.0
 
 
-def test_time_stop_closes_after_24_bars(monkeypatch) -> None:
+def test_short_tp1_vwap_and_tp2_minus_1p5_sigma(monkeypatch) -> None:
+    # SHORT at 100 with vwap = 90, std = 4 -> TP1 = 90 (VWAP), TP2 = 84 (VWAP
+    # - 1.5σ). A single bar that dips through 84 closes both halves (TP1+TP2).
+    frame = bars_5m(4, o=100.0, h=100.0, low=100.0, c=100.0)
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 100.0, 83.0, 85.0]
+    _inject(monkeypatch, level=90.0, atr=1.0, signal_at=0, std=4.0, side=-1)
+    result = run_backtest({"BTC": pair(frame)}, cfg())
+
+    assert result.total_trades == 1
+    trade = result.trades[0]
+    assert trade.side == "SHORT"
+    assert trade.exit_reason == "TP1+TP2"
+    assert trade.pnl_usd > 0.0
+
+
+def test_execution_constants_match_spec() -> None:
+    # v3.0 time-stop is 3h (36 bars) and TP2 sits 1.5σ from VWAP.
+    assert TIME_STOP_BARS == 36
+    assert TP2_STD_MULT == 1.5
+
+
+def test_time_stop_closes_after_36_bars(monkeypatch) -> None:
     # vwap = 200 keeps both TP bands far above the flat 100 bars, so neither SL
-    # nor TP ever triggers and the position is closed by the 24-bar time-stop.
+    # nor TP ever triggers and the position is closed by the 36-bar time-stop.
     frame = bars_5m(40, o=100.0, h=100.0, low=100.0, c=100.0)
     _inject(monkeypatch, level=200.0, atr=1.0, signal_at=0)
     result = run_backtest({"BTC": pair(frame)}, cfg())
@@ -158,10 +185,11 @@ def test_time_stop_closes_after_24_bars(monkeypatch) -> None:
     assert result.total_trades == 1
     trade = result.trades[0]
     assert trade.exit_reason == "TIME"
-    # Entered at bar 1 open, closed at bar 25 close (24 bars in trade).
+    # Entered at bar 1 open, closed at bar 37 close (36 bars in trade).
     assert trade.entry_time == MIDNIGHT + 1 * BAR
-    assert trade.exit_time == MIDNIGHT + 25 * BAR
+    assert trade.exit_time == MIDNIGHT + 37 * BAR
     assert trade.exit_price == 100.0
+
 
 
 def test_fee_slippage_deducted_on_entry_and_exit(monkeypatch) -> None:
@@ -214,7 +242,7 @@ def test_daily_kill_switch_blocks_new_entries(monkeypatch) -> None:
 def test_max_open_positions_cap(monkeypatch) -> None:
     # Three symbols all signalling at bar 0; with max_open_positions = 2 the
     # third entry is skipped, so at most two positions ever open concurrently.
-    frame = bars_5m(28, o=100.0, h=100.0, low=100.0, c=100.0)
+    frame = bars_5m(40, o=100.0, h=100.0, low=100.0, c=100.0)
     data = {"BTC": pair(frame.copy()), "ETH": pair(frame.copy()), "SOL": pair(frame.copy())}
     _inject(monkeypatch, level=200.0, atr=1.0, signal_at=0)
     result = run_backtest(data, cfg(max_open_positions=2))

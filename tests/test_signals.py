@@ -1,4 +1,4 @@
-"""Unit tests for :mod:`bot.backtest.signals` (indicators & Strategy v2.1)."""
+"""Unit tests for :mod:`bot.backtest.signals` (indicators & Strategy v3.0)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,9 @@ import pytest
 
 from bot.backtest.signals import (
     ATR_PERIOD,
+    EMA_FAST,
+    EMA_SLOW,
+    OI_DELTA_THRESHOLD,
     VWAP_STD_WINDOW,
     compute_indicators,
     generate_signals,
@@ -116,34 +119,80 @@ def test_atr_15m_no_lookahead_and_shifted_close() -> None:
     assert leak["atr_15m"].iloc[45] > 20.0
 
 
+def trend_15m(n: int, rising: bool) -> pd.DataFrame:
+    """Return ``n`` 15m bars monotonically rising or falling (EMA50 vs EMA200)."""
+    step = 1.0 if rising else -1.0
+    closes = [100.0 + step * i for i in range(n)]
+    return pd.DataFrame(
+        {
+            "timestamp": [MIDNIGHT + i * 15 * 60_000 for i in range(n)],
+            "open": closes, "high": [c + 1 for c in closes],
+            "low": [c - 1 for c in closes], "close": closes,
+        }
+    )
+
+
+def test_trend_dir_from_ema50_ema200_on_15m() -> None:
+    # A rising 15m series puts EMA50 above EMA200 -> trend_dir == 1; a falling
+    # series flips it to -1. The merge is by close time, so the 5m bar at
+    # 15m-close k only ever sees 15m bars 0..k-1.
+    assert EMA_FAST < EMA_SLOW
+    warm = EMA_SLOW + 5
+    up = compute_indicators(flat_5m(warm * 3), trend_15m(warm, rising=True))
+    assert up["trend_dir"].iloc[-1] == 1
+    down = compute_indicators(flat_5m(warm * 3), trend_15m(warm, rising=False))
+    assert down["trend_dir"].iloc[-1] == -1
+    # The first 5m bar has no closed 15m context yet -> flat (0), never NaN.
+    assert "trend_dir" in up.columns
+    assert up["trend_dir"].iloc[0] == 0
+
+
+def test_trend_dir_no_lookahead_when_last_15m_bar_flips() -> None:
+    # The last 15m bar (index n-1) closes at n*15m; 5m bars *before* that close
+    # time must not see it. Compare a calm series against one whose final 15m
+    # bar is crashed: every 5m bar at/before index (n-1)*3 keeps trend_dir == 1.
+    n = EMA_SLOW + 5
+    calm = trend_15m(n, rising=True)
+    crashed = calm.copy()
+    crashed.loc[n - 1, ["open", "high", "low", "close"]] = [1.0, 1.0, 1.0, 1.0]
+    out_calm = compute_indicators(flat_5m(n * 3), calm)
+    out_crash = compute_indicators(flat_5m(n * 3), crashed)
+    # The final 15m bar closes at n*15m == index (n*3 - 3) on the 5m grid + 15m;
+    # 5m bars strictly before that remain identical (no retroactive leak).
+    boundary = (n - 1) * 3  # first 5m bar at/after the last 15m bar's open
+    assert (out_calm["trend_dir"].iloc[:boundary] == out_crash["trend_dir"].iloc[:boundary]).all()
+    assert out_calm["trend_dir"].iloc[-1] == 1
+
+
+
 def signal_frame() -> pd.DataFrame:
-    # Strategy v2.1 two-bar layout: the impulse bar is two bars before the
-    # signal bar and the confirmation bar is the most recently closed bar.
+    # Strategy v3.0 single-bar layout: the shakeout bar is the most recently
+    # closed bar (shift(1)) and the signal fires on the following bar.
     frame = flat_5m(60)
     frame["vwap"] = 100.0
     frame["vwap_std"] = 1.0
     frame["vol_spike"] = False
     frame["oi_delta"] = -0.02
     frame["funding_rate"] = 0.0
-    # Impulse bar at index 39: low pierces below vwap - 2.0*std, volume spikes.
-    frame.loc[39, ["low", "high", "close"]] = [97.0, 101.0, 99.0]
-    frame.loc[39, "vol_spike"] = True
-    # Confirmation bar at index 40: close reclaims above vwap - 1.8*std.
+    frame["trend_dir"] = 1  # uptrend: LONG pullback shakeout is allowed
+    # Shakeout bar at index 40: low pierces vwap - 1.5*std, close back above
+    # vwap - 1.2*std, with a volume spike.
     frame.loc[40, ["low", "high", "close"]] = [98.0, 101.0, 99.0]
+    frame.loc[40, "vol_spike"] = True
     return frame
 
 
 def short_frame() -> pd.DataFrame:
     frame = signal_frame()
-    # Impulse bar at index 39: high pierces above vwap + 2.0*std.
-    frame.loc[39, ["high", "low", "close"]] = [103.0, 99.0, 101.0]
-    # Confirmation bar at index 40: close falls back below vwap + 1.8*std.
+    frame["trend_dir"] = -1  # downtrend: SHORT rally shakeout is allowed
+    # Shakeout bar at index 40: high pierces vwap + 1.5*std, close back below
+    # vwap + 1.2*std.
     frame.loc[40, ["high", "low", "close"]] = [102.0, 99.0, 101.0]
     return frame
 
 
 def test_long_and_short_triggers() -> None:
-    # Signal is emitted one bar after the confirmation bar (executed at its open).
+    # Signal fires one bar after the shakeout bar (executed at its open).
     assert generate_signals(signal_frame()).iloc[41] == 1
     assert generate_signals(short_frame()).iloc[41] == -1
 
@@ -151,12 +200,14 @@ def test_long_and_short_triggers() -> None:
 @pytest.mark.parametrize(
     ("factory", "index", "column", "value"),
     [
-        (signal_frame, 39, "vol_spike", False),  # impulse bar requires a spike
-        (signal_frame, 39, "oi_delta", -0.001),  # OI must contract below -0.004
+        (signal_frame, 40, "vol_spike", False),  # shakeout requires a spike
+        (signal_frame, 40, "oi_delta", -0.001),  # OI must contract below -0.003
         (signal_frame, 40, "funding_rate", 0.0005),  # LONG blocked by + funding
-        (short_frame, 39, "vol_spike", False),  # impulse bar requires a spike
-        (short_frame, 39, "oi_delta", -0.001),  # OI must contract below -0.004
+        (signal_frame, 40, "trend_dir", -1),  # LONG needs an uptrend filter
+        (short_frame, 40, "vol_spike", False),  # shakeout requires a spike
+        (short_frame, 40, "oi_delta", -0.001),  # OI must contract below -0.003
         (short_frame, 40, "funding_rate", -0.0005),  # SHORT blocked by - funding
+        (short_frame, 40, "trend_dir", 1),  # SHORT needs a downtrend filter
     ],
 )
 def test_filters_suppress_signal(
@@ -167,20 +218,32 @@ def test_filters_suppress_signal(
     assert generate_signals(frame).iloc[41] == 0
 
 
-def test_impulse_and_confirmation_must_be_separate_bars() -> None:
-    # A single bar cannot serve as both impulse and confirmation: with no
-    # pierce on the impulse bar (index 39) the confirmation close alone is not
-    # enough to fire.
+def test_shakeout_requires_wick_and_reclaim_on_same_bar() -> None:
+    # A wick that pierces the band but closes back outside the reclaim band is
+    # not a valid shakeout: the single bar must both spike out and reclaim.
     frame = signal_frame()
-    frame.loc[39, ["low", "close"]] = [99.5, 99.0]  # impulse no longer pierces
+    frame.loc[40, ["low", "close"]] = [98.0, 98.0]  # close stays below -1.2σ
     assert generate_signals(frame).iloc[41] == 0
 
 
-def test_signals_flat_without_impulse_dtype_and_index() -> None:
+def test_shakeout_requires_wick_beyond_band() -> None:
+    # No pierce of the -1.5σ band -> no LONG even with the reclaim and filters.
     frame = signal_frame()
-    frame.loc[39, "low"] = 99.5  # impulse wick fails to pierce the 2.0*std band
+    frame.loc[40, "low"] = 99.0  # above vwap - 1.5*std (98.5)
+    assert generate_signals(frame).iloc[41] == 0
+
+
+def test_oi_threshold_constant_matches_spec() -> None:
+    # The OI contraction threshold is the v3.0 -0.3% level.
+    assert OI_DELTA_THRESHOLD == pytest.approx(-0.003)
+
+
+def test_signals_flat_without_shakeout_dtype_and_index() -> None:
+    frame = signal_frame()
+    frame.loc[40, "low"] = 99.5  # wick fails to pierce the 1.5*std band
     signals = generate_signals(frame)
     assert (signals == 0).all()
     assert signals.dtype == np.int8
     assert signals.index.equals(frame.index)
+
 

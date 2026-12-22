@@ -1,20 +1,22 @@
-"""Indicator computation and Strategy v2.1 signal generation for backtesting.
+"""Indicator computation and Strategy v3.0 signal generation for backtesting.
 
-Implements the Intraday Liquidation & VWAP Mean Reversion logic described in
-``docs/STRATEGY_SPEC.md``. All indicators are derived strictly from *closed*
-bars to guarantee zero look-ahead bias:
+Implements the Trend-Filtered Liquidation Shakeout Continuation logic
+described in ``docs/STRATEGY_SPEC.md``. All indicators are derived strictly
+from *closed* bars to guarantee zero look-ahead bias:
 
-* The ``5m`` frame provides impulse, VWAP, volatility and flow features.
-* The ``15m`` frame contributes an ``ATR(14)`` context feature that is merged
-  onto the ``5m`` timeline via :func:`pandas.merge_asof` using *shifted*
-  (close-time) ``15m`` stamps, so a ``5m`` bar only ever sees a ``15m`` bar
-  that had already closed at or before that ``5m`` timestamp.
+* The ``5m`` frame provides shakeout, VWAP, volatility and flow features.
+* The ``15m`` frame contributes an ``ATR(14)`` context feature *and* the
+  ``EMA(50)``/``EMA(200)`` trend filter, both merged onto the ``5m`` timeline
+  via :func:`pandas.merge_asof` using *shifted* (close-time) ``15m`` stamps, so
+  a ``5m`` bar only ever sees a ``15m`` bar that had already closed at or
+  before that ``5m`` timestamp.
 
-Strategy v2.1 evaluates an entry across two consecutive *closed* ``5m`` bars:
-the **impulse** bar (``shift(2)``) pierces the outer band with a volume spike
-and OI contraction, and the **confirmation** bar (``shift(1)``) closes back
-inside the inner band. A signal at bar ``0`` is therefore executable at bar
-``0``'s open using only data through bar ``shift(1)``'s close.
+Strategy v3.0 evaluates a *single-bar* shakeout + reclaim on ``shift(1)``: the
+most recently closed bar wicks beyond the ``1.5σ`` band, closes back inside the
+``1.2σ`` band with a volume spike and OI contraction, and the ``15m``
+``trend_dir`` must agree with the trade direction. A signal at bar ``0`` is
+therefore executable at bar ``0``'s open using only data through bar
+``shift(1)``'s close.
 """
 
 from __future__ import annotations
@@ -24,13 +26,16 @@ import pandas as pd
 
 __all__ = [
     "ATR_PERIOD",
+    "EMA_FAST",
+    "EMA_SLOW",
     "FUNDING_LONG_MAX",
     "FUNDING_SHORT_MIN",
-    "IMPULSE_STD_MULT",
     "INDICATOR_COLUMNS",
     "OI_DELTA_LOOKBACK",
     "OI_DELTA_THRESHOLD",
     "RECLAIM_STD_MULT",
+    "SHAKEOUT_STD_MULT",
+    "TREND_COLUMNS",
     "VOL_SMA_WINDOW",
     "VOL_SPIKE_MULT",
     "VWAP_STD_WINDOW",
@@ -38,19 +43,21 @@ __all__ = [
     "generate_signals",
 ]
 
-# --- indicator parameters (Strategy v2.1) ---------------------------------
+# --- indicator parameters (Strategy v3.0) ---------------------------------
 VWAP_STD_WINDOW: int = 48  # rolling bars for the VWAP-deviation std
 VOL_SMA_WINDOW: int = 20  # rolling bars for the volume average
 VOL_SPIKE_MULT: float = 2.0  # volume must exceed this multiple of its SMA
 OI_DELTA_LOOKBACK: int = 3  # bars used to measure the OI change
 ATR_PERIOD: int = 14  # ATR lookback on the 15m frame
+EMA_FAST: int = 50  # fast EMA lookback on the 15m frame (trend filter)
+EMA_SLOW: int = 200  # slow EMA lookback on the 15m frame (trend filter)
 
-# --- signal thresholds (Strategy v2.1) ------------------------------------
-IMPULSE_STD_MULT: float = 2.0  # impulse wick must pierce this many VWAP std-devs
-RECLAIM_STD_MULT: float = 1.8  # close must reclaim inside this band
-OI_DELTA_THRESHOLD: float = -0.004  # long/short require OI contraction (0.4%)
-FUNDING_LONG_MAX: float = 0.0001  # funding must not be positive for a LONG
-FUNDING_SHORT_MIN: float = -0.0001  # funding must not be negative for a SHORT
+# --- signal thresholds (Strategy v3.0) ------------------------------------
+SHAKEOUT_STD_MULT: float = 1.5  # shakeout wick must pierce this many VWAP stds
+RECLAIM_STD_MULT: float = 1.2  # close must reclaim inside this band
+OI_DELTA_THRESHOLD: float = -0.003  # long/short require OI contraction (0.3%)
+FUNDING_LONG_MAX: float = 0.0002  # funding must not exceed this for a LONG
+FUNDING_SHORT_MIN: float = -0.0002  # funding must not fall below this for a SHORT
 
 # Indicator columns written onto the 5m frame.
 INDICATOR_COLUMNS: tuple[str, ...] = (
@@ -60,7 +67,12 @@ INDICATOR_COLUMNS: tuple[str, ...] = (
     "vol_spike",
     "oi_delta",
     "atr_15m",
+    "trend_dir",
 )
+
+# Trend-filter columns required by :func:`generate_signals`.
+TREND_COLUMNS: tuple[str, ...] = ("trend_dir",)
+
 
 
 def _require_columns(df: pd.DataFrame, required: tuple[str, ...]) -> None:
@@ -100,48 +112,80 @@ def _atr(high: pd.Series, low: pd.Series, close: pd.Series, period: int) -> pd.S
     return true_range.ewm(alpha=1.0 / period, adjust=False, min_periods=period).mean()
 
 
-def _atr_15m_context(df_15m: pd.DataFrame, df_5m: pd.DataFrame) -> pd.Series:
-    """Merge ``ATR(14)`` from the 15m frame onto the 5m timeline, no look-ahead.
+def _closed_15m_context(df_15m: pd.DataFrame, columns: dict[str, pd.Series]) -> pd.DataFrame:
+    """Return ``columns`` keyed by *close_time* so they can be merged as-of.
 
-    A ``15m`` bar stamped at its *open* time only becomes usable once it has
-    *closed*, i.e. ``15`` minutes later. We therefore shift the ``15m`` stamps
-    forward by one interval and merge them with ``direction="backward"`` so a
-    ``5m`` bar never sees a ``15m`` bar that was still open at its timestamp.
+    ``columns`` maps a target column name to a series aligned with the sorted
+    ``df_15m`` rows. The output frame is stamped at each ``15m`` bar's close
+    time (``open + 15m``) and sorted so :func:`pandas.merge_asof` with
+    ``direction="backward"`` never exposes a ``15m`` bar that was still open.
     """
-    bars_15m = df_15m[["timestamp", "high", "low", "close"]].copy()
-    bars_15m = bars_15m.sort_values("timestamp")
-    atr_15m = _atr(
-        bars_15m["high"], bars_15m["low"], bars_15m["close"], ATR_PERIOD
-    )
-    closed_15m = pd.DataFrame(
+    bars_15m = df_15m.sort_values("timestamp")
+    frame = pd.DataFrame(
         {
             "close_time": pd.to_datetime(bars_15m["timestamp"], unit="ms", utc=True)
             + pd.Timedelta(minutes=15),
-            "atr_15m": atr_15m.to_numpy(),
+            **{name: series.to_numpy() for name, series in columns.items()},
         }
-    ).sort_values("close_time")
+    )
+    return frame.sort_values("close_time")
 
+
+def _merge_asof_5m(context_15m: pd.DataFrame, df_5m: pd.DataFrame) -> pd.DataFrame:
+    """Merge a *close-time*-stamped 15m context frame onto the 5m timeline."""
     bars_5m = pd.DataFrame(
         {"ts": pd.to_datetime(df_5m["timestamp"], unit="ms", utc=True).to_numpy()}
     ).sort_values("ts")
 
     merged = pd.merge_asof(
         bars_5m,
-        closed_15m,
+        context_15m,
         left_on="ts",
         right_on="close_time",
         direction="backward",
     )
     merged.index = bars_5m.index
-    return merged["atr_15m"]
+    return merged
+
+
+def _atr_15m_context(df_15m: pd.DataFrame, df_5m: pd.DataFrame) -> pd.Series:
+    """Merge ``ATR(14)`` from the 15m frame onto the 5m timeline, no look-ahead."""
+    bars_15m = df_15m.sort_values("timestamp")
+    atr_15m = _atr(
+        bars_15m["high"], bars_15m["low"], bars_15m["close"], ATR_PERIOD
+    )
+    context = _closed_15m_context(df_15m, {"atr_15m": atr_15m})
+    return _merge_asof_5m(context, df_5m)["atr_15m"]
+
+
+def _trend_dir_15m_context(df_15m: pd.DataFrame, df_5m: pd.DataFrame) -> pd.Series:
+    """Merge the 15m ``EMA(50)``/``EMA(200)`` trend direction onto the 5m frame.
+
+    ``trend_dir`` is ``1`` when ``EMA50 > EMA200`` (up), ``-1`` when
+    ``EMA50 < EMA200`` (down) and ``0`` while either EMA is still warming up or
+    the two are exactly equal. EMAs are computed on the sorted ``15m`` frame and
+    merged by *close time*, so a ``5m`` bar only ever sees a fully-closed ``15m``
+    bar.
+    """
+    bars_15m = df_15m.sort_values("timestamp")
+    ema50 = bars_15m["close"].ewm(span=EMA_FAST, adjust=False).mean()
+    ema200 = bars_15m["close"].ewm(span=EMA_SLOW, adjust=False).mean()
+    trend_dir = pd.Series(0, index=bars_15m.index, dtype="int8")
+    trend_dir[ema50 > ema200] = 1
+    trend_dir[ema50 < ema200] = -1
+    context = _closed_15m_context(df_15m, {"trend_dir": trend_dir})
+    merged = _merge_asof_5m(context, df_5m)["trend_dir"]
+    # 5m bars that precede the first *closed* 15m bar see no trend -> flat (0).
+    return merged.fillna(0).astype("int8")
 
 
 def compute_indicators(df_5m: pd.DataFrame, df_15m: pd.DataFrame) -> pd.DataFrame:
-    """Return ``df_5m`` enriched with Strategy v2.1 indicator columns.
+    """Return ``df_5m`` enriched with Strategy v3.0 indicator columns.
 
-    Adds ``vwap``, ``vwap_std``, ``vol_sma20``, ``vol_spike``, ``oi_delta`` and
-    ``atr_15m``. The input frames are not mutated. Rows are processed in
-    ``timestamp`` order; the returned frame preserves the caller's index.
+    Adds ``vwap``, ``vwap_std``, ``vol_sma20``, ``vol_spike``, ``oi_delta``,
+    ``atr_15m`` and ``trend_dir``. The input frames are not mutated. Rows are
+    processed in ``timestamp`` order; the returned frame preserves the caller's
+    index.
     """
     _require_columns(
         df_5m, ("timestamp", "open", "high", "low", "close", "volume")
@@ -171,8 +215,9 @@ def compute_indicators(df_5m: pd.DataFrame, df_15m: pd.DataFrame) -> pd.DataFram
     if "funding_rate" not in out.columns:
         out["funding_rate"] = 0.0
 
-    # --- 15m ATR context (no look-ahead) ---------------------------------
+    # --- 15m context: ATR(14) and EMA50/EMA200 trend filter (no look-ahead) ---
     out["atr_15m"] = _atr_15m_context(df_15m, out)
+    out["trend_dir"] = _trend_dir_15m_context(df_15m, out)
 
     return out
 
@@ -181,52 +226,54 @@ def generate_signals(df: pd.DataFrame) -> pd.Series:
     """Return a ``pd.Series`` of signals (``1`` LONG, ``-1`` SHORT, ``0`` flat).
 
     ``df`` must already carry the indicator columns produced by
-    :func:`compute_indicators` plus ``funding_rate``. Strategy v2.1 splits the
-    setup across two consecutive *closed* bars: the **impulse** bar at
-    ``shift(2)`` pierces the outer band with a volume spike and OI contraction,
-    while the **confirmation** bar at ``shift(1)`` closes back inside the inner
-    band. A signal emitted at bar ``0`` therefore relies solely on closed data
-    and is executed at bar ``0``'s open. The returned series is ``int8``-typed
-    and index-aligned with ``df``.
+    :func:`compute_indicators` plus ``funding_rate``. Strategy v3.0 evaluates a
+    *single-bar* shakeout + reclaim on the most recently closed bar
+    (``shift(1)``): the bar wicks beyond the ``1.5σ`` band, closes back inside
+    the ``1.2σ`` band with a volume spike and OI contraction, and ``trend_dir``
+    must agree with the trade direction. A signal emitted at bar ``0`` therefore
+    relies solely on closed data and is executed at bar ``0``'s open. The
+    returned series is ``int8``-typed and index-aligned with ``df``.
     """
     _require_columns(
         df,
-        ("vwap", "vwap_std", "vol_spike", "oi_delta", "funding_rate"),
+        ("vwap", "vwap_std", "vol_spike", "oi_delta", "funding_rate", "trend_dir"),
     )
 
-    # --- Impulse bar (T-1: the bar that closed two bars ago) --------------
-    vwap_imp = df["vwap"].shift(2)
-    band_imp = df["vwap_std"].shift(2)
-    low_imp = df["low"].shift(2)
-    high_imp = df["high"].shift(2)
-    vol_spike_imp = df["vol_spike"].shift(2, fill_value=False)
-    oi_imp = df["oi_delta"].shift(2)
+    # --- Shakeout bar (the most recently closed bar, shift(1)) ------------
+    vwap = df["vwap"].shift(1)
+    band = df["vwap_std"].shift(1)
+    low = df["low"].shift(1)
+    high = df["high"].shift(1)
+    close = df["close"].shift(1)
+    vol_spike = df["vol_spike"].shift(1, fill_value=False)
+    oi_delta = df["oi_delta"].shift(1)
+    funding = df["funding_rate"].shift(1)
+    trend_dir = df["trend_dir"].shift(1)
 
-    # --- Confirmation bar (T: the most recently closed bar) ---------------
-    vwap_conf = df["vwap"].shift(1)
-    band_conf = df["vwap_std"].shift(1)
-    close_conf = df["close"].shift(1)
-    funding_conf = df["funding_rate"].shift(1)
+    flow_ok = oi_delta < OI_DELTA_THRESHOLD
 
-    flow_ok = oi_imp < OI_DELTA_THRESHOLD
+    # LONG: uptrend pullback shakeout, wick below -1.5σ, close back above -1.2σ.
+    long_cond = (
+        (trend_dir == 1)
+        & (low <= (vwap - SHAKEOUT_STD_MULT * band))
+        & (close > (vwap - RECLAIM_STD_MULT * band))
+        & flow_ok
+        & vol_spike
+        & (funding <= FUNDING_LONG_MAX)
+    )
 
-    long_impulse = (
-        (low_imp <= (vwap_imp - IMPULSE_STD_MULT * band_imp)) & vol_spike_imp
+    # SHORT: downtrend rally shakeout, wick above +1.5σ, close back below +1.2σ.
+    short_cond = (
+        (trend_dir == -1)
+        & (high >= (vwap + SHAKEOUT_STD_MULT * band))
+        & (close < (vwap + RECLAIM_STD_MULT * band))
+        & flow_ok
+        & vol_spike
+        & (funding >= FUNDING_SHORT_MIN)
     )
-    long_confirm = (close_conf > (vwap_conf - RECLAIM_STD_MULT * band_conf)) & (
-        funding_conf <= FUNDING_LONG_MAX
-    )
-    long_cond = long_impulse & flow_ok & long_confirm
-
-    short_impulse = (
-        (high_imp >= (vwap_imp + IMPULSE_STD_MULT * band_imp)) & vol_spike_imp
-    )
-    short_confirm = (close_conf < (vwap_conf + RECLAIM_STD_MULT * band_conf)) & (
-        funding_conf >= FUNDING_SHORT_MIN
-    )
-    short_cond = short_impulse & flow_ok & short_confirm
 
     signals = pd.Series(0, index=df.index, dtype="int8")
     signals[long_cond.fillna(False)] = 1
     signals[short_cond.fillna(False)] = -1
     return signals
+
