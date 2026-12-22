@@ -13,11 +13,13 @@ WORKDIR /app
 
 # Install runtime-only dependencies first (excluding heavy dev/plotting extras)
 # so this layer stays cached across source-only changes and builds stay fast.
-RUN pip install --no-cache-dir "numpy==1.26.4" "pandas==2.2.3" ccxt pydantic pydantic-settings loguru aiohttp
+RUN pip install --no-cache-dir "numpy==1.26.4" "pandas==2.2.3" ccxt pydantic pydantic-settings loguru aiohttp fastapi uvicorn jinja2 python-multipart
 
 COPY bot ./bot
+COPY web ./web
 
-# Writable volumes for live SQLite state and rotated logs (mounted by compose).
-RUN mkdir -p /app/data/live /app/logs
+# Writable volumes for live SQLite state, portal user records and rotated logs
+# (mounted by compose).
+RUN mkdir -p /app/data/live /app/data/web /app/logs
 
 CMD ["python", "-m", "bot.main"]
