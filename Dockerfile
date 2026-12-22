@@ -13,7 +13,7 @@ WORKDIR /app
 
 # Install runtime-only dependencies first (excluding heavy dev/plotting extras)
 # so this layer stays cached across source-only changes and builds stay fast.
-RUN pip install --no-cache-dir ccxt pandas numpy pydantic pydantic-settings loguru aiohttp
+RUN pip install --no-cache-dir "numpy==1.26.4" "pandas==2.2.3" ccxt pydantic pydantic-settings loguru aiohttp
 
 COPY bot ./bot
 
