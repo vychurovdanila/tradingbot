@@ -1,22 +1,18 @@
-"""Indicator computation and Strategy v3.0 signal generation for backtesting.
+"""Indicator computation and Strategy v4.0 signal generation for backtesting.
 
-Implements the Trend-Filtered Liquidation Shakeout Continuation logic
-described in ``docs/STRATEGY_SPEC.md``. All indicators are derived strictly
-from *closed* bars to guarantee zero look-ahead bias:
+Implements the ``1H`` Volatility Squeeze Breakout logic. The strategy trades a
+Bollinger-band volatility *squeeze* that releases with a volume-backed breakout
+in the direction of the ``EMA(20)/EMA(50)`` trend, while open interest builds up
+and funding stays non-adverse. Everything is derived strictly from *closed*
+bars to guarantee zero look-ahead bias:
 
-* The ``5m`` frame provides shakeout, VWAP, volatility and flow features.
-* The ``15m`` frame contributes an ``ATR(14)`` context feature *and* the
-  ``EMA(50)``/``EMA(200)`` trend filter, both merged onto the ``5m`` timeline
-  via :func:`pandas.merge_asof` using *shifted* (close-time) ``15m`` stamps, so
-  a ``5m`` bar only ever sees a ``15m`` bar that had already closed at or
-  before that ``5m`` timestamp.
-
-Strategy v3.0 evaluates a *single-bar* shakeout + reclaim on ``shift(1)``: the
-most recently closed bar wicks beyond the ``1.5σ`` band, closes back inside the
-``1.2σ`` band with a volume spike and OI contraction, and the ``15m``
-``trend_dir`` must agree with the trade direction. A signal at bar ``0`` is
-therefore executable at bar ``0``'s open using only data through bar
-``shift(1)``'s close.
+* ``df_15m`` is resampled onto the ``1h`` timeline (``label="left"``,
+  ``closed="left"``) to build the OHLCV bars the indicators are computed on.
+* ``df_5m`` supplies the ``open_interest`` / ``funding_rate`` flow features,
+  merged backward as-of onto the ``1H`` bars.
+* Every bar condition in :func:`generate_signals` is shifted by ``shift(1)``, so
+  a signal emitted at bar ``i`` uses data strictly up to the close of the
+  already-closed ``1H`` bar ``i-1`` and is executed at bar ``i``'s open.
 """
 
 from __future__ import annotations
@@ -26,52 +22,56 @@ import pandas as pd
 
 __all__ = [
     "ATR_PERIOD",
+    "BB_PERIOD",
+    "BB_STD_MULT",
     "EMA_FAST",
     "EMA_SLOW",
     "FUNDING_LONG_MAX",
     "FUNDING_SHORT_MIN",
     "INDICATOR_COLUMNS",
-    "OI_DELTA_LOOKBACK",
-    "OI_DELTA_THRESHOLD",
-    "RECLAIM_STD_MULT",
-    "SHAKEOUT_STD_MULT",
-    "TREND_COLUMNS",
+    "OI_LOOKBACK",
+    "RESAMPLE_RULE",
+    "SQUEEZE_LOOKBACK",
+    "SQUEEZE_QUANTILE",
+    "VOL_BREAKOUT_MULT",
     "VOL_SMA_WINDOW",
-    "VOL_SPIKE_MULT",
-    "VWAP_STD_WINDOW",
     "compute_indicators",
     "generate_signals",
 ]
 
-# --- indicator parameters (Strategy v3.0) ---------------------------------
-VWAP_STD_WINDOW: int = 48  # rolling bars for the VWAP-deviation std
-VOL_SMA_WINDOW: int = 20  # rolling bars for the volume average
-VOL_SPIKE_MULT: float = 2.0  # volume must exceed this multiple of its SMA
-OI_DELTA_LOOKBACK: int = 3  # bars used to measure the OI change
-ATR_PERIOD: int = 14  # ATR lookback on the 15m frame
-EMA_FAST: int = 50  # fast EMA lookback on the 15m frame (trend filter)
-EMA_SLOW: int = 200  # slow EMA lookback on the 15m frame (trend filter)
+# --- indicator parameters (Strategy v4.0) ---------------------------------
+RESAMPLE_RULE: str = "1h"  # resample the 15m frame onto the 1H timeline
+EMA_FAST: int = 20  # fast EMA lookback on the 1H frame (trend filter)
+EMA_SLOW: int = 50  # slow EMA lookback on the 1H frame (trend filter)
+BB_PERIOD: int = 20  # Bollinger-band lookback on the 1H frame
+BB_STD_MULT: float = 2.0  # Bollinger bands sit at mid +/- this many stds
+SQUEEZE_LOOKBACK: int = 100  # rolling window for the band-width quantile
+SQUEEZE_MIN_PERIODS: int = 20  # minimum bars before the squeeze is defined
+SQUEEZE_QUANTILE: float = 0.30  # band width must sit in the bottom 30% quantile
+OI_LOOKBACK: int = 24  # rolling window for the open-interest average
+OI_MIN_PERIODS: int = 5  # minimum bars before the OI average is defined
+VOL_SMA_WINDOW: int = 20  # rolling window for the volume average
+VOL_BREAKOUT_MULT: float = 1.8  # volume must exceed this multiple of its SMA
+ATR_PERIOD: int = 14  # Wilder ATR lookback on the 1H frame
 
-# --- signal thresholds (Strategy v3.0) ------------------------------------
-SHAKEOUT_STD_MULT: float = 1.5  # shakeout wick must pierce this many VWAP stds
-RECLAIM_STD_MULT: float = 1.2  # close must reclaim inside this band
-OI_DELTA_THRESHOLD: float = -0.003  # long/short require OI contraction (0.3%)
-FUNDING_LONG_MAX: float = 0.0002  # funding must not exceed this for a LONG
-FUNDING_SHORT_MIN: float = -0.0002  # funding must not fall below this for a SHORT
+# --- signal thresholds (Strategy v4.0) ------------------------------------
+FUNDING_LONG_MAX: float = 0.0003  # LONG allowed while funding <= this level
+FUNDING_SHORT_MIN: float = -0.0003  # SHORT allowed while funding >= this level
 
-# Indicator columns written onto the 5m frame.
+# Indicator columns written onto the 1H frame.
 INDICATOR_COLUMNS: tuple[str, ...] = (
-    "vwap",
-    "vwap_std",
-    "vol_sma20",
-    "vol_spike",
-    "oi_delta",
-    "atr_15m",
-    "trend_dir",
+    "ema20",
+    "ema50",
+    "bb_mid",
+    "bb_std",
+    "bb_upper",
+    "bb_lower",
+    "bb_width",
+    "squeeze_on",
+    "oi_buildup",
+    "vol_breakout",
+    "atr_1h",
 )
-
-# Trend-filter columns required by :func:`generate_signals`.
-TREND_COLUMNS: tuple[str, ...] = ("trend_dir",)
 
 
 
@@ -82,193 +82,197 @@ def _require_columns(df: pd.DataFrame, required: tuple[str, ...]) -> None:
         raise ValueError(f"missing required columns: {', '.join(missing)}")
 
 
-def _session_vwap(df: pd.DataFrame) -> pd.Series:
-    """Return the session VWAP resetting at ``00:00 UTC`` each day.
+def _resample_1h(df_15m: pd.DataFrame) -> pd.DataFrame:
+    """Resample the ``15m`` frame onto the ``1h`` timeline without look-ahead.
 
-    Typical price is ``(high + low + close) / 3`` and the VWAP is the
-    cumulative ``sum(tp * volume) / sum(volume)`` within each UTC date.
+    ``df_15m["timestamp"]`` (ms UTC) is converted to a UTC datetime index and
+    resampled to ``1h`` with ``label="left"`` / ``closed="left"`` so a bar is
+    stamped at the *open* of the hour and only aggregates bars that closed at or
+    before its right edge. Empty bars are dropped and the integer ``timestamp``
+    (ms UTC, hour open) is restored so the frame stays merge-compatible with the
+    ``5m`` flow features.
     """
-    stamps = pd.to_datetime(df["timestamp"], unit="ms", utc=True)
-    session = stamps.dt.floor("D")
+    bars = df_15m.copy()
+    bars.index = pd.to_datetime(bars["timestamp"], unit="ms", utc=True)
 
-    typical = (df["high"] + df["low"] + df["close"]) / 3.0
-    pv = typical * df["volume"]
+    agg = bars.resample(RESAMPLE_RULE, label="left", closed="left").agg(
+        {
+            "open": "first",
+            "high": "max",
+            "low": "min",
+            "close": "last",
+            "volume": "sum",
+        }
+    )
+    agg = agg.dropna(subset=["open", "high", "low", "close"])
 
-    cum_pv = pv.groupby(session).cumsum()
-    cum_vol = df["volume"].groupby(session).cumsum()
+    # ``volume`` may be absent on a context-only frame: keep it optional.
+    if "volume" not in df_15m.columns:
+        agg = agg.drop(columns=["volume"])
 
-    # Guard against a zero cumulative volume (e.g. a fully empty session).
-    vwap = cum_pv / cum_vol.replace(0.0, np.nan)
-    return vwap
+    agg["timestamp"] = (
+        agg.index.tz_convert("UTC")
+        .tz_localize(None)
+        .astype("datetime64[ms]")
+        .astype("int64")
+    )
+    return agg.reset_index(drop=True)
 
 
-def _atr(high: pd.Series, low: pd.Series, close: pd.Series, period: int) -> pd.Series:
-    """Return Wilder's Average True Range over ``period`` bars."""
+def _merge_flow_features(df: pd.DataFrame, df_5m: pd.DataFrame) -> pd.DataFrame:
+    """Merge ``open_interest`` / ``funding_rate`` from the 5m frame as-of.
+
+    Each feature is merged backward on the integer ``timestamp`` (ms UTC) so a
+    ``1H`` bar only ever sees a ``5m`` observation stamped at or before its open.
+    When a column is missing the frame defaults to ``open_interest = NaN`` and
+    ``funding_rate = 0.0``.
+    """
+    bars = df.sort_values("timestamp").reset_index(drop=True)
+
+    stamped_5m = df_5m.copy()
+    stamped_5m["timestamp"] = stamped_5m["timestamp"].astype("int64")
+    stamped_5m = stamped_5m.sort_values("timestamp")
+
+    features = []
+    for name in ("open_interest", "funding_rate"):
+        if name in stamped_5m.columns:
+            right = stamped_5m[["timestamp", name]].dropna(subset=[name])
+            merged = pd.merge_asof(
+                bars[["timestamp"]],
+                right,
+                on="timestamp",
+                direction="backward",
+            )
+            features.append(merged[name])
+        else:
+            default = np.nan if name == "open_interest" else 0.0
+            features.append(pd.Series(default, index=bars.index, name=name))
+
+    ma = pd.concat(features, axis=1)
+    ma.index = bars.index
+    bars["open_interest"] = ma["open_interest"]
+    bars["funding_rate"] = ma["funding_rate"]
+    return bars
+
+
+def _atr_1h(
+    high: pd.Series, low: pd.Series, close: pd.Series, period: int = ATR_PERIOD
+) -> pd.Series:
+    """Return Wilder's Average True Range over ``period`` ``1H`` bars."""
     prev_close = close.shift(1)
     true_range = pd.concat(
         [(high - low), (high - prev_close).abs(), (low - prev_close).abs()],
         axis=1,
     ).max(axis=1)
-    return true_range.ewm(alpha=1.0 / period, adjust=False, min_periods=period).mean()
-
-
-def _closed_15m_context(df_15m: pd.DataFrame, columns: dict[str, pd.Series]) -> pd.DataFrame:
-    """Return ``columns`` keyed by *close_time* so they can be merged as-of.
-
-    ``columns`` maps a target column name to a series aligned with the sorted
-    ``df_15m`` rows. The output frame is stamped at each ``15m`` bar's close
-    time (``open + 15m``) and sorted so :func:`pandas.merge_asof` with
-    ``direction="backward"`` never exposes a ``15m`` bar that was still open.
-    """
-    bars_15m = df_15m.sort_values("timestamp")
-    frame = pd.DataFrame(
-        {
-            "close_time": pd.to_datetime(bars_15m["timestamp"], unit="ms", utc=True)
-            + pd.Timedelta(minutes=15),
-            **{name: series.to_numpy() for name, series in columns.items()},
-        }
-    )
-    return frame.sort_values("close_time")
-
-
-def _merge_asof_5m(context_15m: pd.DataFrame, df_5m: pd.DataFrame) -> pd.DataFrame:
-    """Merge a *close-time*-stamped 15m context frame onto the 5m timeline."""
-    bars_5m = pd.DataFrame(
-        {"ts": pd.to_datetime(df_5m["timestamp"], unit="ms", utc=True).to_numpy()}
-    ).sort_values("ts")
-
-    merged = pd.merge_asof(
-        bars_5m,
-        context_15m,
-        left_on="ts",
-        right_on="close_time",
-        direction="backward",
-    )
-    merged.index = bars_5m.index
-    return merged
-
-
-def _atr_15m_context(df_15m: pd.DataFrame, df_5m: pd.DataFrame) -> pd.Series:
-    """Merge ``ATR(14)`` from the 15m frame onto the 5m timeline, no look-ahead."""
-    bars_15m = df_15m.sort_values("timestamp")
-    atr_15m = _atr(
-        bars_15m["high"], bars_15m["low"], bars_15m["close"], ATR_PERIOD
-    )
-    context = _closed_15m_context(df_15m, {"atr_15m": atr_15m})
-    return _merge_asof_5m(context, df_5m)["atr_15m"]
-
-
-def _trend_dir_15m_context(df_15m: pd.DataFrame, df_5m: pd.DataFrame) -> pd.Series:
-    """Merge the 15m ``EMA(50)``/``EMA(200)`` trend direction onto the 5m frame.
-
-    ``trend_dir`` is ``1`` when ``EMA50 > EMA200`` (up), ``-1`` when
-    ``EMA50 < EMA200`` (down) and ``0`` while either EMA is still warming up or
-    the two are exactly equal. EMAs are computed on the sorted ``15m`` frame and
-    merged by *close time*, so a ``5m`` bar only ever sees a fully-closed ``15m``
-    bar.
-    """
-    bars_15m = df_15m.sort_values("timestamp")
-    ema50 = bars_15m["close"].ewm(span=EMA_FAST, adjust=False).mean()
-    ema200 = bars_15m["close"].ewm(span=EMA_SLOW, adjust=False).mean()
-    trend_dir = pd.Series(0, index=bars_15m.index, dtype="int8")
-    trend_dir[ema50 > ema200] = 1
-    trend_dir[ema50 < ema200] = -1
-    context = _closed_15m_context(df_15m, {"trend_dir": trend_dir})
-    merged = _merge_asof_5m(context, df_5m)["trend_dir"]
-    # 5m bars that precede the first *closed* 15m bar see no trend -> flat (0).
-    return merged.fillna(0).astype("int8")
+    return true_range.ewm(alpha=1.0 / period, adjust=False).mean()
 
 
 def compute_indicators(df_5m: pd.DataFrame, df_15m: pd.DataFrame) -> pd.DataFrame:
-    """Return ``df_5m`` enriched with Strategy v3.0 indicator columns.
+    """Return the ``1H`` frame enriched with Strategy v4.0 indicator columns.
 
-    Adds ``vwap``, ``vwap_std``, ``vol_sma20``, ``vol_spike``, ``oi_delta``,
-    ``atr_15m`` and ``trend_dir``. The input frames are not mutated. Rows are
-    processed in ``timestamp`` order; the returned frame preserves the caller's
-    index.
+    The ``15m`` frame is resampled onto the ``1h`` timeline and the ``5m`` flow
+    features (``open_interest`` / ``funding_rate``) are merged backward on
+    ``timestamp``. Adds ``ema20``, ``ema50``, ``bb_mid``, ``bb_std``,
+    ``bb_upper``, ``bb_lower``, ``bb_width``, ``squeeze_on``, ``oi_buildup``,
+    ``vol_breakout`` and ``atr_1h``. The input frames are not mutated.
     """
-    _require_columns(
-        df_5m, ("timestamp", "open", "high", "low", "close", "volume")
-    )
-    _require_columns(df_15m, ("timestamp", "high", "low", "close"))
+    _require_columns(df_5m, ("timestamp",))
+    _require_columns(df_15m, ("timestamp", "open", "high", "low", "close"))
 
-    out = df_5m.copy()
+    bars = _resample_1h(df_15m)
+    bars = _merge_flow_features(bars, df_5m)
 
-    # --- VWAP & deviation band -------------------------------------------
-    out["vwap"] = _session_vwap(out)
-    out["vwap_std"] = (out["close"] - out["vwap"]).rolling(VWAP_STD_WINDOW).std()
+    close = bars["close"]
+    volume = bars.get("volume", pd.Series(np.nan, index=bars.index))
 
-    # --- Volume spike -----------------------------------------------------
-    out["vol_sma20"] = out["volume"].rolling(VOL_SMA_WINDOW).mean()
-    out["vol_spike"] = out["volume"] > (VOL_SPIKE_MULT * out["vol_sma20"])
+    # --- Trend filter ----------------------------------------------------
+    bars["ema20"] = close.ewm(span=EMA_FAST, adjust=False).mean()
+    bars["ema50"] = close.ewm(span=EMA_SLOW, adjust=False).mean()
 
-    # --- Open-interest delta ---------------------------------------------
-    if "open_interest" in out.columns:
-        prior_oi = out["open_interest"].shift(OI_DELTA_LOOKBACK)
-        out["oi_delta"] = (out["open_interest"] - prior_oi) / prior_oi
+    # --- Bollinger bands & squeeze ---------------------------------------
+    bars["bb_mid"] = close.rolling(BB_PERIOD).mean()
+    bars["bb_std"] = close.rolling(BB_PERIOD).std()
+    bars["bb_upper"] = bars["bb_mid"] + BB_STD_MULT * bars["bb_std"]
+    bars["bb_lower"] = bars["bb_mid"] - BB_STD_MULT * bars["bb_std"]
+    bars["bb_width"] = (bars["bb_upper"] - bars["bb_lower"]) / bars["bb_mid"]
+
+    # Compression is evaluated on the bar *immediately prior* to the breakout.
+    squeezed = bars["bb_width"] <= bars["bb_width"].rolling(
+        SQUEEZE_LOOKBACK, min_periods=SQUEEZE_MIN_PERIODS
+    ).quantile(SQUEEZE_QUANTILE)
+    bars["squeeze_on"] = squeezed.shift(1).fillna(False).astype(bool)
+
+    # --- Open-interest build-up ------------------------------------------
+    oi = bars["open_interest"]
+    if oi.notna().any():
+        oi_avg = oi.rolling(OI_LOOKBACK, min_periods=OI_MIN_PERIODS).mean()
+        bars["oi_buildup"] = (oi > oi_avg).fillna(True).astype(bool)
     else:
-        out["oi_delta"] = -0.02
+        bars["oi_buildup"] = True
 
-    # --- Funding rate fallback -------------------------------------------
-    # A neutral 0.0 funding keeps signals computable when the loader could not
-    # provide the column; it is never disqualifying for either direction.
-    if "funding_rate" not in out.columns:
-        out["funding_rate"] = 0.0
+    # --- Volume breakout -------------------------------------------------
+    vol_avg = volume.rolling(VOL_SMA_WINDOW).mean()
+    bars["vol_breakout"] = (volume > VOL_BREAKOUT_MULT * vol_avg).astype(bool)
 
-    # --- 15m context: ATR(14) and EMA50/EMA200 trend filter (no look-ahead) ---
-    out["atr_15m"] = _atr_15m_context(df_15m, out)
-    out["trend_dir"] = _trend_dir_15m_context(df_15m, out)
+    # --- Volatility context ----------------------------------------------
+    bars["atr_1h"] = _atr_1h(bars["high"], bars["low"], close)
 
-    return out
+    return bars
 
 
 def generate_signals(df: pd.DataFrame) -> pd.Series:
     """Return a ``pd.Series`` of signals (``1`` LONG, ``-1`` SHORT, ``0`` flat).
 
-    ``df`` must already carry the indicator columns produced by
-    :func:`compute_indicators` plus ``funding_rate``. Strategy v3.0 evaluates a
-    *single-bar* shakeout + reclaim on the most recently closed bar
-    (``shift(1)``): the bar wicks beyond the ``1.5σ`` band, closes back inside
-    the ``1.2σ`` band with a volume spike and OI contraction, and ``trend_dir``
-    must agree with the trade direction. A signal emitted at bar ``0`` therefore
-    relies solely on closed data and is executed at bar ``0``'s open. The
-    returned series is ``int8``-typed and index-aligned with ``df``.
+    ``df`` must carry the ``1H`` indicator columns produced by
+    :func:`compute_indicators` plus ``funding_rate``. Every bar condition is
+    evaluated on ``shift(1)`` values so a signal emitted at bar ``i`` uses data
+    strictly up to the close of the already-closed ``1H`` bar ``i-1`` and is
+    executed at bar ``i``'s open (zero look-ahead). The returned series is
+    ``int8``-typed and index-aligned with ``df``.
     """
     _require_columns(
         df,
-        ("vwap", "vwap_std", "vol_spike", "oi_delta", "funding_rate", "trend_dir"),
+        (
+            "close",
+            "bb_upper",
+            "bb_lower",
+            "ema20",
+            "ema50",
+            "squeeze_on",
+            "vol_breakout",
+            "oi_buildup",
+            "funding_rate",
+        ),
     )
 
-    # --- Shakeout bar (the most recently closed bar, shift(1)) ------------
-    vwap = df["vwap"].shift(1)
-    band = df["vwap_std"].shift(1)
-    low = df["low"].shift(1)
-    high = df["high"].shift(1)
+    # --- Prior-bar conditions (the most recently closed 1H bar) ----------
+    squeeze_on = df["squeeze_on"].shift(1, fill_value=False)
+    vol_breakout = df["vol_breakout"].shift(1, fill_value=False)
+    oi_buildup = df["oi_buildup"].shift(1, fill_value=True)
     close = df["close"].shift(1)
-    vol_spike = df["vol_spike"].shift(1, fill_value=False)
-    oi_delta = df["oi_delta"].shift(1)
+    bb_upper = df["bb_upper"].shift(1)
+    bb_lower = df["bb_lower"].shift(1)
+    ema20 = df["ema20"].shift(1)
+    ema50 = df["ema50"].shift(1)
     funding = df["funding_rate"].shift(1)
-    trend_dir = df["trend_dir"].shift(1)
 
-    flow_ok = oi_delta < OI_DELTA_THRESHOLD
-
-    # LONG: uptrend pullback shakeout, wick below -1.5σ, close back above -1.2σ.
+    # LONG: squeezed range breaks above the upper band in an uptrend.
     long_cond = (
-        (trend_dir == 1)
-        & (low <= (vwap - SHAKEOUT_STD_MULT * band))
-        & (close > (vwap - RECLAIM_STD_MULT * band))
-        & flow_ok
-        & vol_spike
+        squeeze_on
+        & (close > bb_upper)
+        & (ema20 > ema50)
+        & vol_breakout
+        & oi_buildup
         & (funding <= FUNDING_LONG_MAX)
     )
 
-    # SHORT: downtrend rally shakeout, wick above +1.5σ, close back below +1.2σ.
+    # SHORT: squeezed range breaks below the lower band in a downtrend.
     short_cond = (
-        (trend_dir == -1)
-        & (high >= (vwap + SHAKEOUT_STD_MULT * band))
-        & (close < (vwap + RECLAIM_STD_MULT * band))
-        & flow_ok
-        & vol_spike
+        squeeze_on
+        & (close < bb_lower)
+        & (ema20 < ema50)
+        & vol_breakout
+        & oi_buildup
         & (funding >= FUNDING_SHORT_MIN)
     )
 

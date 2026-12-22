@@ -1,4 +1,4 @@
-"""Unit tests for :mod:`bot.backtest.signals` (indicators & Strategy v3.0)."""
+"""Unit tests for :mod:`bot.backtest.signals` (indicators & Strategy v4.0)."""
 
 from __future__ import annotations
 
@@ -9,11 +9,15 @@ import pandas as pd
 import pytest
 
 from bot.backtest.signals import (
-    ATR_PERIOD,
+    BB_PERIOD,
+    BB_STD_MULT,
     EMA_FAST,
     EMA_SLOW,
-    OI_DELTA_THRESHOLD,
-    VWAP_STD_WINDOW,
+    FUNDING_LONG_MAX,
+    FUNDING_SHORT_MIN,
+    SQUEEZE_MIN_PERIODS,
+    VOL_BREAKOUT_MULT,
+    VOL_SMA_WINDOW,
     compute_indicators,
     generate_signals,
 )
@@ -22,192 +26,250 @@ BAR = 5 * 60_000
 MIDNIGHT = 1_700_006_400_000  # 2023-11-15T00:00:00Z
 
 
-def row(ts: int, o: float, h: float, low: float, c: float, v: float, **extra: float) -> dict:
-    base: dict[str, float | int] = {
-        "timestamp": ts, "open": o, "high": h, "low": low, "close": c, "volume": v,
-    }
-    base.update(extra)
-    return base
+def hour15(n: int) -> pd.DataFrame:
+    """Return ``n`` consecutive 15m bars covering ``n / 4`` whole hours."""
+    stamps = [MIDNIGHT + i * 15 * 60_000 for i in range(n)]
+    return pd.DataFrame(
+        {
+            "timestamp": stamps,
+            "open": [100.0] * n,
+            "high": [101.0] * n,
+            "low": [99.0] * n,
+            "close": [100.0] * n,
+            "volume": [10.0] * n,
+        }
+    )
 
 
 def flat_5m(n: int, **extra: float) -> pd.DataFrame:
-    rows = [row(MIDNIGHT + i * BAR, 100.0, 100.0, 100.0, 100.0, 1.0, **extra) for i in range(n)]
+    rows = [
+        {
+            "timestamp": MIDNIGHT + i * BAR,
+            "open": 100.0,
+            "high": 100.0,
+            "low": 100.0,
+            "close": 100.0,
+            "volume": 1.0,
+            **extra,
+        }
+        for i in range(n)
+    ]
     return pd.DataFrame(rows)
 
 
-def flat_15m(n: int, last: float = 100.0) -> pd.DataFrame:
-    prices = [100.0] * (n - 1) + [last]
+def ramp_hours(n: int, step: float, volume: float = 10.0) -> pd.DataFrame:
+    """Return ``n`` hourly bars drifting by ``step`` per hour (15m aggregated)."""
+    stamps, opens, highs, lows, closes, vols = [], [], [], [], [], []
+    for i in range(n):
+        base = 100.0 + step * i
+        for j in range(4):
+            stamps.append(MIDNIGHT + (i * 4 + j) * 15 * 60_000)
+            opens.append(base + step * j / 4.0)
+            highs.append(base + step * j / 4.0 + 0.6)
+            lows.append(base + step * j / 4.0 - 0.6)
+            closes.append(base + step * j / 4.0)
+            vols.append(volume if j == 3 else volume / 4.0)
     return pd.DataFrame(
         {
-            "timestamp": [MIDNIGHT + i * 15 * 60_000 for i in range(n)],
-            "open": prices, "high": [p + 1 for p in prices],
-            "low": [p - 1 for p in prices], "close": prices,
+            "timestamp": stamps,
+            "open": opens,
+            "high": highs,
+            "low": lows,
+            "close": closes,
+            "volume": vols,
         }
     )
 
 
-def test_vwap_resets_at_utc_midnight_and_uses_typical_price() -> None:
-    # Two bars before midnight and two after: the second session must reset.
-    df = pd.DataFrame(
-        [
-            row(MIDNIGHT - 2 * BAR, 100, 101, 99, 100, 1),
-            row(MIDNIGHT - BAR, 200, 201, 199, 200, 1),
-            row(MIDNIGHT, 50, 51, 49, 50, 1),
-            row(MIDNIGHT + BAR, 60, 61, 59, 60, 1),
-        ]
-    )
-    out = compute_indicators(df, flat_15m(1))
-    assert out["vwap"].iloc[1] == pytest.approx(150.0)  # day-1 cumulative
-    assert out["vwap"].iloc[2] == pytest.approx(50.0)  # day-2 resets
-    assert out["vwap"].iloc[3] == pytest.approx(55.0)
-    # Typical price: tp = (120 + 60 + 90) / 3 = 90.
-    single = compute_indicators(pd.DataFrame([row(MIDNIGHT, 90, 120, 60, 90, 2)]), flat_15m(1))
-    assert single["vwap"].iloc[0] == pytest.approx(90.0)
 
-
-def test_volume_spike_and_vwap_std() -> None:
-    rows = [row(MIDNIGHT + i * BAR, 100, 100, 100, 100, 1.0) for i in range(20)]
-    rows.append(row(MIDNIGHT + 20 * BAR, 100, 100, 100, 100, 100.0))
-    out = compute_indicators(pd.DataFrame(rows), flat_15m(1))
-    assert out["vol_sma20"].iloc[19] == pytest.approx(1.0)
-    assert not bool(out["vol_spike"].iloc[19])
-    assert bool(out["vol_spike"].iloc[20])
-    # Flat prices -> zero deviation once the std window is filled.
-    flat = compute_indicators(flat_5m(VWAP_STD_WINDOW), flat_15m(1))
-    assert flat["vwap_std"].iloc[-1] == pytest.approx(0.0)
-
-
-def test_oi_delta_lookback_and_default() -> None:
-    df = pd.DataFrame(
-        [
-            row(MIDNIGHT + i * BAR, 100, 100, 100, 100, 1, open_interest=oi)
-            for i, oi in enumerate([100.0, 100.0, 100.0, 90.0])
-        ]
-    )
-    out = compute_indicators(df, flat_15m(1))
-    assert out["oi_delta"].iloc[3] == pytest.approx(-0.10)  # (90 - 100) / 100
-    # Missing open_interest -> constant fallback of -0.02.
-    plain = compute_indicators(flat_5m(4), flat_15m(1))
-    assert (plain["oi_delta"] == -0.02).all()
-
-
-def test_funding_rate_fallback_when_column_absent() -> None:
-    # No ``funding_rate`` column: ``compute_indicators`` must inject a neutral
-    # 0.0 so the downstream signal layer never fails on a missing column.
-    out = compute_indicators(flat_5m(60), flat_15m(1))
-    assert "funding_rate" in out.columns
-    assert (out["funding_rate"] == 0.0).all()
-
-    # ``generate_signals`` then runs on the enriched frame without raising and
-    # returns an aligned ``int8`` series (a neutral funding is never blocking).
-    signals = generate_signals(out)
-    assert signals.dtype == np.int8
-    assert signals.index.equals(out.index)
-    assert len(signals) == len(out)
-
-
-def test_atr_15m_no_lookahead_and_shifted_close() -> None:
-    # ATR(14) needs 14 closed 15m candles; early 5m bars stay NaN.
-    out = compute_indicators(flat_5m(48), flat_15m(ATR_PERIOD + 1))
-    assert out["atr_15m"].iloc[0:3].isna().all()
-    # 14th candle closes at 03:30 (5m index 42): ATR is now warm (~2 wide).
-    assert out["atr_15m"].iloc[42] == pytest.approx(2.0, abs=0.5)
-    # A huge *last* candle (closes 03:45 == index 45) must not leak backwards:
-    # the 03:30 bar still sees only the calm candles, the 03:45 bar jumps.
-    leak = compute_indicators(flat_5m(48), flat_15m(ATR_PERIOD + 1, last=500.0))
-    assert leak["atr_15m"].iloc[42] == pytest.approx(2.0, abs=0.5)
-    assert leak["atr_15m"].iloc[45] > 20.0
-
-
-def trend_15m(n: int, rising: bool) -> pd.DataFrame:
-    """Return ``n`` 15m bars monotonically rising or falling (EMA50 vs EMA200)."""
-    step = 1.0 if rising else -1.0
-    closes = [100.0 + step * i for i in range(n)]
-    return pd.DataFrame(
+def test_resample_15m_to_1h_ohlcv() -> None:
+    # Four 15m bars in one hour aggregate into a single left-labelled 1H bar.
+    bars15 = pd.DataFrame(
         {
-            "timestamp": [MIDNIGHT + i * 15 * 60_000 for i in range(n)],
-            "open": closes, "high": [c + 1 for c in closes],
-            "low": [c - 1 for c in closes], "close": closes,
+            "timestamp": [MIDNIGHT + i * 15 * 60_000 for i in range(4)],
+            "open": [10.0, 11.0, 12.0, 13.0],
+            "high": [10.0, 20.0, 12.0, 13.0],
+            "low": [10.0, 5.0, 12.0, 13.0],
+            "close": [10.0, 11.0, 12.0, 14.0],
+            "volume": [1.0, 2.0, 3.0, 4.0],
         }
     )
+    out = compute_indicators(flat_5m(1), bars15)
+    assert len(out) == 1
+    assert out["timestamp"].iloc[0] == MIDNIGHT
+    assert out["open"].iloc[0] == pytest.approx(10.0)
+    assert out["high"].iloc[0] == pytest.approx(20.0)
+    assert out["low"].iloc[0] == pytest.approx(5.0)
+    assert out["close"].iloc[0] == pytest.approx(14.0)
+    assert out["volume"].iloc[0] == pytest.approx(10.0)
+    assert out["timestamp"].dtype == np.int64
 
 
-def test_trend_dir_from_ema50_ema200_on_15m() -> None:
-    # A rising 15m series puts EMA50 above EMA200 -> trend_dir == 1; a falling
-    # series flips it to -1. The merge is by close time, so the 5m bar at
-    # 15m-close k only ever sees 15m bars 0..k-1.
+def test_resample_drops_empty_hours() -> None:
+    # An hour with no 15m data must not appear as a NaN bar on the 1H frame.
+    bars15 = pd.DataFrame(
+        {
+            "timestamp": [MIDNIGHT, MIDNIGHT + 2 * 60 * 60_000],
+            "open": [100.0, 200.0],
+            "high": [101.0, 201.0],
+            "low": [99.0, 199.0],
+            "close": [100.0, 200.0],
+            "volume": [10.0, 20.0],
+        }
+    )
+    out = compute_indicators(flat_5m(1), bars15)
+    assert len(out) == 2
+    assert out["timestamp"].tolist() == [MIDNIGHT, MIDNIGHT + 2 * 60 * 60_000]
+    assert out["volume"].tolist() == [10.0, 20.0]
+
+
+def test_bollinger_band_and_width() -> None:
+    # Bands are mid +/- 2 std; the width is the band range relative to the mid.
+    bars15 = hour15(4 * (BB_PERIOD + 1))
+    out = compute_indicators(flat_5m(1), bars15)
+    close = out["close"]
+    mid = close.rolling(BB_PERIOD).mean()
+    std = close.rolling(BB_PERIOD).std()
+    last = out.iloc[-1]
+    assert last["bb_mid"] == pytest.approx(mid.iloc[-1])
+    assert last["bb_upper"] == pytest.approx(last["bb_mid"] + BB_STD_MULT * last["bb_std"])
+    assert last["bb_lower"] == pytest.approx(last["bb_mid"] - BB_STD_MULT * last["bb_std"])
+    assert last["bb_width"] == pytest.approx((last["bb_upper"] - last["bb_lower"]) / last["bb_mid"])
+    # Equal EMA spans are distinct constants; EMA20 leads a rising series.
     assert EMA_FAST < EMA_SLOW
-    warm = EMA_SLOW + 5
-    up = compute_indicators(flat_5m(warm * 3), trend_15m(warm, rising=True))
-    assert up["trend_dir"].iloc[-1] == 1
-    down = compute_indicators(flat_5m(warm * 3), trend_15m(warm, rising=False))
-    assert down["trend_dir"].iloc[-1] == -1
-    # The first 5m bar has no closed 15m context yet -> flat (0), never NaN.
-    assert "trend_dir" in up.columns
-    assert up["trend_dir"].iloc[0] == 0
+    rising = compute_indicators(flat_5m(1), ramp_hours(BB_PERIOD + 2, step=2.0))
+    assert rising["ema20"].iloc[-1] > rising["ema50"].iloc[-1]
 
 
-def test_trend_dir_no_lookahead_when_last_15m_bar_flips() -> None:
-    # The last 15m bar (index n-1) closes at n*15m; 5m bars *before* that close
-    # time must not see it. Compare a calm series against one whose final 15m
-    # bar is crashed: every 5m bar at/before index (n-1)*3 keeps trend_dir == 1.
-    n = EMA_SLOW + 5
-    calm = trend_15m(n, rising=True)
-    crashed = calm.copy()
-    crashed.loc[n - 1, ["open", "high", "low", "close"]] = [1.0, 1.0, 1.0, 1.0]
-    out_calm = compute_indicators(flat_5m(n * 3), calm)
-    out_crash = compute_indicators(flat_5m(n * 3), crashed)
-    # The final 15m bar closes at n*15m == index (n*3 - 3) on the 5m grid + 15m;
-    # 5m bars strictly before that remain identical (no retroactive leak).
-    boundary = (n - 1) * 3  # first 5m bar at/after the last 15m bar's open
-    assert (out_calm["trend_dir"].iloc[:boundary] == out_crash["trend_dir"].iloc[:boundary]).all()
-    assert out_calm["trend_dir"].iloc[-1] == 1
+def test_squeeze_on_detects_compression_on_prior_bar() -> None:
+    # Calm one-hour bars keep the band width flat; the final two hours widen.
+    # ``squeeze_on`` at bar i reflects the *prior* bar's compression (shift(1)).
+    n = 4 * 50
+    calm = compute_indicators(flat_5m(1), hour15(n))
+    assert not bool(calm["squeeze_on"].iloc[0])  # no prior bar -> never squeezed
+    assert bool(calm["squeeze_on"].iloc[-1])  # flat width sits in the low quantile
+    # The flag can only arm once the band and the width quantile are both warm.
+    assert int(calm["squeeze_on"].to_numpy().argmax()) == BB_PERIOD - 1 + SQUEEZE_MIN_PERIODS
+
+    widened = hour15(n)
+    widened.loc[widened.index[-8:], ["open", "high", "low", "close"]] = [
+        100.0,
+        210.0,
+        190.0,
+        200.0,
+    ]
+    out = compute_indicators(flat_5m(1), widened)
+    # The bar before the widening still reports compression; once a wide bar sits
+    # in the prior position the squeeze flag switches off.
+    assert bool(out["squeeze_on"].iloc[-2])
+    assert not bool(out["squeeze_on"].iloc[-1])
+
+
+def test_oi_buildup_and_funding_fallbacks() -> None:
+    # With open_interest present: buildup is True while OI runs above its mean.
+    hours = 30
+    bars15 = hour15(4 * hours)
+    oi_frame = pd.DataFrame(
+        {
+            "timestamp": [MIDNIGHT + h * 60 * 60_000 for h in range(hours)],
+            "open_interest": [100.0 + 10.0 * h for h in range(hours)],
+            "funding_rate": 0.0001,
+        }
+    )
+    out = compute_indicators(oi_frame, bars15)
+    assert out["open_interest"].iloc[-1] == pytest.approx(100.0 + 10.0 * (hours - 1))
+    assert bool(out["oi_buildup"].iloc[-1])
+
+    # Missing open_interest -> NaN feature and a permissive ``oi_buildup``.
+    plain = compute_indicators(flat_5m(30), bars15)
+    assert plain["open_interest"].isna().all()
+    assert plain["oi_buildup"].all()
+    # Missing funding_rate -> neutral 0.0 fallback, never disqualifying.
+    assert (plain["funding_rate"] == 0.0).all()
+    assert plain["oi_buildup"].dtype == bool
+
+
+def test_volume_breakout_flag() -> None:
+    # A volume spike above 1.8x its 20-bar mean flags only on that bar.
+    bars15 = ramp_hours(VOL_SMA_WINDOW + 2, step=0.0, volume=10.0)
+    out = compute_indicators(flat_5m(1), bars15)
+    assert not bool(out["vol_breakout"].iloc[VOL_SMA_WINDOW])
+
+    spiked = ramp_hours(VOL_SMA_WINDOW + 2, step=0.0, volume=10.0)
+    spiked.loc[spiked.index[-4:], "volume"] = 100.0
+    out_sp = compute_indicators(flat_5m(1), spiked)
+    assert bool(out_sp["vol_breakout"].iloc[-1])
+    assert VOL_BREAKOUT_MULT == pytest.approx(1.8)
+
 
 
 
 def signal_frame() -> pd.DataFrame:
-    # Strategy v3.0 single-bar layout: the shakeout bar is the most recently
-    # closed bar (shift(1)) and the signal fires on the following bar.
-    frame = flat_5m(60)
-    frame["vwap"] = 100.0
-    frame["vwap_std"] = 1.0
-    frame["vol_spike"] = False
-    frame["oi_delta"] = -0.02
+    # Strategy v4.0 layout: all bar conditions live on shift(1) and the signal
+    # fires on the following bar (executed at that bar's open).
+    n = 60
+    frame = flat_5m(n)
+    frame["close"] = 100.0
+    frame["bb_upper"] = 101.0
+    frame["bb_lower"] = 99.0
+    frame["ema20"] = 101.5  # > ema50 -> uptrend
+    frame["ema50"] = 100.0
+    frame["squeeze_on"] = False
+    frame["vol_breakout"] = False
+    frame["oi_buildup"] = True
     frame["funding_rate"] = 0.0
-    frame["trend_dir"] = 1  # uptrend: LONG pullback shakeout is allowed
-    # Shakeout bar at index 40: low pierces vwap - 1.5*std, close back above
-    # vwap - 1.2*std, with a volume spike.
-    frame.loc[40, ["low", "high", "close"]] = [98.0, 101.0, 99.0]
-    frame.loc[40, "vol_spike"] = True
+    # Breakout bar at index 40: close above the upper band + volume expansion,
+    # the prior bar (index 39) was compressed.
+    frame.loc[40, ["close", "bb_upper", "bb_lower", "vol_breakout"]] = [
+        102.0,
+        101.0,
+        99.0,
+        True,
+    ]
+    frame.loc[40, "squeeze_on"] = True
     return frame
 
 
 def short_frame() -> pd.DataFrame:
     frame = signal_frame()
-    frame["trend_dir"] = -1  # downtrend: SHORT rally shakeout is allowed
-    # Shakeout bar at index 40: high pierces vwap + 1.5*std, close back below
-    # vwap + 1.2*std.
-    frame.loc[40, ["high", "low", "close"]] = [102.0, 99.0, 101.0]
+    frame["ema20"] = 98.5  # < ema50 -> downtrend
+    # Breakout bar at index 40: close below the lower band.
+    frame.loc[40, ["close", "bb_upper", "bb_lower"]] = [97.0, 101.0, 99.0]
     return frame
 
 
 def test_long_and_short_triggers() -> None:
-    # Signal fires one bar after the shakeout bar (executed at its open).
+    # The signal fires one bar after the breakout bar (executed at its open).
     assert generate_signals(signal_frame()).iloc[41] == 1
     assert generate_signals(short_frame()).iloc[41] == -1
+
+
+def test_no_lookahead_signal_uses_prior_bar_only() -> None:
+    # Replacing the breakout bar (index 40) with the *uncondition* version must
+    # leave the signal at index 40 unchanged: it is evaluated on index 39.
+    baseline = generate_signals(signal_frame())
+    mutated = signal_frame()
+    mutated.loc[40, ["close", "vol_breakout"]] = [100.0, False]
+    assert generate_signals(mutated).iloc[40] == baseline.iloc[40] == 0
+    # The signal at index 41 shifts with the modified bar 40 (prior-bar logic).
+    assert generate_signals(mutated).iloc[41] == 0
 
 
 @pytest.mark.parametrize(
     ("factory", "index", "column", "value"),
     [
-        (signal_frame, 40, "vol_spike", False),  # shakeout requires a spike
-        (signal_frame, 40, "oi_delta", -0.001),  # OI must contract below -0.003
-        (signal_frame, 40, "funding_rate", 0.0005),  # LONG blocked by + funding
-        (signal_frame, 40, "trend_dir", -1),  # LONG needs an uptrend filter
-        (short_frame, 40, "vol_spike", False),  # shakeout requires a spike
-        (short_frame, 40, "oi_delta", -0.001),  # OI must contract below -0.003
-        (short_frame, 40, "funding_rate", -0.0005),  # SHORT blocked by - funding
-        (short_frame, 40, "trend_dir", 1),  # SHORT needs a downtrend filter
+        (signal_frame, 40, "squeeze_on", False),  # prior bar must be compressed
+        (signal_frame, 40, "close", 100.5),  # needs a close above the upper band
+        (signal_frame, 40, "vol_breakout", False),  # needs the volume breakout
+        (signal_frame, 40, "oi_buildup", False),  # needs OI build-up
+        (signal_frame, 40, "funding_rate", FUNDING_LONG_MAX + 0.0001),  # + funding
+        (signal_frame, 40, "ema20", 99.0),  # needs the uptrend filter
+        (short_frame, 40, "squeeze_on", False),  # prior bar must be compressed
+        (short_frame, 40, "close", 99.5),  # needs a close below the lower band
+        (short_frame, 40, "vol_breakout", False),  # needs the volume breakout
+        (short_frame, 40, "oi_buildup", False),  # needs OI build-up
+        (short_frame, 40, "funding_rate", FUNDING_SHORT_MIN - 0.0001),  # - funding
+        (short_frame, 40, "ema20", 101.0),  # needs the downtrend filter
     ],
 )
 def test_filters_suppress_signal(
@@ -218,32 +280,26 @@ def test_filters_suppress_signal(
     assert generate_signals(frame).iloc[41] == 0
 
 
-def test_shakeout_requires_wick_and_reclaim_on_same_bar() -> None:
-    # A wick that pierces the band but closes back outside the reclaim band is
-    # not a valid shakeout: the single bar must both spike out and reclaim.
+def test_signals_flat_without_breakout_dtype_and_index() -> None:
     frame = signal_frame()
-    frame.loc[40, ["low", "close"]] = [98.0, 98.0]  # close stays below -1.2σ
-    assert generate_signals(frame).iloc[41] == 0
-
-
-def test_shakeout_requires_wick_beyond_band() -> None:
-    # No pierce of the -1.5σ band -> no LONG even with the reclaim and filters.
-    frame = signal_frame()
-    frame.loc[40, "low"] = 99.0  # above vwap - 1.5*std (98.5)
-    assert generate_signals(frame).iloc[41] == 0
-
-
-def test_oi_threshold_constant_matches_spec() -> None:
-    # The OI contraction threshold is the v3.0 -0.3% level.
-    assert OI_DELTA_THRESHOLD == pytest.approx(-0.003)
-
-
-def test_signals_flat_without_shakeout_dtype_and_index() -> None:
-    frame = signal_frame()
-    frame.loc[40, "low"] = 99.5  # wick fails to pierce the 1.5*std band
+    frame.loc[40, "close"] = 100.5  # no breakout -> stays flat everywhere
     signals = generate_signals(frame)
     assert (signals == 0).all()
     assert signals.dtype == np.int8
     assert signals.index.equals(frame.index)
+
+
+def test_compute_indicators_end_to_end_runs_on_1h_frame() -> None:
+    # A full 15m -> 1H run produces every indicator column on the 1H timeline
+    # and feeds generate_signals without raising.
+    out = compute_indicators(flat_5m(60), ramp_hours(BB_PERIOD + 10, step=1.0))
+    assert out["timestamp"].dtype == np.int64
+    for column in ("ema20", "ema50", "bb_upper", "bb_width", "squeeze_on", "vol_breakout"):
+        assert column in out.columns
+    signals = generate_signals(out)
+    assert signals.dtype == np.int8
+    assert len(signals) == len(out)
+    assert not out["atr_1h"].isna().all()
+
 
 
