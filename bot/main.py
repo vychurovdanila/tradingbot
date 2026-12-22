@@ -109,7 +109,10 @@ async def _hourly_scheduler(runner: LiveRunner) -> None:
 def _mode_label(config: LiveConfig) -> tuple[str, str]:
     """Return the Russian ``(execution, network)`` mode labels for alerts."""
     execution = "DRY-RUN" if config.dry_run else "LIVE"
-    network = "TESTNET" if config.testnet else "MAINNET"
+    if config.demo_trading:
+        network = "DEMO-TRADING"
+    else:
+        network = "TESTNET" if config.testnet else "MAINNET"
     return execution, network
 
 

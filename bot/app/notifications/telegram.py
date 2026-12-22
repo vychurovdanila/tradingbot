@@ -36,12 +36,16 @@ _API_PATH: Final[str] = "/bot"
 
 
 # ``getUpdates`` long-poll timeout (seconds) and the transient-error backoff.
-_POLL_TIMEOUT: Final[int] = 30
+# The long poll is kept at ``15`` s so the whole request stays safely under the
+# ``25`` s Vercel Edge proxy limit; otherwise the proxy aborts the connection and
+# the platform restarts the container.
+_POLL_TIMEOUT: Final[int] = 15
 _POLL_BACKOFF_SECONDS: Final[float] = 5.0
 
 # Per-request HTTP timeout (seconds) for the whole request/response cycle. It is
-# set above the ``getUpdates`` long-poll timeout (:data:`_POLL_TIMEOUT`) so the
-# client never aborts a legitimate long poll before Telegram replies.
+# kept above the ``getUpdates`` long-poll timeout (:data:`_POLL_TIMEOUT`) so the
+# client never aborts a legitimate long poll before Telegram replies, while still
+# staying under the ``25`` s Vercel Edge proxy limit.
 _HTTP_TIMEOUT: Final[int] = 60
 
 
@@ -164,20 +168,33 @@ class TelegramNotifier:
         * ``/resume`` — sets ``risk_manager.paused = False``.
         * ``/kill``   — sets ``risk_manager.killed = True`` and awaits ``on_kill``.
 
-        The loop runs forever until cancelled; transient API errors back off for
-        :data:`_POLL_BACKOFF_SECONDS` instead of terminating.
+        The loop runs forever until cancelled; transient API errors log a warning
+        and back off for :data:`_POLL_BACKOFF_SECONDS` instead of terminating,
+        while :class:`asyncio.CancelledError` is re-raised so shutdown works.
         """
         logger.info(
             "telegram: command polling started for admin {}",
             self.config.telegram_admin_id,
         )
         while True:
-            updates = await self._fetch_updates()
-            if updates is None:
+            try:
+                updates = await self._fetch_updates()
+                if updates is None:
+                    await asyncio.sleep(_POLL_BACKOFF_SECONDS)
+                    continue
+                for update in updates:
+                    await self._handle_update(
+                        update, risk_manager, status_provider, on_kill
+                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - never let polling die
+                logger.warning(
+                    "telegram: poll iteration failed: {}: {}",
+                    type(exc).__name__,
+                    exc,
+                )
                 await asyncio.sleep(_POLL_BACKOFF_SECONDS)
-                continue
-            for update in updates:
-                await self._handle_update(update, risk_manager, status_provider, on_kill)
 
     async def _fetch_updates(self) -> list[dict[str, Any]] | None:
         """Fetch pending updates, advancing the offset; ``None`` on error."""
