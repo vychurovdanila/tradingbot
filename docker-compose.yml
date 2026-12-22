@@ -16,6 +16,9 @@ services:
       DRY_RUN: ${DRY_RUN:-true}
       TESTNET: ${TESTNET:-true}
       DEMO_TRADING: ${DEMO_TRADING:-false}
+      RISK_PER_TRADE: ${RISK_PER_TRADE:-0.0175}
+      DAILY_STOP_PCT: ${DAILY_STOP_PCT:-0.0525}
+      MAX_OPEN_POSITIONS: ${MAX_OPEN_POSITIONS:-2}
       TELEGRAM_PROXY: ${TELEGRAM_PROXY:-}
       TELEGRAM_BASE_URL: ${TELEGRAM_BASE_URL:-https://api.telegram.org}
     volumes:
