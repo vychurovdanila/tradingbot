@@ -29,13 +29,13 @@ class BacktestConfig(BaseSettings):
     # --- Account & sizing -------------------------------------------------
     pairs: list[str] = Field(
         default=[
-            "BTC/USDT:USDT",
             "ETH/USDT:USDT",
             "SOL/USDT:USDT",
+            "DOGE/USDT:USDT",
             "XRP/USDT:USDT",
         ],
         min_length=1,
-        description="Top-4 liquid USDT linear perpetual majors traded in v5.0.",
+        description="Alpha-4 validated USDT linear perpetual portfolio traded in v5.0.",
     )
     initial_deposit: float = Field(
         default=1000.0,

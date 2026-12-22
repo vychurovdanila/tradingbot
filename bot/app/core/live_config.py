@@ -65,13 +65,13 @@ class LiveConfig(BaseSettings):
     # --- Trading parameters (Strategy v5.0) ------------------------------
     pairs: list[str] = Field(
         default=[
-            "BTC/USDT:USDT",
             "ETH/USDT:USDT",
             "SOL/USDT:USDT",
+            "DOGE/USDT:USDT",
             "XRP/USDT:USDT",
         ],
         min_length=1,
-        description="Top-4 liquid USDT linear perpetual majors traded in v5.0.",
+        description="Alpha-4 validated USDT linear perpetual portfolio traded in v5.0.",
     )
     risk_per_trade: float = Field(
         default=0.0175,

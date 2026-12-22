@@ -55,9 +55,9 @@ def test_default_safety_switches(live_defaults: LiveConfig) -> None:
 
 def test_default_trading_parameters(live_defaults: LiveConfig) -> None:
     assert live_defaults.pairs == [
-        "BTC/USDT:USDT",
         "ETH/USDT:USDT",
         "SOL/USDT:USDT",
+        "DOGE/USDT:USDT",
         "XRP/USDT:USDT",
     ]
     assert live_defaults.risk_per_trade == 0.0175

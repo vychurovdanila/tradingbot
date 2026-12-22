@@ -16,11 +16,14 @@ The strategy trades a fixed whitelist of the four most liquid USDT linear perpet
 
 | # | Symbol (ccxt) | Notes |
 |---|---------------|-------|
-| 1 | `BTC/USDT:USDT` | Reference asset, lowest volatility |
-| 2 | `ETH/USDT:USDT` | Major alt |
-| 3 | `SOL/USDT:USDT` | High-beta alt |
+| 1 | `ETH/USDT:USDT` | Major alt, portfolio anchor |
+| 2 | `SOL/USDT:USDT` | High-beta alt |
+| 3 | `DOGE/USDT:USDT` | High-beta alt |
 | 4 | `XRP/USDT:USDT` | High-beta alt |
 
+- The universe is the **Alpha-4 portfolio** selected by the validation-stage portfolio
+  optimization: the four symbols below deliver the best risk-adjusted return as a basket,
+  so `BTC/USDT:USDT` was dropped in favour of the higher-beta `DOGE/USDT:USDT`.
 - Symbols are rendered in ccxt unified format (`BASE/QUOTE:SETTLE`).
 - No other instruments are eligible; the universe is static for v5.0.
 - All symbols share one identical parameter set (no per-symbol tuning in v5.0).
@@ -299,7 +302,7 @@ On each `1H` bar the exits are evaluated in a fixed, worst-case order:
 
 - Backtest configuration is defined by `bot/app/core/backtest_config.py`
   (`BacktestConfig`) and loaded from environment / `.env` (UTF-8).
-- Defaults: `pairs = [BTC/USDT:USDT, ETH/USDT:USDT, SOL/USDT:USDT, XRP/USDT:USDT]`,
+- Defaults: `pairs = [ETH/USDT:USDT, SOL/USDT:USDT, DOGE/USDT:USDT, XRP/USDT:USDT]` (Alpha-4 portfolio),
   `initial_deposit=1000.0`, `risk_per_trade=0.0175`, `max_leverage=3.0`,
   `daily_stop_pct=0.0525`, `max_open_positions=2`, `fee_slippage_per_side=0.00055`.
 - The HTML report is written to `data/reports/backtest_v5_0.html` by default.

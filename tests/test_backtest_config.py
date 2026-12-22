@@ -23,9 +23,9 @@ def defaults(monkeypatch: pytest.MonkeyPatch) -> BacktestConfig:
 
 def test_default_values(defaults: BacktestConfig) -> None:
     assert defaults.pairs == [
-        "BTC/USDT:USDT",
         "ETH/USDT:USDT",
         "SOL/USDT:USDT",
+        "DOGE/USDT:USDT",
         "XRP/USDT:USDT",
     ]
     assert defaults.initial_deposit == 1000.0
