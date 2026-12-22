@@ -1,4 +1,4 @@
-"""Unit tests for :mod:`bot.backtest.signals` (indicators & Strategy v4.0)."""
+"""Unit tests for :mod:`bot.backtest.signals` (indicators & Strategy v4.2)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from bot.backtest.signals import (
     BB_STD_MULT,
     EMA_FAST,
     EMA_MACRO,
+    EMA_SLOPE_LOOKBACK,
     EMA_SLOW,
     FUNDING_LONG_MAX,
     FUNDING_SHORT_MIN,
@@ -205,7 +206,7 @@ def test_volume_breakout_flag() -> None:
 
 
 def signal_frame() -> pd.DataFrame:
-    # Strategy v4.0 layout: all bar conditions live on shift(1) and the signal
+    # Strategy v4.2 layout: all bar conditions live on shift(1) and the signal
     # fires on the following bar (executed at that bar's open).
     n = 60
     frame = flat_5m(n)
@@ -214,7 +215,8 @@ def signal_frame() -> pd.DataFrame:
     frame["bb_lower"] = 99.0
     frame["ema20"] = 101.5  # > ema50 -> uptrend
     frame["ema50"] = 100.0
-    frame["ema200"] = 99.0  # < close -> macro uptrend (v4.1 filter)
+    # Macro uptrend (v4.2): EMA(200) below the close *and* rising over 12 bars.
+    frame["ema200"] = np.linspace(96.0, 98.0, n)
     frame["squeeze_on"] = False
     frame["vol_breakout"] = False
     frame["oi_buildup"] = True
@@ -234,7 +236,8 @@ def signal_frame() -> pd.DataFrame:
 def short_frame() -> pd.DataFrame:
     frame = signal_frame()
     frame["ema20"] = 98.5  # < ema50 -> downtrend
-    frame["ema200"] = 101.0  # > close -> macro downtrend (v4.1 filter)
+    # Macro downtrend (v4.2): EMA(200) above the close *and* falling over 12 bars.
+    frame["ema200"] = np.linspace(102.0, 100.0, len(frame))
     # Breakout bar at index 40: close below the lower band.
     frame.loc[40, ["close", "bb_upper", "bb_lower"]] = [97.0, 101.0, 99.0]
     return frame
@@ -267,6 +270,8 @@ def test_no_lookahead_signal_uses_prior_bar_only() -> None:
         (signal_frame, 40, "funding_rate", FUNDING_LONG_MAX + 0.0001),  # + funding
         (signal_frame, 40, "ema20", 99.0),  # needs the uptrend filter
         (signal_frame, 40, "ema200", 103.0),  # needs the macro uptrend filter
+        # v4.2: a flat/negative EMA(200) 12-bar slope suppresses the LONG.
+        (signal_frame, 40, "ema200", 96.5),
         (short_frame, 40, "squeeze_on", False),  # prior bar must be compressed
         (short_frame, 40, "close", 99.5),  # needs a close below the lower band
         (short_frame, 40, "vol_breakout", False),  # needs the volume breakout
@@ -274,6 +279,8 @@ def test_no_lookahead_signal_uses_prior_bar_only() -> None:
         (short_frame, 40, "funding_rate", FUNDING_SHORT_MIN - 0.0001),  # - funding
         (short_frame, 40, "ema20", 101.0),  # needs the downtrend filter
         (short_frame, 40, "ema200", 96.0),  # needs the macro downtrend filter
+        # v4.2: a flat/positive EMA(200) 12-bar slope suppresses the SHORT.
+        (short_frame, 40, "ema200", 101.5),
     ],
 )
 def test_filters_suppress_signal(
@@ -282,6 +289,30 @@ def test_filters_suppress_signal(
     frame = factory()
     frame.loc[index, column] = value
     assert generate_signals(frame).iloc[41] == 0
+
+
+def test_ema200_slope_filter_blocks_counter_trend_breakouts() -> None:
+    # v4.2: the 12-bar EMA(200) slope must confirm the macro direction on the
+    # *closed* signal bar. The slope window is measured on shift(1) values.
+    assert EMA_SLOPE_LOOKBACK == 12
+    assert generate_signals(signal_frame()).iloc[41] == 1  # rising macro trend
+    assert generate_signals(short_frame()).iloc[41] == -1  # falling macro trend
+
+    # A rising close above the upper band in a *flat* macro trend must not fire.
+    flat_up = signal_frame()
+    flat_up["ema200"] = 98.0  # constant -> zero slope, still below the close
+    assert generate_signals(flat_up).iloc[41] == 0
+
+    # The slope is measured 12 bars back: forcing the close bar's EMA(200) below
+    # its 12-bar-ago value kills the LONG even though it stays under the close.
+    reversed_up = signal_frame()
+    reversed_up.loc[40, "ema200"] = float(signal_frame()["ema200"].iloc[28]) - 1.0
+    assert generate_signals(reversed_up).iloc[41] == 0
+
+    # Symmetrically, a flat macro trend must suppress the SHORT.
+    flat_down = short_frame()
+    flat_down["ema200"] = 101.0  # constant -> zero slope, still above the close
+    assert generate_signals(flat_down).iloc[41] == 0
 
 
 def test_signals_flat_without_breakout_dtype_and_index() -> None:

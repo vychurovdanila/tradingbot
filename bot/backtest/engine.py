@@ -1,22 +1,24 @@
-"""Strategy v4.1 backtest execution engine.
+"""Strategy v4.2 backtest execution engine.
 
-Event-driven engine that replays Strategy v4.1 (1H Volatility Squeeze
-Breakout with ATR Trailing Stop) signals bar-by-bar over the unified ``1H``
-timeline. It enforces zero look-ahead bias (a signal confirmed on bar ``i-1``
-is executed at bar ``i``'s ``open``), the portfolio ``max_open_positions`` cap
-and a UTC daily drawdown kill-switch, and applies the mandatory ``Bybit VIP0``
-``0.055%`` taker fee per side on every entry and exit.
+Event-driven engine that replays Strategy v4.2 (1H Volatility Squeeze
+Breakout with EMA(200) slope filter and ATR Trailing Stop) signals bar-by-bar
+over the unified ``1H`` timeline. It enforces zero look-ahead bias (a signal
+confirmed on bar ``i-1`` is executed at bar ``i``'s ``open``), the portfolio
+``max_open_positions`` cap and a UTC daily drawdown kill-switch, and applies the
+mandatory ``Bybit VIP0`` ``0.055%`` taker fee per side on every entry and exit.
 
 Risk management follows the ATR-scaled model: the protective stop sits
-``2.0 * atr_1h`` from entry (floored at ``0.8%`` of price), the stop is moved to
-breakeven as soon as intrabar profit reaches ``1.5 * atr_1h``, the first target
-``TP1`` sits ``3.5 * atr_1h`` from entry (closing half) and the remainder is
-managed by a tighter ratcheting ``1.5 * atr_1h`` trailing stop. Intrabar exits
-are evaluated in a fixed, conservative order on each ``1H`` bar: ``SL`` first
-(worst-case), then ``TP1`` (arming the trailing stop), then the breakeven stop
-move, then the trailing stop, then the time-stop. A position that loses
-``daily_stop_pct`` of the day-start equity in UTC terms is force-closed with the
-``DAILY_STOP`` reason and blocks new entries until the next UTC day.
+``2.0 * atr_1h`` from entry (floored at ``0.8%`` of price), the first target
+``TP1`` sits ``3.0 * atr_1h`` from entry (closing half), and only once ``TP1`` is
+hit is the stop moved to breakeven (the entry price) for the remainder, which is
+then managed by a tighter ratcheting ``1.5 * atr_1h`` trailing stop. There is no
+premature breakeven move (v4.2 removed the ``1.5 * atr_1h`` arming). Intrabar
+exits are evaluated in a fixed, conservative order on each ``1H`` bar: ``SL``
+first (worst-case), then ``TP1`` (closing half, moving the stop to breakeven and
+arming the trailing stop), then the trailing stop, then the time-stop. A
+position that loses ``daily_stop_pct`` of the day-start equity in UTC terms is
+force-closed with the ``DAILY_STOP`` reason and blocks new entries until the
+next UTC day.
 """
 
 from __future__ import annotations
@@ -31,7 +33,6 @@ from bot.app.core.backtest_config import BacktestConfig
 from bot.backtest.signals import compute_indicators, generate_signals
 
 __all__ = [
-    "ATR_BE_MULT",
     "ATR_STOP_MULT",
     "ATR_TP1_MULT",
     "ATR_TRAIL_MULT",
@@ -51,8 +52,7 @@ ExitReason = Literal["SL", "TP1+TRAIL", "TP1+BE", "TP1+TIME", "TIME", "DAILY_STO
 TIME_STOP_BARS: int = 36  # close a position after this many 1H bars in trade
 MIN_STOP_DIST_PCT: float = 0.008  # floor for the stop distance (0.8%)
 ATR_STOP_MULT: float = 2.0  # initial protective stop distance in ATR units
-ATR_TP1_MULT: float = 3.5  # TP1 distance from entry in ATR units (v4.1)
-ATR_BE_MULT: float = 1.5  # profit (in ATR) that moves the stop to breakeven
+ATR_TP1_MULT: float = 3.0  # TP1 distance from entry in ATR units (v4.2)
 ATR_TRAIL_MULT: float = 1.5  # tighter trailing-stop distance in ATR units (v4.1)
 
 
@@ -203,9 +203,10 @@ def _ratchet_trailing_stop(position: _Position, high: float, low: float) -> None
     """Advance the ratcheting ATR trailing stop once ``TP1`` has been hit.
 
     The peak is tracked with ``trail_extreme`` (running max of highs for LONG,
-    running min of lows for SHORT) and the stop is only ever moved *forward*:
-    ``sl = max(sl, trail_extreme - 1.5 * atr)`` for LONG and the symmetric
-    ``sl = min(sl, trail_extreme + 1.5 * atr)`` for SHORT (v4.1 tighter trail).
+    running min of lows for SHORT) and the stop is only ever moved *forward*
+    from the post-``TP1`` breakeven level: ``sl = max(sl, trail_extreme -
+    1.5 * atr)`` for LONG and the symmetric ``sl = min(sl, trail_extreme +
+    1.5 * atr)`` for SHORT (v4.1 tighter trail).
     """
     distance = ATR_TRAIL_MULT * position.atr
     if position.side == "LONG":
@@ -222,57 +223,45 @@ def _evaluate_exits(
     """Apply intrabar exit rules for one ``1H`` bar, appending trades as closed.
 
     Order is conservative and deterministic: ``SL`` first, then ``TP1`` at
-    ``entry ± 3.5 * atr_1h`` (closing half and arming the trailing stop), then a
-    breakeven stop move once intrabar profit reaches ``1.5 * atr_1h``, then the
-    ratcheting ``1.5 * atr_1h`` ATR trailing stop on the remainder. A time-stop
-    close at the bar's ``close`` is applied when the position survives
-    :data:`TIME_STOP_BARS` bars.
+    ``entry ± 3.0 * atr_1h`` (closing half, moving the stop to breakeven and
+    arming the trailing stop), then the ratcheting ``1.5 * atr_1h`` ATR trailing
+    stop on the remainder. A time-stop close at the bar's ``close`` is applied
+    when the position survives :data:`TIME_STOP_BARS` bars.
     """
     high = _as_float(bar["high"])
     low = _as_float(bar["low"])
     exit_time = int(bar["timestamp"])
 
     # 1) Stop-loss takes precedence (worst-case fill within the bar). Once the
-    #    breakeven stop is armed it is handled explicitly in step 3 so the exit
-    #    is labelled ``TP1+BE`` rather than a bare ``SL``.
+    #    breakeven stop is armed (post-TP1) it is handled explicitly in step 2 so
+    #    the exit is labelled ``TP1+BE`` rather than a bare ``SL``.
     if _sl_hit(position, high, low) and not position.breakeven_done:
         reason: ExitReason = "TP1+TRAIL" if position.tp1_done else "SL"
         position._reduce(position.qty, position.stop_price, fee_rate)
         result.append(_finalise(position, exit_time, position.stop_price, reason))
         return
 
-    # 2) TP1: close half and arm the trailing stop from the extreme of the bar.
+    # 2) TP1: close half, move the stop to breakeven (entry) and arm the trailing
+    #    stop from the extreme of the bar. Breakeven is triggered ONLY here (v4.2
+    #    removed the premature 1.5 * atr_1h move), so the remainder can never turn
+    #    into a loss once the first target is banked. If that same bar also
+    #    returns to breakeven the position is closed with the ``TP1+BE`` reason.
     if not position.tp1_done and _tp_hit(position, position.tp1_price, high, low):
         half = position.qty * 0.5
         position._reduce(half, position.tp1_price, fee_rate)
         position.tp1_done = True
-        position.trail_extreme = high if position.side == "LONG" else low
-
-    # 3) Breakeven: once intrabar profit reaches 1.5 * atr_1h, the stop moves to
-    #    the entry price so the trade can no longer turn into a loss. If that
-    #    same bar also returns to breakeven the position is closed immediately
-    #    with the ``TP1+BE`` reason; the stop never loosens a tighter trail.
-    be_armed = position.breakeven_done
-    if not be_armed:
-        be_level = (
-            position.entry_price + ATR_BE_MULT * position.atr
-            if position.side == "LONG"
-            else position.entry_price - ATR_BE_MULT * position.atr
-        )
-        be_armed = _tp_hit(position, be_level, high, low)
-    if be_armed:
         position.breakeven_done = True
         if position.side == "LONG":
             position.stop_price = max(position.stop_price, position.entry_price)
         else:
             position.stop_price = min(position.stop_price, position.entry_price)
         if _sl_hit(position, high, low):
-            reason_be: ExitReason = "TP1+BE"
             position._reduce(position.qty, position.stop_price, fee_rate)
-            result.append(_finalise(position, exit_time, position.stop_price, reason_be))
+            result.append(_finalise(position, exit_time, position.stop_price, "TP1+BE"))
             return
+        position.trail_extreme = high if position.side == "LONG" else low
 
-    # 4) Ratcheting ATR trailing stop on the remainder (only after TP1).
+    # 3) Ratcheting ATR trailing stop on the remainder (only after TP1).
     if position.tp1_done:
         _ratchet_trailing_stop(position, high, low)
         if _sl_hit(position, high, low):
@@ -280,7 +269,7 @@ def _evaluate_exits(
             result.append(_finalise(position, exit_time, position.stop_price, "TP1+TRAIL"))
             return
 
-    # 5) Time-stop: close the remainder at the bar close after N bars.
+    # 4) Time-stop: close the remainder at the bar close after N bars.
     if position.bars >= TIME_STOP_BARS:
         close = _as_float(bar["close"])
         position._reduce(position.qty, close, fee_rate)
@@ -342,7 +331,7 @@ def run_backtest(
     data_by_symbol: dict[str, tuple[pd.DataFrame, pd.DataFrame]],
     config: BacktestConfig,
 ) -> BacktestResult:
-    """Run the Strategy v4.1 backtest and return aggregate results.
+    """Run the Strategy v4.2 backtest and return aggregate results.
 
     ``data_by_symbol`` maps each symbol to a ``(5m, 15m)`` DataFrame pair.
     Indicators and signals are computed per symbol via :func:`compute_indicators`

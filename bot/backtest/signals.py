@@ -1,9 +1,10 @@
-"""Indicator computation and Strategy v4.0 signal generation for backtesting.
+"""Indicator computation and Strategy v4.2 signal generation for backtesting.
 
 Implements the ``1H`` Volatility Squeeze Breakout logic. The strategy trades a
 Bollinger-band volatility *squeeze* that releases with a volume-backed breakout
 in the direction of the ``EMA(20)/EMA(50)`` trend, gated by a slow ``EMA(200)``
-macro-trend filter, while open interest builds up
+macro-trend filter plus a ``12``-bar ``EMA(200)`` slope confirmation (v4.2) that
+suppresses counter-trend false breakouts, while open interest builds up
 and funding stays non-adverse. Everything is derived strictly from *closed*
 bars to guarantee zero look-ahead bias:
 
@@ -27,6 +28,7 @@ __all__ = [
     "BB_STD_MULT",
     "EMA_FAST",
     "EMA_MACRO",
+    "EMA_SLOPE_LOOKBACK",
     "EMA_SLOW",
     "FUNDING_LONG_MAX",
     "FUNDING_SHORT_MIN",
@@ -46,6 +48,7 @@ RESAMPLE_RULE: str = "1h"  # resample the 15m frame onto the 1H timeline
 EMA_FAST: int = 20  # fast EMA lookback on the 1H frame (trend filter)
 EMA_SLOW: int = 50  # slow EMA lookback on the 1H frame (trend filter)
 EMA_MACRO: int = 200  # macro-trend EMA lookback on the 1H frame (v4.1 filter)
+EMA_SLOPE_LOOKBACK: int = 12  # 12-bar (12h) slope window for the EMA(200) filter (v4.2)
 BB_PERIOD: int = 20  # Bollinger-band lookback on the 1H frame
 BB_STD_MULT: float = 2.0  # Bollinger bands sit at mid +/- this many stds
 SQUEEZE_LOOKBACK: int = 100  # rolling window for the band-width quantile
@@ -233,8 +236,12 @@ def generate_signals(df: pd.DataFrame) -> pd.Series:
     :func:`compute_indicators` plus ``funding_rate``. Every bar condition is
     evaluated on ``shift(1)`` values so a signal emitted at bar ``i`` uses data
     strictly up to the close of the already-closed ``1H`` bar ``i-1`` and is
-    executed at bar ``i``'s open (zero look-ahead). The returned series is
-    ``int8``-typed and index-aligned with ``df``.
+    executed at bar ``i``'s open (zero look-ahead). The v4.2 macro-trend filter
+    additionally requires the ``EMA(200)`` slope over the last
+    :data:`EMA_SLOPE_LOOKBACK` bars to confirm the trade direction
+    (rising for ``LONG``, falling for ``SHORT``), eliminating counter-trend
+    false breakouts. The returned series is ``int8``-typed and index-aligned
+    with ``df``.
     """
     _require_columns(
         df,
@@ -262,25 +269,29 @@ def generate_signals(df: pd.DataFrame) -> pd.Series:
     ema20 = df["ema20"].shift(1)
     ema50 = df["ema50"].shift(1)
     ema200 = df["ema200"].shift(1)
+    # v4.2 macro-trend slope: EMA(200) measured 12 closed 1H bars ago.
+    ema200_slope = df["ema200"].shift(1 + EMA_SLOPE_LOOKBACK)
     funding = df["funding_rate"].shift(1)
 
-    # LONG: squeezed range breaks above the upper band in a macro uptrend.
+    # LONG: squeezed range breaks above the upper band in a *rising* macro trend.
     long_cond = (
         squeeze_on
         & (close > bb_upper)
         & (ema20 > ema50)
         & (close > ema200)
+        & (ema200 > ema200_slope)
         & vol_breakout
         & oi_buildup
         & (funding <= FUNDING_LONG_MAX)
     )
 
-    # SHORT: squeezed range breaks below the lower band in a macro downtrend.
+    # SHORT: squeezed range breaks below the lower band in a *falling* macro trend.
     short_cond = (
         squeeze_on
         & (close < bb_lower)
         & (ema20 < ema50)
         & (close < ema200)
+        & (ema200 < ema200_slope)
         & vol_breakout
         & oi_buildup
         & (funding >= FUNDING_SHORT_MIN)
