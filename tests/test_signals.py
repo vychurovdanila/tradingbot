@@ -129,7 +129,6 @@ def test_bollinger_band_and_width() -> None:
     out = compute_indicators(flat_5m(1), bars15)
     close = out["close"]
     mid = close.rolling(BB_PERIOD).mean()
-    std = close.rolling(BB_PERIOD).std()
     last = out.iloc[-1]
     assert last["bb_mid"] == pytest.approx(mid.iloc[-1])
     assert last["bb_upper"] == pytest.approx(last["bb_mid"] + BB_STD_MULT * last["bb_std"])

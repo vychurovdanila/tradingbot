@@ -215,11 +215,12 @@ def save_html_report(result: BacktestResult, output_path: Path) -> Path:
 def load_frames(data_dir: str | Path, symbol: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Load the ``(5m, 15m)`` kline frames for ``symbol`` from ``data_dir``.
 
-    The symbol is normalized to Bybit notation (``BTC/USDT:USDT`` -> ``BTCUSDT``)
-    so the files match what :class:`bot.backtest.data_loader.BybitDataLoader`
-    writes (``{symbol}_{interval}.csv``). UTF-8 is used throughout. Raises
-    ``FileNotFoundError`` when a frame is missing so the CLI can report which
-    pair is unavailable.
+    The symbol is normalized to Bybit notation (``ETH/USDT:USDT`` -> ``ETHUSDT``)
+    before building the file names, so every configured CCXT pair resolves to the
+    very files :class:`bot.backtest.data_loader.BybitDataLoader` writes
+    (``{contract}_5m.csv`` / ``{contract}_15m.csv``). UTF-8 is used throughout.
+    Raises ``FileNotFoundError`` when a frame is missing so the CLI can report
+    which pair is unavailable.
     """
     directory = Path(data_dir)
     contract = normalize_symbol(symbol)
@@ -278,9 +279,13 @@ def run_cli(argv: list[str] | None = None) -> int:
         try:
             data_by_symbol[pair] = load_frames(config.data_dir, pair)
         except FileNotFoundError:
+            # Report the very file names the loader expects: ``load_frames``
+            # normalizes the pair (``ETH/USDT:USDT`` -> ``ETHUSDT``), so logging
+            # the raw pair would point at files that never exist.
+            contract = normalize_symbol(pair)
             logger.warning(
                 "skipping {}: expected {}_5m.csv / {}_15m.csv in {}",
-                pair, pair, pair, config.data_dir,
+                pair, contract, contract, config.data_dir,
             )
 
     if not data_by_symbol:
