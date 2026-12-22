@@ -24,6 +24,7 @@ from urllib.parse import quote_plus
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from web.auth import (
@@ -39,6 +40,12 @@ __all__ = ["create_app"]
 
 # Templates directory colocated with this module.
 _TEMPLATES_DIR: Final[Path] = Path(__file__).resolve().parent / "templates"
+
+# Static assets directory colocated with this module.
+_WEB_DIR: Final[Path] = Path(__file__).resolve().parent
+
+# Static assets directory (served under ``/static``).
+_STATIC_DIR: Final[Path] = _WEB_DIR / "static"
 
 # Name of the signed session cookie.
 _SESSION_COOKIE: Final[str] = "session"
@@ -224,6 +231,8 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
     app.state.config = config
     app.state.stats = BotStatsReader(config.bot_db_path)
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
+    if _STATIC_DIR.is_dir():
+        app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
     # --- health -----------------------------------------------------------
     @app.get("/health")

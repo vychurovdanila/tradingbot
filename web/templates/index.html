@@ -2,16 +2,61 @@
 {% block title %}botbybit.ru — Alpha-4 v5.0 · Торговый бот для Bybit{% endblock %}
 
 {% macro fmt(value, digits=2) %}{{ "%.*f"|format(digits, value|float) }}{% endmacro %}
+{% macro chart_section() %}
+<div class="card mt-8 rounded-2xl">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
+        <div>
+            <h3 class="text-sm font-semibold text-slate-200">Verified Trades · 180 дней (4H)</h3>
+            <p class="mt-1 text-xs text-slate-500">Реальный вход/выход бота на 4H-свечах с маркерами LONG / SHORT.</p>
+        </div>
+        <span class="num inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 font-mono text-xs font-medium text-cyan-300">
+            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400"></span>OOS · 180d
+        </span>
+    </div>
+
+    <div id="tv-coins" class="flex flex-wrap gap-2 px-5 pt-5 sm:px-8"></div>
+
+    <div class="px-5 pt-4 sm:px-8">
+        <button
+            type="button"
+            id="tv-equity-toggle"
+            class="rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:border-emerald-400/60 hover:text-emerald-400">
+            Кривая эквити (180д)
+        </button>
+    </div>
+
+    <div id="tv-chart" class="m-5 h-72 sm:m-8 sm:h-96"></div>
+    <p id="tv-status" class="px-5 pb-2 text-xs text-slate-600 sm:px-8">Загрузка данных…</p>
+
+    <div class="border-t border-white/10">
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-left text-sm">
+                <thead class="text-xs uppercase tracking-wide text-slate-500">
+                    <tr class="border-b border-white/10">
+                        <th class="px-5 py-4 font-medium sm:px-8">Вход (UTC)</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Сторона</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Вход</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Выход</th>
+                        <th class="px-5 py-4 text-right font-medium sm:px-8">PnL</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Причина</th>
+                    </tr>
+                </thead>
+                <tbody id="tv-trades" class="divide-y divide-white/5"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endmacro %}
 
 {% block content %}
 <!-- Hero -->
-<section class="grid gap-8 py-4 lg:grid-cols-2 lg:items-center lg:gap-12">
+<section class="grid gap-8 py-6 lg:grid-cols-2 lg:items-center lg:gap-12 lg:py-10">
     <div>
         <span class="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-1.5 text-xs font-medium text-emerald-400">
             <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>
             Alpha-4 v5.0 · Live на Bybit
         </span>
-        <h1 class="mt-6 text-4xl font-extrabold leading-[1.1] tracking-tight text-slate-50 sm:text-5xl">
+        <h1 class="mt-6 text-3xl font-semibold leading-[1.12] tracking-tight text-slate-50 sm:text-4xl lg:text-5xl">
             Автоматизированная торговля<br />
             <span class="text-emerald-400">по прорывам волатильности</span>
         </h1>
@@ -32,7 +77,7 @@
     </div>
 
     <!-- Live strategy summary card -->
-    <div class="card rounded-2xl p-8">
+    <div class="card rounded-2xl p-6 sm:p-8">
         <div class="flex items-center justify-between">
             <h2 class="text-base font-semibold text-slate-100">Стратегия Alpha-4 v5.0</h2>
             <span class="num inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-400">
@@ -68,24 +113,6 @@
             </span>
             {% endfor %}
         </div>
-        <a href="/login/telegram" class="mt-6 block rounded-xl bg-emerald-400 px-5 py-3 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
-            Войти через Telegram
-        </a>
-        <p class="mt-3 text-center text-xs text-slate-500">
-            Авторизация в один клик через Telegram-бота.
-        </p>
-        <!-- Telegram Login Widget (fallback for regions where telegram.org is reachable) -->
-        <div class="mt-4 flex justify-center">
-            <script
-                async
-                src="https://telegram.org/js/telegram-widget.js?22"
-                data-telegram-login="{{ bot_username }}"
-                data-size="large"
-                data-radius="8"
-                data-auth-url="/auth/telegram"
-                data-request-access="write">
-            </script>
-        </div>
     </div>
 </section>
 
@@ -108,29 +135,29 @@
     </div>
 
     {% if summary.has_live_trades %}
-    <div class="mt-8 grid grid-cols-2 gap-8 lg:grid-cols-4">
-        <div class="card rounded-2xl p-8">
+    <div class="mt-8 grid grid-cols-2 gap-4 sm:gap-8 lg:grid-cols-4">
+        <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Эквити</p>
             <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">{{ fmt(summary.equity) }} <span class="text-sm text-slate-500">USDT</span></p>
         </div>
-        <div class="card rounded-2xl p-8">
+        <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Чистый PnL</p>
             <p class="num mt-2 font-mono text-2xl font-semibold {% if summary.net_pnl >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">
                 {{ fmt(summary.net_pnl) }} <span class="text-sm text-slate-500">USDT</span>
             </p>
         </div>
-        <div class="card rounded-2xl p-8">
+        <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Win rate</p>
             <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">{{ "%.1f"|format(summary.win_rate * 100) }}%</p>
         </div>
-        <div class="card rounded-2xl p-8">
+        <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Profit factor</p>
             <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">{{ fmt(summary.profit_factor) }}</p>
         </div>
     </div>
 
     <div class="card mt-8 rounded-2xl">
-        <div class="flex items-center justify-between border-b border-white/10 px-8 py-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
             <h3 class="text-sm font-semibold text-slate-200">Последние закрытые сделки</h3>
             <span class="num font-mono text-xs text-slate-500">Всего: {{ summary.total_trades }}</span>
         </div>
@@ -138,18 +165,18 @@
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
-                        <th class="px-8 py-4 font-medium">Инструмент</th>
-                        <th class="px-8 py-4 font-medium">Сторона</th>
-                        <th class="px-8 py-4 font-medium">Вход</th>
-                        <th class="px-8 py-4 font-medium">Выход</th>
-                        <th class="px-8 py-4 text-right font-medium">PnL</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Инструмент</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Сторона</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Вход</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Выход</th>
+                        <th class="px-5 py-4 text-right font-medium sm:px-8">PnL</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-white/5">
                     {% for trade in recent_trades %}
                     <tr class="transition hover:bg-white/[0.03]">
-                        <td class="num px-8 py-4 font-mono font-medium text-slate-200">{{ trade.symbol or "—" }}</td>
-                        <td class="px-8 py-4">
+                        <td class="num px-5 py-4 font-mono font-medium text-slate-200 sm:px-8">{{ trade.symbol or "—" }}</td>
+                        <td class="px-5 py-4 sm:px-8">
                             {% set side = trade.side or trade.direction or "" %}
                             {% if side|lower in ["long", "buy"] %}
                                 <span class="rounded bg-emerald-400/10 px-2 py-0.5 font-mono text-xs font-medium text-emerald-400">LONG</span>
@@ -159,9 +186,9 @@
                                 <span class="text-slate-500">{{ side or "—" }}</span>
                             {% endif %}
                         </td>
-                        <td class="num px-8 py-4 font-mono text-slate-400">{{ trade.entry_price or "—" }}</td>
-                        <td class="num px-8 py-4 font-mono text-slate-400">{{ trade.exit_price or "—" }}</td>
-                        <td class="num px-8 py-4 text-right font-mono font-medium">
+                        <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ trade.entry_price or "—" }}</td>
+                        <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ trade.exit_price or "—" }}</td>
+                        <td class="num px-5 py-4 text-right font-mono font-medium sm:px-8">
                             {% set pnl = trade.pnl if trade.pnl is not none else (trade.net_pnl if trade.net_pnl is not none else trade.profit) %}
                             {% if pnl is not none %}
                                 <span class="{% if pnl|float >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">{{ fmt(pnl) }}</span>
@@ -172,7 +199,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="5" class="px-8 py-10 text-center text-sm text-slate-500">
+                        <td colspan="5" class="px-5 py-10 text-center text-sm text-slate-500 sm:px-8">
                             Пока нет закрытых сделок. Бот ожидает подтверждённые сигналы.
                         </td>
                     </tr>
@@ -184,35 +211,38 @@
 
     {% else %}
     <!-- Verified OOS benchmark (shown until live closed trades exist) -->
-    <div class="mt-8 grid grid-cols-2 gap-8 lg:grid-cols-4">
-        <div class="card rounded-2xl p-8">
+    <div class="mt-8 grid grid-cols-2 gap-4 sm:gap-8 lg:grid-cols-4">
+        <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Доходность OOS</p>
             <p class="num mt-2 font-mono text-2xl font-semibold text-emerald-400">+17.50%</p>
             <p class="mt-1 text-xs text-slate-500">за 60 дней</p>
         </div>
-        <div class="card rounded-2xl p-8">
+        <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Profit Factor</p>
             <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">2.29</p>
             <p class="mt-1 text-xs text-slate-500">out-of-sample</p>
         </div>
-        <div class="card rounded-2xl p-8">
+        <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Max Drawdown</p>
             <p class="num mt-2 font-mono text-2xl font-semibold text-rose-400">3.9%</p>
             <p class="mt-1 text-xs text-slate-500">граница риска</p>
         </div>
-        <div class="card rounded-2xl p-8">
+        <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Риск на сделку</p>
             <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">2.00%</p>
             <p class="mt-1 text-xs text-slate-500">kill-switch 4.00%</p>
         </div>
     </div>
-    <div class="card mt-8 rounded-2xl p-8">
+    <div class="card mt-8 rounded-2xl p-5 sm:p-8">
         <p class="text-sm leading-relaxed text-slate-400">
             Боевой контур запущен и слушает рынок. Приведённые метрики — верифицированный out-of-sample
             бэктест Alpha-4 v5.0. Живая статистика появится здесь сразу после первых закрытых сделок.
         </p>
     </div>
     {% endif %}
+
+    <!-- 180-day interactive TradingView Lightweight Charts viewer -->
+    {{ chart_section() }}
 </section>
 
 
@@ -312,7 +342,7 @@
             <span class="inline-flex rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-400">Популярный</span>
             {% endif %}
             <h3 class="mt-4 text-lg font-semibold text-slate-100">{{ plan.name }}</h3>
-            <p class="num mt-4 font-mono text-3xl font-bold text-slate-50">{{ plan.price }}</p>
+            <p class="num mt-4 font-mono text-3xl font-semibold text-slate-50">{{ plan.price }}</p>
             <p class="mt-1 text-xs text-slate-500">{{ plan.period }}</p>
             <ul class="mt-6 space-y-2.5 text-sm text-slate-400">
                 {% for feature in plan.features %}
@@ -337,6 +367,277 @@
 
 
 {% block scripts %}
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+    // 180-day verified trades viewer: 4H candlesticks + LONG/SHORT markers.
+    (function () {
+        const container = document.getElementById("tv-chart");
+        const coinBar = document.getElementById("tv-coins");
+        const statusEl = document.getElementById("tv-status");
+        const equityToggle = document.getElementById("tv-equity-toggle");
+        const tradesBody = document.getElementById("tv-trades");
+        if (!container) {
+            return;
+        }
+        if (!window.LightweightCharts) {
+            if (statusEl) {
+                statusEl.textContent = "Не удалось загрузить библиотеку графиков.";
+            }
+            return;
+        }
+
+        // Candle timestamps in the feed use 1000-second units (kiloseconds).
+        const TIME_UNIT_MS = 1000 * 1000;
+        const COIN_ORDER = ["ETH", "SOL", "DOGE", "XRP"];
+        const UP_COLOR = "#10b981";
+        const DOWN_COLOR = "#f43f5e";
+
+        let dataset = null;
+        let chart = null;
+        let candleSeries = null;
+        let equitySeries = null;
+        let activeCoin = COIN_ORDER[0];
+        let equityMode = false;
+
+        const fmtPrice = (value) => {
+            const abs = Math.abs(value);
+            const digits = abs >= 100 ? 2 : abs >= 1 ? 3 : 5;
+            return Number(value).toFixed(digits);
+        };
+
+        const fmtDate = (unixSeconds) => {
+            const date = new Date(unixSeconds * 1000);
+            const pad = (n) => String(n).padStart(2, "0");
+            return (
+                date.getUTCFullYear() + "-" + pad(date.getUTCMonth() + 1) + "-" + pad(date.getUTCDate()) +
+                " " + pad(date.getUTCHours()) + ":" + pad(date.getUTCMinutes())
+            );
+        };
+
+        function ensureChart() {
+            if (!chart) {
+                chart = LightweightCharts.createChart(container, {
+                    layout: {
+                        background: { color: "transparent" },
+                        textColor: "#94a3b8",
+                        fontFamily: "JetBrains Mono, ui-monospace, monospace",
+                    },
+                    grid: {
+                        vertLines: { color: "rgba(148,163,184,0.08)" },
+                        horzLines: { color: "rgba(148,163,184,0.08)" },
+                    },
+                    rightPriceScale: { borderColor: "rgba(148,163,184,0.2)" },
+                    timeScale: { borderColor: "rgba(148,163,184,0.2)", timeVisible: true, secondsVisible: false },
+                    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+                    autoSize: true,
+                });
+            }
+            return chart;
+        }
+
+        function ensureSeries() {
+            ensureChart();
+            if (!candleSeries) {
+                candleSeries = chart.addCandlestickSeries({
+                    upColor: UP_COLOR,
+                    downColor: DOWN_COLOR,
+                    borderUpColor: UP_COLOR,
+                    borderDownColor: DOWN_COLOR,
+                    wickUpColor: UP_COLOR,
+                    wickDownColor: DOWN_COLOR,
+                });
+            }
+            if (!equitySeries) {
+                equitySeries = chart.addAreaSeries({
+                    lineColor: UP_COLOR,
+                    topColor: "rgba(16,185,129,0.35)",
+                    bottomColor: "rgba(16,185,129,0.02)",
+                    lineWidth: 2,
+                    priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+                });
+            }
+        }
+
+        function renderEquity() {
+            ensureSeries();
+            candleSeries.applyOptions({ visible: false });
+            equitySeries.applyOptions({ visible: true });
+            equitySeries.setData(
+                dataset.equity_curve.map((point) => ({ time: point.time, value: point.value }))
+            );
+            chart.timeScale().fitContent();
+            if (statusEl) {
+                statusEl.textContent = "Кривая эквити за 180 дней · " + dataset.equity_curve.length + " точек.";
+            }
+        }
+
+        function buildMarkers(trades) {
+            const markers = [];
+            trades.forEach((trade) => {
+                const isLong = String(trade.side).toUpperCase() === "LONG";
+                const profit = Number(trade.pnl) >= 0;
+                markers.push({
+                    time: Math.round((trade.entry_time * 1000) / 1000),
+                    position: isLong ? "belowBar" : "aboveBar",
+                    color: isLong ? UP_COLOR : DOWN_COLOR,
+                    shape: isLong ? "arrowUp" : "arrowDown",
+                    text: String(trade.side).toUpperCase() + " " + fmtPrice(trade.entry_price),
+                });
+                markers.push({
+                    time: Math.round((trade.exit_time * 1000) / 1000),
+                    position: isLong ? "aboveBar" : "belowBar",
+                    color: profit ? UP_COLOR : "#64748b",
+                    shape: "circle",
+                    text: (profit ? "+" : "") + Number(trade.pnl).toFixed(2),
+                });
+            });
+            return markers.sort((a, b) => a.time - b.time);
+        }
+
+        function renderCoin() {
+            const coin = dataset.coins[activeCoin];
+            ensureSeries();
+            equitySeries.applyOptions({ visible: false });
+            candleSeries.applyOptions({ visible: true });
+            candleSeries.setData(
+                coin.candles.map((candle) => ({
+                    time: Math.round((candle.time * TIME_UNIT_MS) / 1000),
+                    open: candle.open,
+                    high: candle.high,
+                    low: candle.low,
+                    close: candle.close,
+                }))
+            );
+            candleSeries.setMarkers(buildMarkers(coin.trades));
+            chart.timeScale().fitContent();
+            if (statusEl) {
+                statusEl.textContent =
+                    activeCoin + "/USDT · " + coin.candles.length + " свечей · " +
+                    coin.trades.length + " сделок за 180 дней.";
+            }
+        }
+
+        function renderTrades() {
+            if (!tradesBody) {
+                return;
+            }
+            const trades = (dataset.coins[activeCoin] || {}).trades || [];
+            if (trades.length === 0) {
+                tradesBody.innerHTML =
+                    '<tr><td colspan="6" class="px-5 py-10 text-center text-sm text-slate-500 sm:px-8">' +
+                    "Нет сделок за период.</td></tr>";
+                return;
+            }
+            tradesBody.innerHTML = trades
+                .map((trade) => {
+                    const isLong = String(trade.side).toUpperCase() === "LONG";
+                    const sideClass = isLong ? "text-emerald-400" : "text-rose-400";
+                    const pnl = Number(trade.pnl);
+                    const pnlClass = pnl >= 0 ? "text-emerald-400" : "text-rose-400";
+                    return (
+                        '<tr class="transition hover:bg-white/[0.03]">' +
+                        '<td class="num px-5 py-4 font-mono text-xs text-slate-400 sm:px-8">' +
+                        fmtDate(trade.entry_time) + "</td>" +
+                        '<td class="px-5 py-4 font-mono text-xs font-medium ' + sideClass + ' sm:px-8">' +
+                        String(trade.side).toUpperCase() + "</td>" +
+                        '<td class="num px-5 py-4 font-mono text-slate-300 sm:px-8">' +
+                        fmtPrice(trade.entry_price) + "</td>" +
+                        '<td class="num px-5 py-4 font-mono text-slate-300 sm:px-8">' +
+                        fmtPrice(trade.exit_price) + "</td>" +
+                        '<td class="num px-5 py-4 text-right font-mono font-medium ' + pnlClass + ' sm:px-8">' +
+                        (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + "</td>" +
+                        '<td class="num px-5 py-4 font-mono text-xs text-slate-500 sm:px-8">' +
+                        (trade.reason || "—") + "</td>" +
+                        "</tr>"
+                    );
+                })
+                .join("");
+        }
+
+        function refreshButtons() {
+            if (!coinBar) {
+                return;
+            }
+            coinBar.querySelectorAll("[data-coin]").forEach((btn) => {
+                const active = !equityMode && btn.dataset.coin === activeCoin;
+                btn.classList.toggle("border-emerald-400/60", active);
+                btn.classList.toggle("bg-emerald-400/10", active);
+                btn.classList.toggle("text-emerald-400", active);
+                btn.classList.toggle("border-white/10", !active);
+                btn.classList.toggle("bg-white/5", !active);
+                btn.classList.toggle("text-slate-300", !active);
+            });
+            if (equityToggle) {
+                equityToggle.classList.toggle("border-emerald-400/60", equityMode);
+                equityToggle.classList.toggle("bg-emerald-400/10", equityMode);
+                equityToggle.classList.toggle("text-emerald-400", equityMode);
+                equityToggle.classList.toggle("border-white/10", !equityMode);
+                equityToggle.classList.toggle("bg-white/5", !equityMode);
+                equityToggle.classList.toggle("text-slate-300", !equityMode);
+            }
+        }
+
+        function render() {
+            if (equityMode) {
+                renderEquity();
+            } else {
+                renderCoin();
+                renderTrades();
+            }
+            refreshButtons();
+        }
+
+        function buildCoinButtons() {
+            if (!coinBar) {
+                return;
+            }
+            COIN_ORDER.forEach((coin) => {
+                if (!dataset.coins[coin]) {
+                    return;
+                }
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.dataset.coin = coin;
+                btn.className =
+                    "rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 font-mono text-xs font-medium text-slate-300 transition hover:border-emerald-400/60 hover:text-emerald-400";
+                btn.textContent = coin;
+                btn.addEventListener("click", function () {
+                    activeCoin = coin;
+                    equityMode = false;
+                    render();
+                });
+                coinBar.appendChild(btn);
+            });
+        }
+
+        if (equityToggle) {
+            equityToggle.addEventListener("click", function () {
+                equityMode = !equityMode;
+                render();
+            });
+        }
+
+        fetch("/static/history_180d.json")
+            .then((response) => {
+                if (!response.ok) {
+                    throw new Error("HTTP " + response.status);
+                }
+                return response.json();
+            })
+            .then((data) => {
+                dataset = data;
+                const first = COIN_ORDER.find((coin) => data.coins[coin]) || Object.keys(data.coins)[0];
+                activeCoin = first;
+                buildCoinButtons();
+                render();
+            })
+            .catch(() => {
+                if (statusEl) {
+                    statusEl.textContent = "Не удалось загрузить историю 180 дней.";
+                }
+            });
+    })();
+</script>
 <script>
     (function () {
         const deposit = document.getElementById("calc-deposit");

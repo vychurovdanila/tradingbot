@@ -6,7 +6,7 @@
 {% block content %}
 <div class="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
     <div>
-        <h1 class="text-3xl font-bold tracking-tight text-slate-50 sm:text-4xl">Админ-терминал</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl lg:text-4xl">Админ-терминал</h1>
         <p class="mt-2 text-sm text-slate-500">Полная телеметрия бота и управление подписками.</p>
     </div>
     <span class="num inline-flex items-center gap-2 self-start rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-1.5 font-mono text-xs font-medium text-emerald-400">
@@ -22,20 +22,20 @@
 <!-- Telemetry -->
 <section class="mt-8 sm:mt-10">
     <h2 class="text-lg font-semibold text-slate-100">Телеметрия</h2>
-    <div class="mt-8 grid grid-cols-2 gap-8 lg:grid-cols-4">
-        <div class="card rounded-2xl p-8">
+    <div class="mt-8 grid grid-cols-2 gap-4 sm:gap-8 lg:grid-cols-4">
+        <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Эквити</p>
             <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">{{ fmt(summary.equity) }} <span class="text-sm text-slate-500">USDT</span></p>
         </div>
-        <div class="card rounded-2xl p-8">
+        <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Чистый PnL</p>
             <p class="num mt-2 font-mono text-2xl font-semibold {% if summary.net_pnl >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">{{ fmt(summary.net_pnl) }} <span class="text-sm text-slate-500">USDT</span></p>
         </div>
-        <div class="card rounded-2xl p-8">
+        <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Win rate</p>
             <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">{{ "%.1f"|format(summary.win_rate * 100) }}%</p>
         </div>
-        <div class="card rounded-2xl p-8">
+        <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Profit factor</p>
             <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">{{ fmt(summary.profit_factor) }}</p>
         </div>
@@ -45,7 +45,7 @@
 <!-- Open positions -->
 <section class="mt-8 sm:mt-10">
     <div class="card rounded-2xl">
-        <div class="flex items-center justify-between border-b border-white/10 px-8 py-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
             <h2 class="text-sm font-semibold text-slate-200">Открытые позиции</h2>
             <span class="num font-mono text-xs text-slate-500">{{ open_positions|length }} шт.</span>
         </div>
@@ -53,27 +53,27 @@
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
-                        <th class="px-8 py-4 font-medium">Инструмент</th>
-                        <th class="px-8 py-4 font-medium">Сторона</th>
-                        <th class="px-8 py-4 font-medium">Вход</th>
-                        <th class="px-8 py-4 font-medium">Стоп</th>
-                        <th class="px-8 py-4 font-medium">TP1</th>
-                        <th class="px-8 py-4 font-medium">ATR 1H</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Инструмент</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Сторона</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Вход</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Стоп</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">TP1</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">ATR 1H</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-white/5">
                     {% for position in open_positions %}
                     <tr class="transition hover:bg-white/[0.03]">
-                        <td class="num px-8 py-4 font-mono font-medium text-slate-200">{{ position.symbol or "—" }}</td>
-                        <td class="px-8 py-4 text-slate-400">{{ position.side or "—" }}</td>
-                        <td class="num px-8 py-4 font-mono text-slate-400">{{ position.entry_price or "—" }}</td>
-                        <td class="num px-8 py-4 font-mono text-slate-400">{{ position.stop_loss or "—" }}</td>
-                        <td class="num px-8 py-4 font-mono text-slate-400">{{ position.tp1_price or "—" }}</td>
-                        <td class="num px-8 py-4 font-mono text-slate-400">{{ position.atr_1h or "—" }}</td>
+                        <td class="num px-5 py-4 font-mono font-medium text-slate-200 sm:px-8">{{ position.symbol or "—" }}</td>
+                        <td class="px-5 py-4 text-slate-400 sm:px-8">{{ position.side or "—" }}</td>
+                        <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ position.entry_price or "—" }}</td>
+                        <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ position.stop_loss or "—" }}</td>
+                        <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ position.tp1_price or "—" }}</td>
+                        <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ position.atr_1h or "—" }}</td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="6" class="px-8 py-10 text-center text-sm text-slate-500">Нет открытых позиций.</td>
+                        <td colspan="6" class="px-5 py-10 text-center text-sm text-slate-500 sm:px-8">Нет открытых позиций.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -85,7 +85,7 @@
 <!-- Closed trades & news -->
 <div class="mt-8 grid gap-8 sm:mt-10 lg:grid-cols-3">
     <div class="card rounded-2xl lg:col-span-2">
-        <div class="flex items-center justify-between border-b border-white/10 px-8 py-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
             <h2 class="text-sm font-semibold text-slate-200">Последние закрытые сделки</h2>
             <span class="num font-mono text-xs text-slate-500">Всего: {{ summary.total_trades }}</span>
         </div>
@@ -93,21 +93,21 @@
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
-                        <th class="px-8 py-4 font-medium">Инструмент</th>
-                        <th class="px-8 py-4 font-medium">Сторона</th>
-                        <th class="px-8 py-4 font-medium">Вход</th>
-                        <th class="px-8 py-4 font-medium">Выход</th>
-                        <th class="px-8 py-4 text-right font-medium">PnL</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Инструмент</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Сторона</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Вход</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Выход</th>
+                        <th class="px-5 py-4 text-right font-medium sm:px-8">PnL</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-white/5">
                     {% for trade in closed_trades %}
                     <tr class="transition hover:bg-white/[0.03]">
-                        <td class="num px-8 py-4 font-mono font-medium text-slate-200">{{ trade.symbol or "—" }}</td>
-                        <td class="px-8 py-4 text-slate-400">{{ trade.side or trade.direction or "—" }}</td>
-                        <td class="num px-8 py-4 font-mono text-slate-400">{{ trade.entry_price or "—" }}</td>
-                        <td class="num px-8 py-4 font-mono text-slate-400">{{ trade.exit_price or "—" }}</td>
-                        <td class="num px-8 py-4 text-right font-mono font-medium">
+                        <td class="num px-5 py-4 font-mono font-medium text-slate-200 sm:px-8">{{ trade.symbol or "—" }}</td>
+                        <td class="px-5 py-4 text-slate-400 sm:px-8">{{ trade.side or trade.direction or "—" }}</td>
+                        <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ trade.entry_price or "—" }}</td>
+                        <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ trade.exit_price or "—" }}</td>
+                        <td class="num px-5 py-4 text-right font-mono font-medium sm:px-8">
                             {% set pnl = trade.pnl if trade.pnl is not none else (trade.net_pnl if trade.net_pnl is not none else trade.profit) %}
                             {% if pnl is not none %}
                                 <span class="{% if pnl|float >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">{{ fmt(pnl) }}</span>
@@ -118,7 +118,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="5" class="px-8 py-10 text-center text-sm text-slate-500">История пуста.</td>
+                        <td colspan="5" class="px-5 py-10 text-center text-sm text-slate-500 sm:px-8">История пуста.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -127,18 +127,18 @@
     </div>
 
     <div class="card rounded-2xl">
-        <div class="flex items-center justify-between border-b border-white/10 px-8 py-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
             <h2 class="text-sm font-semibold text-slate-200">Лог новостей</h2>
             <span class="num font-mono text-xs text-slate-500">{{ recent_news|length }}</span>
         </div>
         <ul class="divide-y divide-white/5">
             {% for item in recent_news %}
-            <li class="px-8 py-4">
+            <li class="px-5 py-4 sm:px-8">
                 <p class="truncate text-sm text-slate-300" title="{{ item.alert_id }}">{{ item.alert_id }}</p>
                 <p class="num mt-0.5 font-mono text-xs text-slate-500">{{ item.created_at }}</p>
             </li>
             {% else %}
-            <li class="px-8 py-10 text-center text-sm text-slate-500">Нет записей.</li>
+            <li class="px-5 py-10 text-center text-sm text-slate-500 sm:px-8">Нет записей.</li>
             {% endfor %}
         </ul>
     </div>
@@ -148,12 +148,12 @@
 <!-- Subscribers -->
 <section class="mt-8 sm:mt-10">
     <div class="card rounded-2xl">
-        <div class="flex items-center justify-between border-b border-white/10 px-8 py-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
             <h2 class="text-sm font-semibold text-slate-200">Подписчики</h2>
             <span class="num font-mono text-xs text-slate-500">{{ users|length }} чел.</span>
         </div>
 
-        <form method="post" action="/admin/grant" class="grid gap-5 border-b border-white/10 bg-white/[0.02] px-8 py-6 sm:grid-cols-4 sm:items-end">
+        <form method="post" action="/admin/grant" class="grid gap-5 border-b border-white/10 bg-white/[0.02] px-5 py-6 sm:grid-cols-4 sm:items-end sm:px-8">
             <div class="sm:col-span-1">
                 <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="grant-telegram-id">Telegram ID</label>
                 <input id="grant-telegram-id" name="telegram_id" type="number" required
@@ -175,25 +175,25 @@
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
-                        <th class="px-8 py-4 font-medium">Telegram ID</th>
-                        <th class="px-8 py-4 font-medium">Пользователь</th>
-                        <th class="px-8 py-4 font-medium">Подписка до</th>
-                        <th class="px-8 py-4 font-medium">Депозит</th>
-                        <th class="px-8 py-4 font-medium">Риск</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Telegram ID</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Пользователь</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Подписка до</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Депозит</th>
+                        <th class="px-5 py-4 font-medium sm:px-8">Риск</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-white/5">
                     {% for item in users %}
                     <tr class="transition hover:bg-white/[0.03]">
-                        <td class="num px-8 py-4 font-mono text-xs text-slate-300">{{ item.telegram_id }}</td>
-                        <td class="px-8 py-4 text-slate-300">{{ item.first_name or item.username or "—" }}</td>
-                        <td class="num px-8 py-4 font-mono text-slate-400">{{ item.sub_expires_at or "—" }}</td>
-                        <td class="num px-8 py-4 font-mono text-slate-400">{{ fmt(item.deposit_usd) }}</td>
-                        <td class="num px-8 py-4 font-mono text-slate-400">{{ fmt(item.risk_pct, 1) }}%</td>
+                        <td class="num px-5 py-4 font-mono text-xs text-slate-300 sm:px-8">{{ item.telegram_id }}</td>
+                        <td class="px-5 py-4 text-slate-300 sm:px-8">{{ item.first_name or item.username or "—" }}</td>
+                        <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ item.sub_expires_at or "—" }}</td>
+                        <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ fmt(item.deposit_usd) }}</td>
+                        <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ fmt(item.risk_pct, 1) }}%</td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="5" class="px-8 py-10 text-center text-sm text-slate-500">Пока нет подписчиков.</td>
+                        <td colspan="5" class="px-5 py-10 text-center text-sm text-slate-500 sm:px-8">Пока нет подписчиков.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

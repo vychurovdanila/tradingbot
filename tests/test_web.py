@@ -97,15 +97,36 @@ def test_health_returns_ok_and_domain(client: TestClient) -> None:
 
 
 def test_landing_renders_public_page(client: TestClient) -> None:
-    """The landing page renders the Telegram widget and key Russian copy."""
+    """The landing page renders the single Telegram CTA and key Russian copy."""
     response = client.get("/")
     assert response.status_code == 200
     body = response.text
-    assert 'data-telegram-login="makefab_trading_bot"' in body
-    assert 'data-auth-url="/auth/telegram"' in body
+    assert "/login/telegram" in body
+    assert "Войти через Telegram" in body
     assert "Alpha-4 v5.0" in body
     assert "Калькулятор доходности депозита" in body
     assert "Тарифы подписки" in body
+    # The embedded Telegram Login Widget was removed from the landing page.
+    assert "data-telegram-login" not in body
+
+
+def test_landing_embeds_lightweight_charts_viewer(client: TestClient) -> None:
+    """The telemetry section embeds the 180-day Lightweight Charts viewer."""
+    response = client.get("/")
+    assert response.status_code == 200
+    body = response.text
+    assert "lightweight-charts@4.2.0" in body
+    assert "/static/history_180d.json" in body
+    assert 'id="tv-chart"' in body
+
+
+def test_static_history_json_is_served(client: TestClient) -> None:
+    """The 180-day history feed is served cleanly under ``/static``."""
+    response = client.get("/static/history_180d.json")
+    assert response.status_code == 200
+    payload = response.json()
+    assert "equity_curve" in payload
+    assert set(payload["coins"]) == {"ETH", "SOL", "DOGE", "XRP"}
 
 
 # --- Telegram auth --------------------------------------------------------

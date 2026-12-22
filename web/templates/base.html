@@ -30,6 +30,7 @@
     </script>
     <style>
         body { font-family: Inter, system-ui, sans-serif; }
+        h1, h2, h3 { letter-spacing: -0.015em; }
         .grid-glow {
             background-color: #070B14;
             background-image:
@@ -49,18 +50,20 @@
 </head>
 <body class="grid-glow min-h-screen flex flex-col text-slate-200 antialiased">
     <header class="sticky top-0 z-40 border-b border-white/10 bg-[#070B14]/80 backdrop-blur-xl">
-        <nav class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4 sm:px-8">
+        <nav class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-8">
             <a href="/" class="flex items-center gap-2.5">
-                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400/10 text-base font-bold text-emerald-400 ring-1 ring-emerald-400/20">B</span>
+                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400/10 text-base font-semibold text-emerald-400 ring-1 ring-emerald-400/20">B</span>
                 <span class="text-lg font-semibold tracking-tight text-slate-50">
                     botbybit<span class="text-emerald-400">.ru</span>
                 </span>
             </a>
-            <div class="flex items-center gap-1 text-sm sm:gap-2">
-                <a href="/#strategy" class="hidden rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400 md:block">Стратегия</a>
-                <a href="/#telemetry" class="hidden rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400 md:block">Телеметрия</a>
-                <a href="/#calculator" class="hidden rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400 md:block">Калькулятор</a>
-                <a href="/#pricing" class="hidden rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400 md:block">Тарифы</a>
+
+            <!-- Desktop navigation -->
+            <div class="hidden items-center gap-1 text-sm sm:gap-2 md:flex">
+                <a href="/#strategy" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Стратегия</a>
+                <a href="/#telemetry" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Телеметрия</a>
+                <a href="/#calculator" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Калькулятор</a>
+                <a href="/#pricing" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Тарифы</a>
                 {% if session %}
                     <a href="/cabinet" class="rounded-lg px-3 py-2 font-medium text-slate-200 transition hover:text-emerald-400">Кабинет</a>
                     {% if is_admin %}
@@ -71,15 +74,48 @@
                     <a href="/login/telegram" class="rounded-lg bg-emerald-400 px-4 py-2 font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">Войти через Telegram</a>
                 {% endif %}
             </div>
+
+            <!-- Mobile burger toggle -->
+            <button
+                type="button"
+                id="nav-toggle"
+                aria-label="Открыть меню"
+                aria-expanded="false"
+                aria-controls="mobile-menu"
+                class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-200 transition hover:bg-white/10 md:hidden">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path id="nav-icon-open" d="M4 7h16M4 12h16M4 17h16" />
+                    <path id="nav-icon-close" class="hidden" d="M6 6l12 12M18 6L6 18" />
+                </svg>
+            </button>
         </nav>
+
+        <!-- Mobile menu panel -->
+        <div id="mobile-menu" class="hidden border-t border-white/10 bg-[#070B14]/95 px-4 pb-5 pt-2 backdrop-blur-xl md:hidden">
+            <div class="flex flex-col gap-1">
+                <a href="/#strategy" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Стратегия</a>
+                <a href="/#telemetry" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Телеметрия</a>
+                <a href="/#calculator" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Калькулятор</a>
+                <a href="/#pricing" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Тарифы</a>
+                {% if session %}
+                    <a href="/cabinet" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-200 transition hover:bg-white/5 hover:text-emerald-400">Кабинет</a>
+                    {% if is_admin %}
+                        <a href="/admin" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-200 transition hover:bg-white/5 hover:text-emerald-400">Админ</a>
+                    {% endif %}
+                    <a href="/logout" class="mt-2 rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-center text-sm font-medium text-slate-100 transition hover:bg-white/10">Выйти</a>
+                {% else %}
+                    <a href="/login/telegram" class="mt-2 rounded-lg bg-emerald-400 px-4 py-3 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">Войти через Telegram</a>
+                {% endif %}
+            </div>
+        </div>
     </header>
 
-    <main class="mx-auto w-full max-w-6xl flex-1 px-6 py-10 sm:px-8">
+    <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-8">
         {% block content %}{% endblock %}
     </main>
 
     <footer class="mt-8 border-t border-white/10 bg-[#070B14]/80">
-        <div class="mx-auto max-w-6xl px-6 py-10 sm:px-8">
+        <div class="mx-auto max-w-6xl px-4 py-10 sm:px-8">
             <div class="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
                 <div>
                     <p class="text-sm font-semibold text-slate-100">botbybit.ru</p>
@@ -93,6 +129,38 @@
             <p class="mt-6 text-xs text-slate-600">© 2026 botbybit.ru · Исследовательский проект. Не является инвестиционной рекомендацией.</p>
         </div>
     </footer>
+    <script>
+        (function () {
+            const toggle = document.getElementById("nav-toggle");
+            const menu = document.getElementById("mobile-menu");
+            if (!toggle || !menu) {
+                return;
+            }
+            const iconOpen = document.getElementById("nav-icon-open");
+            const iconClose = document.getElementById("nav-icon-close");
+
+            function setOpen(open) {
+                menu.classList.toggle("hidden", !open);
+                toggle.setAttribute("aria-expanded", open ? "true" : "false");
+                toggle.setAttribute("aria-label", open ? "Закрыть меню" : "Открыть меню");
+                if (iconOpen && iconClose) {
+                    iconOpen.classList.toggle("hidden", open);
+                    iconClose.classList.toggle("hidden", !open);
+                }
+            }
+
+            toggle.addEventListener("click", function () {
+                setOpen(menu.classList.contains("hidden"));
+            });
+
+            // Close the panel after tapping any mobile link.
+            menu.querySelectorAll(".mobile-nav-link").forEach(function (link) {
+                link.addEventListener("click", function () {
+                    setOpen(false);
+                });
+            });
+        })();
+    </script>
     {% block scripts %}{% endblock %}
 </body>
 </html>
