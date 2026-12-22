@@ -5,40 +5,77 @@
 
 {% block content %}
 <!-- Hero -->
-<section class="grid gap-8 lg:grid-cols-2 lg:items-center">
+<section class="grid gap-8 py-4 lg:grid-cols-2 lg:items-center lg:gap-12">
     <div>
-        <span class="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-400">
+        <span class="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-1.5 text-xs font-medium text-emerald-400">
             <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>
             Alpha-4 v5.0 · Live на Bybit
         </span>
-        <h1 class="mt-5 text-4xl font-bold tracking-tight text-slate-50 sm:text-5xl">
+        <h1 class="mt-6 text-4xl font-extrabold leading-[1.1] tracking-tight text-slate-50 sm:text-5xl">
             Автоматизированная торговля<br />
             <span class="text-emerald-400">по прорывам волатильности</span>
         </h1>
-        <p class="mt-5 max-w-xl text-base leading-relaxed text-slate-400">
-            Volatility Squeeze Breakout на <code class="rounded bg-slate-800 px-1.5 py-0.5 text-emerald-400">1H</code> с
-            подтверждением по <code class="rounded bg-slate-800 px-1.5 py-0.5 text-emerald-400">Open Interest</code>,
-            лимитным входом на откате <code class="rounded bg-slate-800 px-1.5 py-0.5 text-emerald-400">0.20 · ATR</code>
-            и строгой дисциплиной риска. Портфель: ETH, SOL, DOGE, XRP.
+        <p class="mt-6 max-w-xl text-base leading-relaxed text-slate-400">
+            Volatility Squeeze Breakout на <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-sm text-emerald-400">1H</code> с
+            подтверждением по <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-sm text-emerald-400">Open Interest</code>,
+            лимитным входом на откате <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-sm text-emerald-400">0.20 · ATR</code>
+            и строгой дисциплиной риска. Портфель: <span class="font-mono text-slate-200">ETH, SOL, DOGE, XRP</span>.
         </p>
-        <div class="mt-7 flex flex-wrap items-center gap-3">
-            <a href="/cabinet" class="rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-300">
-                Личный кабинет
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+            <a href="/login/telegram" class="rounded-xl bg-emerald-400 px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
+                Войти через Telegram
             </a>
-            <a href="#strategy" class="rounded-lg border border-slate-700 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-emerald-400/60 hover:text-emerald-400">
+            <a href="#strategy" class="rounded-xl border border-white/10 bg-white/5 px-6 py-3.5 text-sm font-semibold text-slate-200 transition hover:border-emerald-400/60 hover:text-emerald-400">
                 Как работает стратегия
             </a>
         </div>
     </div>
 
-    <!-- Telegram login card -->
-    <div class="card rounded-2xl p-6 sm:p-8">
-        <h2 class="text-lg font-semibold text-slate-100">Вход через Telegram</h2>
-        <p class="mt-2 text-sm text-slate-400">
-            Авторизуйтесь через Telegram Login, чтобы увидеть сигналы бота, настроить депозит и риск,
-            а также активировать бесплатный период.
+    <!-- Live strategy summary card -->
+    <div class="card rounded-2xl p-8">
+        <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-slate-100">Стратегия Alpha-4 v5.0</h2>
+            <span class="num inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-400">
+                <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>VERIFIED OOS
+            </span>
+        </div>
+        <dl class="mt-6 grid grid-cols-2 gap-x-6 gap-y-5">
+            <div>
+                <dt class="text-xs uppercase tracking-wide text-slate-500">Доходность OOS</dt>
+                <dd class="num mt-1 font-mono text-2xl font-semibold text-emerald-400">+17.50%</dd>
+                <dd class="text-xs text-slate-500">за 60 дней</dd>
+            </div>
+            <div>
+                <dt class="text-xs uppercase tracking-wide text-slate-500">Profit Factor</dt>
+                <dd class="num mt-1 font-mono text-2xl font-semibold text-slate-100">2.29</dd>
+                <dd class="text-xs text-slate-500">на out-of-sample</dd>
+            </div>
+            <div>
+                <dt class="text-xs uppercase tracking-wide text-slate-500">Max Drawdown</dt>
+                <dd class="num mt-1 font-mono text-2xl font-semibold text-rose-400">3.9%</dd>
+                <dd class="text-xs text-slate-500">граница риска</dd>
+            </div>
+            <div>
+                <dt class="text-xs uppercase tracking-wide text-slate-500">Риск на сделку</dt>
+                <dd class="num mt-1 font-mono text-2xl font-semibold text-slate-100">2.00%</dd>
+                <dd class="text-xs text-slate-500">kill-switch 4.00%</dd>
+            </div>
+        </dl>
+        <div class="mt-6 flex flex-wrap gap-2 border-t border-white/10 pt-6">
+            {% for symbol in universe %}
+            <span class="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 font-mono text-xs font-medium text-slate-300">
+                <span class="text-emerald-400">{{ symbol }}</span>/USDT
+            </span>
+            {% endfor %}
+        </div>
+        <a href="/login/telegram" class="mt-6 block rounded-xl bg-emerald-400 px-5 py-3 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
+            Войти через Telegram
+        </a>
+        <p class="mt-3 text-center text-xs text-slate-500">
+            Авторизация в один клик через Telegram-бота.
         </p>
-        <div class="mt-6 flex justify-center rounded-xl border border-dashed border-slate-700/80 bg-slate-900/40 p-6">
+        <!-- Telegram Login Widget (fallback for regions where telegram.org is reachable) -->
+        <div class="mt-4 flex justify-center">
             <script
                 async
                 src="https://telegram.org/js/telegram-widget.js?22"
@@ -49,75 +86,82 @@
                 data-request-access="write">
             </script>
         </div>
-        <p class="mt-4 text-center text-xs text-slate-500">
-            Мы не запрашиваем доступ к переписке. Используется только подтверждение личности.
-        </p>
     </div>
 </section>
 
 <!-- Live telemetry -->
-<section class="mt-14">
-    <div class="flex items-end justify-between">
+<section id="telemetry" class="py-20 sm:py-28">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-            <h2 class="text-2xl font-semibold tracking-tight text-slate-100">Телеметрия бота</h2>
-            <p class="mt-1 text-sm text-slate-500">Живые показатели боевого контура Alpha-4 v5.0.</p>
+            <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Телеметрия бота</h2>
+            <p class="mt-2 text-sm text-slate-500">Живые показатели боевого контура Alpha-4 v5.0 на Bybit.</p>
         </div>
-        <span class="hidden text-xs text-slate-500 sm:block">Обновляется автоматически</span>
+        {% if summary.has_live_trades %}
+        <span class="num inline-flex items-center gap-1.5 self-start rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 font-mono text-xs font-medium text-emerald-400">
+            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>Live
+        </span>
+        {% else %}
+        <span class="num inline-flex items-center gap-1.5 self-start rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 font-mono text-xs font-medium text-cyan-300">
+            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400"></span>Live-контур активен · Ожидание подтверждённого сетапа
+        </span>
+        {% endif %}
     </div>
-    <div class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div class="card rounded-xl p-5">
+
+    {% if summary.has_live_trades %}
+    <div class="mt-8 grid grid-cols-2 gap-8 lg:grid-cols-4">
+        <div class="card rounded-2xl p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Эквити</p>
-            <p class="mt-2 text-2xl font-semibold text-slate-100">{{ fmt(summary.equity) }} <span class="text-sm text-slate-500">USDT</span></p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">{{ fmt(summary.equity) }} <span class="text-sm text-slate-500">USDT</span></p>
         </div>
-        <div class="card rounded-xl p-5">
+        <div class="card rounded-2xl p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Чистый PnL</p>
-            <p class="mt-2 text-2xl font-semibold {% if summary.net_pnl >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">
+            <p class="num mt-2 font-mono text-2xl font-semibold {% if summary.net_pnl >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">
                 {{ fmt(summary.net_pnl) }} <span class="text-sm text-slate-500">USDT</span>
             </p>
         </div>
-        <div class="card rounded-xl p-5">
+        <div class="card rounded-2xl p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Win rate</p>
-            <p class="mt-2 text-2xl font-semibold text-slate-100">{{ "%.1f"|format(summary.win_rate * 100) }}%</p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">{{ "%.1f"|format(summary.win_rate * 100) }}%</p>
         </div>
-        <div class="card rounded-xl p-5">
+        <div class="card rounded-2xl p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Profit factor</p>
-            <p class="mt-2 text-2xl font-semibold text-slate-100">{{ fmt(summary.profit_factor) }}</p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">{{ fmt(summary.profit_factor) }}</p>
         </div>
     </div>
 
-    <div class="card mt-6 rounded-xl">
-        <div class="flex items-center justify-between border-b border-slate-800/80 px-5 py-4">
+    <div class="card mt-8 rounded-2xl">
+        <div class="flex items-center justify-between border-b border-white/10 px-8 py-5">
             <h3 class="text-sm font-semibold text-slate-200">Последние закрытые сделки</h3>
-            <span class="text-xs text-slate-500">Всего: {{ summary.total_trades }}</span>
+            <span class="num font-mono text-xs text-slate-500">Всего: {{ summary.total_trades }}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
-                    <tr class="border-b border-slate-800/80">
-                        <th class="px-5 py-3 font-medium">Инструмент</th>
-                        <th class="px-5 py-3 font-medium">Сторона</th>
-                        <th class="px-5 py-3 font-medium">Вход</th>
-                        <th class="px-5 py-3 font-medium">Выход</th>
-                        <th class="px-5 py-3 text-right font-medium">PnL</th>
+                    <tr class="border-b border-white/10">
+                        <th class="px-8 py-4 font-medium">Инструмент</th>
+                        <th class="px-8 py-4 font-medium">Сторона</th>
+                        <th class="px-8 py-4 font-medium">Вход</th>
+                        <th class="px-8 py-4 font-medium">Выход</th>
+                        <th class="px-8 py-4 text-right font-medium">PnL</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-800/60">
+                <tbody class="divide-y divide-white/5">
                     {% for trade in recent_trades %}
-                    <tr class="transition hover:bg-slate-900/40">
-                        <td class="px-5 py-3 font-medium text-slate-200">{{ trade.symbol or "—" }}</td>
-                        <td class="px-5 py-3">
+                    <tr class="transition hover:bg-white/[0.03]">
+                        <td class="num px-8 py-4 font-mono font-medium text-slate-200">{{ trade.symbol or "—" }}</td>
+                        <td class="px-8 py-4">
                             {% set side = trade.side or trade.direction or "" %}
                             {% if side|lower in ["long", "buy"] %}
-                                <span class="rounded bg-emerald-400/10 px-2 py-0.5 text-xs font-medium text-emerald-400">LONG</span>
+                                <span class="rounded bg-emerald-400/10 px-2 py-0.5 font-mono text-xs font-medium text-emerald-400">LONG</span>
                             {% elif side|lower in ["short", "sell"] %}
-                                <span class="rounded bg-rose-400/10 px-2 py-0.5 text-xs font-medium text-rose-400">SHORT</span>
+                                <span class="rounded bg-rose-400/10 px-2 py-0.5 font-mono text-xs font-medium text-rose-400">SHORT</span>
                             {% else %}
                                 <span class="text-slate-500">{{ side or "—" }}</span>
                             {% endif %}
                         </td>
-                        <td class="px-5 py-3 text-slate-400">{{ trade.entry_price or "—" }}</td>
-                        <td class="px-5 py-3 text-slate-400">{{ trade.exit_price or "—" }}</td>
-                        <td class="px-5 py-3 text-right font-medium">
+                        <td class="num px-8 py-4 font-mono text-slate-400">{{ trade.entry_price or "—" }}</td>
+                        <td class="num px-8 py-4 font-mono text-slate-400">{{ trade.exit_price or "—" }}</td>
+                        <td class="num px-8 py-4 text-right font-mono font-medium">
                             {% set pnl = trade.pnl if trade.pnl is not none else (trade.net_pnl if trade.net_pnl is not none else trade.profit) %}
                             {% if pnl is not none %}
                                 <span class="{% if pnl|float >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">{{ fmt(pnl) }}</span>
@@ -128,7 +172,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="5" class="px-5 py-8 text-center text-sm text-slate-500">
+                        <td colspan="5" class="px-8 py-10 text-center text-sm text-slate-500">
                             Пока нет закрытых сделок. Бот ожидает подтверждённые сигналы.
                         </td>
                     </tr>
@@ -137,89 +181,117 @@
             </table>
         </div>
     </div>
+
+    {% else %}
+    <!-- Verified OOS benchmark (shown until live closed trades exist) -->
+    <div class="mt-8 grid grid-cols-2 gap-8 lg:grid-cols-4">
+        <div class="card rounded-2xl p-8">
+            <p class="text-xs uppercase tracking-wide text-slate-500">Доходность OOS</p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-emerald-400">+17.50%</p>
+            <p class="mt-1 text-xs text-slate-500">за 60 дней</p>
+        </div>
+        <div class="card rounded-2xl p-8">
+            <p class="text-xs uppercase tracking-wide text-slate-500">Profit Factor</p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">2.29</p>
+            <p class="mt-1 text-xs text-slate-500">out-of-sample</p>
+        </div>
+        <div class="card rounded-2xl p-8">
+            <p class="text-xs uppercase tracking-wide text-slate-500">Max Drawdown</p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-rose-400">3.9%</p>
+            <p class="mt-1 text-xs text-slate-500">граница риска</p>
+        </div>
+        <div class="card rounded-2xl p-8">
+            <p class="text-xs uppercase tracking-wide text-slate-500">Риск на сделку</p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">2.00%</p>
+            <p class="mt-1 text-xs text-slate-500">kill-switch 4.00%</p>
+        </div>
+    </div>
+    <div class="card mt-8 rounded-2xl p-8">
+        <p class="text-sm leading-relaxed text-slate-400">
+            Боевой контур запущен и слушает рынок. Приведённые метрики — верифицированный out-of-sample
+            бэктест Alpha-4 v5.0. Живая статистика появится здесь сразу после первых закрытых сделок.
+        </p>
+    </div>
+    {% endif %}
 </section>
+
 
 <!-- Strategy highlights -->
-<section id="strategy" class="mt-14">
-    <h2 class="text-2xl font-semibold tracking-tight text-slate-100">Alpha-4 v5.0 — ключевое преимущество</h2>
-    <p class="mt-1 text-sm text-slate-500">Контролируемая система «прорыв после сжатия волатильности» с тройным подтверждением.</p>
-    <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <div class="card rounded-xl p-5">
+<section id="strategy" class="py-20 sm:py-28">
+    <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Alpha-4 v5.0 — ключевое преимущество</h2>
+    <p class="mt-2 text-sm text-slate-500">Контролируемая система «прорыв после сжатия волатильности» с тройным подтверждением.</p>
+    <div class="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+        <div class="card rounded-2xl p-8">
             <p class="font-semibold text-emerald-400">1 · Squeeze Breakout</p>
-            <p class="mt-2 text-sm text-slate-400">Детектор сжатия волатильности ищет «спокойный» рынок; вход — только при прорыве границы сжатия закрытым баром 1H.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-400">Детектор сжатия волатильности ищет «спокойный» рынок; вход — только при прорыве границы сжатия закрытым баром 1H.</p>
         </div>
-        <div class="card rounded-xl p-5">
+        <div class="card rounded-2xl p-8">
             <p class="font-semibold text-emerald-400">2 · Подтверждение Open Interest</p>
-            <p class="mt-2 text-sm text-slate-400">Сигнал принимается только если рост открытого интереса подтверждает приток реальных позиций за прорывом.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-400">Сигнал принимается только если рост открытого интереса подтверждает приток реальных позиций за прорывом.</p>
         </div>
-        <div class="card rounded-xl p-5">
+        <div class="card rounded-2xl p-8">
             <p class="font-semibold text-emerald-400">3 · Pullback Limit Maker 0.20·ATR</p>
-            <p class="mt-2 text-sm text-slate-400">Лимитный (maker) вход на откате −0.20·ATR от уровня прорыва улучшает цену и снижает комиссию.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-400">Лимитный (maker) вход на откате −0.20·ATR от уровня прорыва улучшает цену и снижает комиссию.</p>
         </div>
-        <div class="card rounded-xl p-5">
+        <div class="card rounded-2xl p-8">
             <p class="font-semibold text-emerald-400">TP1 → Breakeven</p>
-            <p class="mt-2 text-sm text-slate-400">После первой цели стоп-лосс немедленно переводится в безубыток — риск по сделке убирается.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-400">После первой цели стоп-лосс немедленно переводится в безубыток — риск по сделке убирается.</p>
         </div>
-        <div class="card rounded-xl p-5">
+        <div class="card rounded-2xl p-8">
             <p class="font-semibold text-emerald-400">ATR Trailing</p>
-            <p class="mt-2 text-sm text-slate-400">Остаток позиции ведётся трейлинг-стопом на базе ATR, позволяя «ехать» за трендом.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-400">Остаток позиции ведётся трейлинг-стопом на базе ATR, позволяя «ехать» за трендом.</p>
         </div>
-        <div class="card rounded-xl p-5">
+        <div class="card rounded-2xl p-8">
             <p class="font-semibold text-emerald-400">Дисциплина риска</p>
-            <p class="mt-2 text-sm text-slate-400">Риск 2.00% на сделку, дневной kill-switch 4.00%, учёт комиссии 0.16% round-trip в каждом бэктесте.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-400">Риск 2.00% на сделку, дневной kill-switch 4.00%, учёт комиссии 0.16% round-trip в каждом бэктесте.</p>
         </div>
-    </div>
-
-    <div class="mt-6 flex flex-wrap gap-2">
-        {% for symbol in universe %}
-        <span class="rounded-lg border border-slate-700 bg-slate-900/60 px-4 py-2 text-sm font-medium text-slate-200">
-            <span class="text-emerald-400">{{ symbol }}</span>/USDT
-        </span>
-        {% endfor %}
     </div>
 </section>
 
+
 <!-- Yield calculator -->
-<section class="mt-14">
-    <div class="card rounded-2xl p-6 sm:p-8">
-        <h2 class="text-2xl font-semibold tracking-tight text-slate-100">Калькулятор доходности депозита</h2>
-        <p class="mt-1 text-sm text-slate-500">Оценка по OOS-метрикам бэктеста. Не является обещанием доходности.</p>
-        <div class="mt-6 grid gap-6 lg:grid-cols-2">
+<section id="calculator" class="py-20 sm:py-28">
+    <div class="card rounded-2xl p-8">
+        <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Калькулятор доходности депозита</h2>
+        <p class="mt-2 text-sm text-slate-500">Оценка по OOS-метрикам бэктеста. Не является обещанием доходности.</p>
+        <div class="mt-8 grid gap-8 lg:grid-cols-2">
             <div>
                 <label class="block text-sm font-medium text-slate-300" for="calc-deposit">Депозит, USDT</label>
                 <input id="calc-deposit" type="range" min="100" max="100000" step="100" value="1000"
-                       class="mt-3 w-full accent-emerald-400" />
+                       class="mt-4 w-full accent-emerald-400" />
                 <div class="mt-2 flex items-center justify-between text-sm">
-                    <span class="text-slate-500">100</span>
-                    <span id="calc-deposit-value" class="font-semibold text-emerald-400">1 000 USDT</span>
-                    <span class="text-slate-500">100 000</span>
+                    <span class="num font-mono text-slate-500">100</span>
+                    <span id="calc-deposit-value" class="num font-mono font-semibold text-emerald-400">1 000 USDT</span>
+                    <span class="num font-mono text-slate-500">100 000</span>
                 </div>
 
-                <label class="mt-6 block text-sm font-medium text-slate-300" for="calc-days">Горизонт, дней</label>
-                <input id="calc-days" type="range" min="7" max="180" step="1" value="60"
-                       class="mt-3 w-full accent-emerald-400" />
-                <div class="mt-2 flex items-center justify-between text-sm">
-                    <span class="text-slate-500">7</span>
-                    <span id="calc-days-value" class="font-semibold text-emerald-400">60 дн.</span>
-                    <span class="text-slate-500">180</span>
+                <label class="mt-8 block text-sm font-medium text-slate-300">Горизонт, дней</label>
+                <div class="mt-4 flex flex-wrap gap-2" id="calc-days-group">
+                    {% for horizon in [30, 60, 90, 180] %}
+                    <button type="button" data-days="{{ horizon }}"
+                            class="calc-day rounded-lg border border-white/10 bg-white/5 px-4 py-2 font-mono text-sm font-medium text-slate-300 transition hover:border-emerald-400/60 hover:text-emerald-400{% if horizon == 60 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
+                        {{ horizon }}
+                    </button>
+                    {% endfor %}
                 </div>
+                <input id="calc-days" type="hidden" value="60" />
             </div>
-            <div class="rounded-xl border border-slate-800/80 bg-slate-900/40 p-5">
-                <dl class="space-y-4">
+            <div class="rounded-2xl border border-white/10 bg-white/[0.02] p-8">
+                <dl class="space-y-6">
                     <div class="flex items-center justify-between">
                         <dt class="text-sm text-slate-400">Примерная прибыль</dt>
-                        <dd id="calc-profit" class="text-xl font-semibold text-emerald-400">—</dd>
+                        <dd id="calc-profit" class="num font-mono text-xl font-semibold text-emerald-400">—</dd>
                     </div>
                     <div class="flex items-center justify-between">
                         <dt class="text-sm text-slate-400">Итоговый баланс</dt>
-                        <dd id="calc-final" class="text-xl font-semibold text-slate-100">—</dd>
+                        <dd id="calc-final" class="num font-mono text-xl font-semibold text-slate-100">—</dd>
                     </div>
                     <div class="flex items-center justify-between">
                         <dt class="text-sm text-slate-400">Макс. просадка (оценка)</dt>
-                        <dd id="calc-dd" class="text-xl font-semibold text-rose-400">—</dd>
+                        <dd id="calc-dd" class="num font-mono text-xl font-semibold text-rose-400">—</dd>
                     </div>
                 </dl>
-                <p class="mt-5 text-xs leading-relaxed text-slate-500">
+                <p class="mt-8 text-xs leading-relaxed text-slate-500">
                     Расчёт основан на доходности +17.50% за 60 дней и Max DD 3.9% из out-of-sample окна.
                     Прошлые результаты не гарантируют будущую доходность.
                 </p>
@@ -228,20 +300,21 @@
     </div>
 </section>
 
+
 <!-- Pricing -->
-<section id="pricing" class="mt-14">
-    <h2 class="text-2xl font-semibold tracking-tight text-slate-100">Тарифы подписки</h2>
-    <p class="mt-1 text-sm text-slate-500">Начните с бесплатного периода, затем выберите удобный план.</p>
-    <div class="mt-6 grid gap-6 lg:grid-cols-3">
+<section id="pricing" class="py-20 sm:py-28">
+    <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Тарифы подписки</h2>
+    <p class="mt-2 text-sm text-slate-500">Начните с бесплатного периода, затем выберите удобный план.</p>
+    <div class="mt-8 grid gap-8 lg:grid-cols-3">
         {% for plan in plans %}
-        <div class="card rounded-2xl p-6 {% if plan.highlight %}border-emerald-400/50 ring-1 ring-emerald-400/30{% endif %}">
+        <div class="card rounded-2xl p-8 {% if plan.highlight %}border-emerald-400/50 ring-1 ring-emerald-400/30{% endif %}">
             {% if plan.highlight %}
             <span class="inline-flex rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-400">Популярный</span>
             {% endif %}
-            <h3 class="mt-3 text-lg font-semibold text-slate-100">{{ plan.name }}</h3>
-            <p class="mt-4 text-3xl font-bold text-slate-50">{{ plan.price }}</p>
+            <h3 class="mt-4 text-lg font-semibold text-slate-100">{{ plan.name }}</h3>
+            <p class="num mt-4 font-mono text-3xl font-bold text-slate-50">{{ plan.price }}</p>
             <p class="mt-1 text-xs text-slate-500">{{ plan.period }}</p>
-            <ul class="mt-5 space-y-2 text-sm text-slate-400">
+            <ul class="mt-6 space-y-2.5 text-sm text-slate-400">
                 {% for feature in plan.features %}
                 <li class="flex items-start gap-2">
                     <span class="mt-0.5 text-emerald-400">✓</span>
@@ -249,17 +322,19 @@
                 </li>
                 {% endfor %}
             </ul>
-            <a href="/cabinet" class="mt-6 block rounded-lg px-4 py-3 text-center text-sm font-semibold transition {% if plan.highlight %}bg-emerald-400 text-slate-950 hover:bg-emerald-300{% else %}border border-slate-700 text-slate-200 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">
+            <a href="{% if session %}/cabinet{% else %}/login/telegram{% endif %}"
+               class="mt-8 block rounded-xl px-4 py-3.5 text-center text-sm font-semibold transition {% if plan.highlight %}bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-300{% else %}border border-white/10 bg-white/5 text-slate-200 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">
                 {{ plan.cta }}
             </a>
         </div>
         {% endfor %}
     </div>
-    <p class="mt-6 text-center text-xs text-slate-500">
+    <p class="mt-8 text-center text-xs text-slate-500">
         7-дневный бесплатный доступ активируется в <a href="/cabinet" class="text-emerald-400 hover:underline">личном кабинете</a> после входа через Telegram.
     </p>
 </section>
 {% endblock %}
+
 
 {% block scripts %}
 <script>
@@ -267,10 +342,10 @@
         const deposit = document.getElementById("calc-deposit");
         const days = document.getElementById("calc-days");
         const depositValue = document.getElementById("calc-deposit-value");
-        const daysValue = document.getElementById("calc-days-value");
         const profitEl = document.getElementById("calc-profit");
         const finalEl = document.getElementById("calc-final");
         const ddEl = document.getElementById("calc-dd");
+        const dayButtons = Array.from(document.querySelectorAll(".calc-day"));
 
         // Out-of-sample reference: +17.50% over 60 days, Max DD 3.9%.
         const OOS_RETURN = 0.1750;
@@ -278,7 +353,7 @@
         const OOS_DRAWDOWN = 0.039;
 
         const fmtUsd = (value) =>
-            value.toLocaleString("ru-RU", { maximumFractionDigits: 0 }) + " USDT";
+            Math.round(value).toLocaleString("ru-RU") + " USDT";
 
         function recalc() {
             const dep = Number(deposit.value);
@@ -287,15 +362,31 @@
             const profit = dep * growth;
 
             depositValue.textContent = fmtUsd(dep);
-            daysValue.textContent = horizon + " дн.";
             profitEl.textContent = (profit >= 0 ? "+" : "") + fmtUsd(profit);
             finalEl.textContent = fmtUsd(dep + profit);
             ddEl.textContent = "-" + (OOS_DRAWDOWN * 100).toFixed(1) + "%";
         }
 
+        function selectHorizon(value) {
+            days.value = String(value);
+            dayButtons.forEach((btn) => {
+                const active = Number(btn.dataset.days) === Number(value);
+                btn.classList.toggle("border-emerald-400/60", active);
+                btn.classList.toggle("bg-emerald-400/10", active);
+                btn.classList.toggle("text-emerald-400", active);
+                btn.classList.toggle("border-white/10", !active);
+                btn.classList.toggle("bg-white/5", !active);
+                btn.classList.toggle("text-slate-300", !active);
+            });
+            recalc();
+        }
+
         deposit.addEventListener("input", recalc);
-        days.addEventListener("input", recalc);
-        recalc();
+        dayButtons.forEach((btn) =>
+            btn.addEventListener("click", () => selectHorizon(Number(btn.dataset.days)))
+        );
+        selectHorizon(60);
     })();
 </script>
 {% endblock %}
+

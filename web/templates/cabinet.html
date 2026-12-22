@@ -4,18 +4,18 @@
 {% macro fmt(value, digits=2) %}{{ "%.*f"|format(digits, value|float) }}{% endmacro %}
 
 {% block content %}
-<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+<div class="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
     <div>
-        <h1 class="text-3xl font-bold tracking-tight text-slate-50">Личный кабинет</h1>
-        <p class="mt-1 text-sm text-slate-500">
+        <h1 class="text-3xl font-bold tracking-tight text-slate-50 sm:text-4xl">Личный кабинет</h1>
+        <p class="mt-2 text-sm text-slate-500">
             Привет, {{ user.first_name or user.username or "трейдер" }}. Управляйте подпиской и параметрами риска.
         </p>
     </div>
-    <div class="rounded-xl px-5 py-3 {% if subscription.active %}border border-emerald-400/40 bg-emerald-400/10{% else %}border border-rose-400/40 bg-rose-400/10{% endif %}">
+    <div class="rounded-2xl px-6 py-4 {% if subscription.active %}border border-emerald-400/40 bg-emerald-400/10{% else %}border border-rose-400/40 bg-rose-400/10{% endif %}">
         <p class="text-xs uppercase tracking-wide text-slate-400">Подписка</p>
         {% if subscription.active %}
             <p class="mt-1 text-sm font-semibold text-emerald-400">Активна</p>
-            <p class="text-xs text-slate-400">до {{ subscription.expires_display }} ({{ subscription.days_left }} дн.)</p>
+            <p class="num font-mono text-xs text-slate-400">до {{ subscription.expires_display }} ({{ subscription.days_left }} дн.)</p>
         {% else %}
             <p class="mt-1 text-sm font-semibold text-rose-400">Не активна</p>
             <p class="text-xs text-slate-400">Активируйте пробный период или оплатите тариф</p>
@@ -24,17 +24,17 @@
 </div>
 
 {% if message %}
-<div class="mt-6 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-5 py-3 text-sm text-emerald-300">{{ message }}</div>
+<div class="mt-8 rounded-2xl border border-emerald-400/40 bg-emerald-400/10 px-6 py-4 text-sm text-emerald-300">{{ message }}</div>
 {% endif %}
 
 <!-- Trial -->
 {% if trial_available %}
-<section class="mt-8">
-    <div class="card rounded-2xl p-6 sm:p-8">
+<section class="mt-8 sm:mt-10">
+    <div class="card rounded-2xl p-8">
         <h2 class="text-lg font-semibold text-slate-100">Бесплатный пробный период</h2>
         <p class="mt-2 text-sm text-slate-400">Активируйте 7 дней полного доступа к сигналам бота без оплаты.</p>
-        <form method="post" action="/cabinet/trial" class="mt-5">
-            <button type="submit" class="rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-300">
+        <form method="post" action="/cabinet/trial" class="mt-6">
+            <button type="submit" class="rounded-xl bg-emerald-400 px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
                 Активировать 7-дневный бесплатный доступ
             </button>
         </form>
@@ -42,70 +42,70 @@
 </section>
 {% endif %}
 
-<div class="mt-8 grid gap-6 lg:grid-cols-3">
+<div class="mt-8 grid gap-8 sm:mt-10 lg:grid-cols-3">
     <!-- Settings -->
-    <div class="card rounded-2xl p-6 lg:col-span-1">
+    <div class="card rounded-2xl p-8 lg:col-span-1">
         <h2 class="text-lg font-semibold text-slate-100">Параметры</h2>
         <p class="mt-2 text-sm text-slate-400">Размер позиции рассчитывается под ваш депозит и риск.</p>
-        <form method="post" action="/cabinet/settings" class="mt-5 space-y-4">
+        <form method="post" action="/cabinet/settings" class="mt-6 space-y-5">
             <div>
                 <label class="block text-sm font-medium text-slate-300" for="deposit_usd">Депозит, USDT</label>
                 <input id="deposit_usd" name="deposit_usd" type="number" min="0" step="10"
                        value="{{ settings.deposit_usd }}"
-                       class="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900/60 px-3 py-2 text-slate-100 outline-none focus:border-emerald-400" />
+                       class="num mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
             </div>
             <div>
                 <label class="block text-sm font-medium text-slate-300" for="risk_pct">Риск на сделку, %</label>
                 <input id="risk_pct" name="risk_pct" type="number" min="0" max="100" step="0.1"
                        value="{{ settings.risk_pct }}"
-                       class="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900/60 px-3 py-2 text-slate-100 outline-none focus:border-emerald-400" />
+                       class="num mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
             </div>
-            <button type="submit" class="w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-300">
+            <button type="submit" class="w-full rounded-xl bg-emerald-400 px-4 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
                 Сохранить
             </button>
         </form>
     </div>
 
     <!-- Signals -->
-    <div class="space-y-6 lg:col-span-2">
+    <div class="space-y-8 lg:col-span-2">
         <div class="card rounded-2xl">
-            <div class="flex items-center justify-between border-b border-slate-800/80 px-5 py-4">
+            <div class="flex items-center justify-between border-b border-white/10 px-8 py-5">
                 <h2 class="text-sm font-semibold text-slate-200">Открытые позиции (live)</h2>
-                <span class="text-xs text-slate-500">{{ open_positions|length }} шт.</span>
+                <span class="num font-mono text-xs text-slate-500">{{ open_positions|length }} шт.</span>
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full text-left text-sm">
                     <thead class="text-xs uppercase tracking-wide text-slate-500">
-                        <tr class="border-b border-slate-800/80">
-                            <th class="px-5 py-3 font-medium">Инструмент</th>
-                            <th class="px-5 py-3 font-medium">Сторона</th>
-                            <th class="px-5 py-3 font-medium">Вход</th>
-                            <th class="px-5 py-3 font-medium">Стоп</th>
-                            <th class="px-5 py-3 text-right font-medium">Сайз под ваш депозит</th>
+                        <tr class="border-b border-white/10">
+                            <th class="px-8 py-4 font-medium">Инструмент</th>
+                            <th class="px-8 py-4 font-medium">Сторона</th>
+                            <th class="px-8 py-4 font-medium">Вход</th>
+                            <th class="px-8 py-4 font-medium">Стоп</th>
+                            <th class="px-8 py-4 text-right font-medium">Сайз под ваш депозит</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-800/60">
+                    <tbody class="divide-y divide-white/5">
                         {% for position in open_positions %}
-                        <tr class="transition hover:bg-slate-900/40">
-                            <td class="px-5 py-3 font-medium text-slate-200">{{ position.symbol or "—" }}</td>
-                            <td class="px-5 py-3">
+                        <tr class="transition hover:bg-white/[0.03]">
+                            <td class="num px-8 py-4 font-mono font-medium text-slate-200">{{ position.symbol or "—" }}</td>
+                            <td class="px-8 py-4">
                                 {% if (position.side or "")|lower == "long" %}
-                                    <span class="rounded bg-emerald-400/10 px-2 py-0.5 text-xs font-medium text-emerald-400">LONG</span>
+                                    <span class="rounded bg-emerald-400/10 px-2 py-0.5 font-mono text-xs font-medium text-emerald-400">LONG</span>
                                 {% elif (position.side or "")|lower == "short" %}
-                                    <span class="rounded bg-rose-400/10 px-2 py-0.5 text-xs font-medium text-rose-400">SHORT</span>
+                                    <span class="rounded bg-rose-400/10 px-2 py-0.5 font-mono text-xs font-medium text-rose-400">SHORT</span>
                                 {% else %}
                                     <span class="text-slate-500">{{ position.side or "—" }}</span>
                                 {% endif %}
                             </td>
-                            <td class="px-5 py-3 text-slate-400">{{ position.entry_price or "—" }}</td>
-                            <td class="px-5 py-3 text-slate-400">{{ position.stop_loss or "—" }}</td>
-                            <td class="px-5 py-3 text-right font-medium text-emerald-400">
+                            <td class="num px-8 py-4 font-mono text-slate-400">{{ position.entry_price or "—" }}</td>
+                            <td class="num px-8 py-4 font-mono text-slate-400">{{ position.stop_loss or "—" }}</td>
+                            <td class="num px-8 py-4 text-right font-mono font-medium text-emerald-400">
                                 {{ fmt(position.suggested_size_usd) }} <span class="text-xs text-slate-500">USDT</span>
                             </td>
                         </tr>
                         {% else %}
                         <tr>
-                            <td colspan="5" class="px-5 py-8 text-center text-sm text-slate-500">
+                            <td colspan="5" class="px-8 py-10 text-center text-sm text-slate-500">
                                 Нет открытых позиций. Бот ожидает сигналов.
                             </td>
                         </tr>
@@ -114,35 +114,69 @@
                 </table>
             </div>
         </div>
+
+        <!-- Live position size calculator -->
+        <div class="card rounded-2xl p-8">
+            <h2 class="text-sm font-semibold text-slate-200">Калькулятор размера позиции</h2>
+            <p class="mt-2 text-sm text-slate-400">Мгновенный расчёт сайза по вашему депозиту, риску и расстоянию до стопа.</p>
+            <div class="mt-6 grid gap-6 sm:grid-cols-3">
+                <div>
+                    <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="pos-deposit">Депозит, USDT</label>
+                    <input id="pos-deposit" type="number" min="0" step="10" value="{{ settings.deposit_usd }}"
+                           class="num mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                </div>
+                <div>
+                    <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="pos-risk">Риск, %</label>
+                    <input id="pos-risk" type="number" min="0" max="100" step="0.1" value="{{ settings.risk_pct }}"
+                           class="num mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                </div>
+                <div>
+                    <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="pos-stop">Стоп, % от входа</label>
+                    <input id="pos-stop" type="number" min="0.01" step="0.01" value="1.50"
+                           class="num mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                </div>
+            </div>
+            <div class="mt-6 rounded-2xl border border-white/10 bg-white/[0.02] p-6">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-slate-400">Рекомендуемый размер позиции</span>
+                    <span id="pos-size" class="num font-mono text-2xl font-semibold text-emerald-400">—</span>
+                </div>
+                <div class="mt-3 flex items-center justify-between">
+                    <span class="text-sm text-slate-400">Риск в USDT</span>
+                    <span id="pos-risk-usd" class="num font-mono text-sm font-medium text-rose-400">—</span>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
+
 <!-- Closed trades -->
-<section class="mt-8">
+<section class="mt-8 sm:mt-10">
     <div class="card rounded-2xl">
-        <div class="flex items-center justify-between border-b border-slate-800/80 px-5 py-4">
+        <div class="flex items-center justify-between border-b border-white/10 px-8 py-5">
             <h2 class="text-sm font-semibold text-slate-200">История закрытых сделок</h2>
-            <span class="text-xs text-slate-500">Всего: {{ summary.total_trades }}</span>
+            <span class="num font-mono text-xs text-slate-500">Всего: {{ summary.total_trades }}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
-                    <tr class="border-b border-slate-800/80">
-                        <th class="px-5 py-3 font-medium">Инструмент</th>
-                        <th class="px-5 py-3 font-medium">Сторона</th>
-                        <th class="px-5 py-3 font-medium">Вход</th>
-                        <th class="px-5 py-3 font-medium">Выход</th>
-                        <th class="px-5 py-3 text-right font-medium">PnL</th>
+                    <tr class="border-b border-white/10">
+                        <th class="px-8 py-4 font-medium">Инструмент</th>
+                        <th class="px-8 py-4 font-medium">Сторона</th>
+                        <th class="px-8 py-4 font-medium">Вход</th>
+                        <th class="px-8 py-4 font-medium">Выход</th>
+                        <th class="px-8 py-4 text-right font-medium">PnL</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-800/60">
+                <tbody class="divide-y divide-white/5">
                     {% for trade in closed_trades %}
-                    <tr class="transition hover:bg-slate-900/40">
-                        <td class="px-5 py-3 font-medium text-slate-200">{{ trade.symbol or "—" }}</td>
-                        <td class="px-5 py-3 text-slate-400">{{ trade.side or trade.direction or "—" }}</td>
-                        <td class="px-5 py-3 text-slate-400">{{ trade.entry_price or "—" }}</td>
-                        <td class="px-5 py-3 text-slate-400">{{ trade.exit_price or "—" }}</td>
-                        <td class="px-5 py-3 text-right font-medium">
+                    <tr class="transition hover:bg-white/[0.03]">
+                        <td class="num px-8 py-4 font-mono font-medium text-slate-200">{{ trade.symbol or "—" }}</td>
+                        <td class="px-8 py-4 text-slate-400">{{ trade.side or trade.direction or "—" }}</td>
+                        <td class="num px-8 py-4 font-mono text-slate-400">{{ trade.entry_price or "—" }}</td>
+                        <td class="num px-8 py-4 font-mono text-slate-400">{{ trade.exit_price or "—" }}</td>
+                        <td class="num px-8 py-4 text-right font-mono font-medium">
                             {% set pnl = trade.pnl if trade.pnl is not none else (trade.net_pnl if trade.net_pnl is not none else trade.profit) %}
                             {% if pnl is not none %}
                                 <span class="{% if pnl|float >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">{{ fmt(pnl) }}</span>
@@ -153,7 +187,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="5" class="px-5 py-8 text-center text-sm text-slate-500">История пуста.</td>
+                        <td colspan="5" class="px-8 py-10 text-center text-sm text-slate-500">История пуста.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -162,3 +196,34 @@
     </div>
 </section>
 {% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const deposit = document.getElementById("pos-deposit");
+        const risk = document.getElementById("pos-risk");
+        const stop = document.getElementById("pos-stop");
+        const size = document.getElementById("pos-size");
+        const riskUsd = document.getElementById("pos-risk-usd");
+
+        const fmtUsd = (value) => Math.round(value).toLocaleString("ru-RU") + " USDT";
+
+        function recalc() {
+            const depositValue = Number(deposit.value);
+            const riskPct = Number(risk.value);
+            const stopPct = Number(stop.value);
+            const riskAmount = depositValue * (riskPct / 100);
+            riskUsd.textContent = "-" + fmtUsd(riskAmount);
+            if (depositValue <= 0 || riskPct <= 0 || stopPct <= 0) {
+                size.textContent = "—";
+                return;
+            }
+            size.textContent = fmtUsd(riskAmount / (stopPct / 100));
+        }
+
+        [deposit, risk, stop].forEach((el) => el.addEventListener("input", recalc));
+        recalc();
+    })();
+</script>
+{% endblock %}
+

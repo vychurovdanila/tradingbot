@@ -1,4 +1,4 @@
-{# Base layout for the botbybit.ru portal. Dark Bybit/TradingView aesthetic. #}
+{# Base layout for the botbybit.ru portal. Obsidian emerald/cyan design system. #}
 <!DOCTYPE html>
 <html lang="ru" class="dark">
 <head>
@@ -6,16 +6,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}botbybit.ru — Alpha-4 v5.0{% endblock %}</title>
     <meta name="description" content="{% block description %}Торговый бот Alpha-4 v5.0 для Bybit: ETH, SOL, DOGE, XRP. Мониторинг, сигналы и управление.{% endblock %}" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+        rel="stylesheet" />
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
             theme: {
                 extend: {
                     colors: {
-                        slate: { 950: "#020617" },
+                        obsidian: "#070B14",
+                        slate: { 950: "#070B14" },
                     },
                     fontFamily: {
                         sans: ["Inter", "system-ui", "sans-serif"],
+                        mono: ["JetBrains Mono", "ui-monospace", "monospace"],
                     },
                 },
             },
@@ -24,52 +31,59 @@
     <style>
         body { font-family: Inter, system-ui, sans-serif; }
         .grid-glow {
+            background-color: #070B14;
             background-image:
-                radial-gradient(circle at 15% 15%, rgba(16, 185, 129, 0.10), transparent 45%),
-                radial-gradient(circle at 85% 10%, rgba(56, 189, 248, 0.08), transparent 40%);
+                radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.12), transparent 42%),
+                radial-gradient(circle at 88% 4%, rgba(56, 189, 248, 0.10), transparent 40%),
+                radial-gradient(circle at 50% 100%, rgba(16, 185, 129, 0.06), transparent 55%);
+            background-attachment: fixed;
         }
         .card {
-            background: rgba(15, 23, 42, 0.72);
-            border: 1px solid rgba(51, 65, 85, 0.6);
-            backdrop-filter: blur(6px);
+            background: rgba(15, 23, 42, 0.55);
+            border: 1px solid rgba(148, 163, 184, 0.10);
+            backdrop-filter: blur(12px);
         }
+        .num { font-variant-numeric: tabular-nums; }
+        ::selection { background: rgba(16, 185, 129, 0.30); }
     </style>
 </head>
-<body class="bg-slate-950 text-slate-200 antialiased grid-glow min-h-screen flex flex-col">
-    <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur">
-        <nav class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-            <a href="/" class="flex items-center gap-2">
-                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-400 font-bold">B</span>
-                <span class="text-lg font-semibold tracking-tight text-slate-100">
+<body class="grid-glow min-h-screen flex flex-col text-slate-200 antialiased">
+    <header class="sticky top-0 z-40 border-b border-white/10 bg-[#070B14]/80 backdrop-blur-xl">
+        <nav class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4 sm:px-8">
+            <a href="/" class="flex items-center gap-2.5">
+                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400/10 text-base font-bold text-emerald-400 ring-1 ring-emerald-400/20">B</span>
+                <span class="text-lg font-semibold tracking-tight text-slate-50">
                     botbybit<span class="text-emerald-400">.ru</span>
                 </span>
             </a>
-            <div class="flex items-center gap-1 sm:gap-3 text-sm">
-                <a href="/#strategy" class="hidden rounded-md px-3 py-2 text-slate-300 transition hover:text-emerald-400 sm:block">Стратегия</a>
-                <a href="/#pricing" class="hidden rounded-md px-3 py-2 text-slate-300 transition hover:text-emerald-400 sm:block">Тарифы</a>
+            <div class="flex items-center gap-1 text-sm sm:gap-2">
+                <a href="/#strategy" class="hidden rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400 md:block">Стратегия</a>
+                <a href="/#telemetry" class="hidden rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400 md:block">Телеметрия</a>
+                <a href="/#calculator" class="hidden rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400 md:block">Калькулятор</a>
+                <a href="/#pricing" class="hidden rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400 md:block">Тарифы</a>
                 {% if session %}
-                    <a href="/cabinet" class="rounded-md px-3 py-2 text-slate-300 transition hover:text-emerald-400">Кабинет</a>
+                    <a href="/cabinet" class="rounded-lg px-3 py-2 font-medium text-slate-200 transition hover:text-emerald-400">Кабинет</a>
                     {% if is_admin %}
-                        <a href="/admin" class="rounded-md px-3 py-2 text-slate-300 transition hover:text-emerald-400">Админ</a>
+                        <a href="/admin" class="rounded-lg px-3 py-2 font-medium text-slate-200 transition hover:text-emerald-400">Админ</a>
                     {% endif %}
-                    <a href="/logout" class="rounded-md bg-slate-800 px-3 py-2 font-medium text-slate-100 transition hover:bg-slate-700">Выйти</a>
+                    <a href="/logout" class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 font-medium text-slate-100 transition hover:bg-white/10">Выйти</a>
                 {% else %}
-                    <a href="/auth/telegram" class="rounded-md bg-slate-800 px-3 py-2 font-medium text-slate-100 transition hover:bg-slate-700">Войти</a>
+                    <a href="/login/telegram" class="rounded-lg bg-emerald-400 px-4 py-2 font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">Войти через Telegram</a>
                 {% endif %}
             </div>
         </nav>
     </header>
 
-    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+    <main class="mx-auto w-full max-w-6xl flex-1 px-6 py-10 sm:px-8">
         {% block content %}{% endblock %}
     </main>
 
-    <footer class="border-t border-slate-800/80 bg-slate-950/85">
-        <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-            <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+    <footer class="mt-8 border-t border-white/10 bg-[#070B14]/80">
+        <div class="mx-auto max-w-6xl px-6 py-10 sm:px-8">
+            <div class="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
                 <div>
-                    <p class="text-sm font-semibold text-slate-200">botbybit.ru</p>
-                    <p class="mt-1 text-xs text-slate-500">Alpha-4 v5.0 · Volatility Squeeze Breakout · Bybit USDT Perpetuals</p>
+                    <p class="text-sm font-semibold text-slate-100">botbybit.ru</p>
+                    <p class="num mt-1 font-mono text-xs text-slate-500">Alpha-4 v5.0 · Volatility Squeeze Breakout · Bybit USDT Perpetuals</p>
                 </div>
                 <p class="max-w-xl text-xs leading-relaxed text-slate-500">
                     Торговля криптодеривативами с плечом связана с риском полной потери депозита.
