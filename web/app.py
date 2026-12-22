@@ -1,0 +1,413 @@
+"""FastAPI application factory for the ``botbybit.ru`` portal.
+
+Exposes the public landing page, the Telegram Login Widget callback, the
+subscriber cabinet and the admin terminal. All data is read from the live bot's
+SQLite state through :class:`web.db.BotStatsReader` (read-only) and portal users
+are managed via :class:`web.db.WebUserStore`. Sessions are signed ``HttpOnly``
+cookies built on :mod:`web.auth` (``AGENTS.md``).
+
+Secrets are never hard-coded: :class:`web.config.WebConfig` fails fast in
+production when a required value is missing. The application itself mounts the
+Jinja2 templates from ``web/templates`` and degrades gracefully when the live
+bot database is absent.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Final
+from urllib.parse import quote_plus
+
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.templating import Jinja2Templates
+
+from web.auth import (
+    SESSION_MAX_AGE_SECONDS,
+    decode_session,
+    encode_session,
+    verify_telegram_login,
+)
+from web.config import WebConfig
+from web.db import BotStatsReader, WebUserStore
+
+__all__ = ["create_app"]
+
+# Templates directory colocated with this module.
+_TEMPLATES_DIR: Final[Path] = Path(__file__).resolve().parent / "templates"
+
+# Name of the signed session cookie.
+_SESSION_COOKIE: Final[str] = "session"
+
+# Number of recent closed trades rendered on the public landing page.
+_LANDING_TRADE_LIMIT: Final[int] = 10
+
+# Free-trial length in days offered once per subscriber.
+_TRIAL_DAYS: Final[int] = 7
+
+# Alpha-4 v5.0 validated universe (display labels only).
+_UNIVERSE: Final[tuple[str, ...]] = ("ETH", "SOL", "DOGE", "XRP")
+
+# Static subscription plans rendered on the landing page.
+_PLANS: Final[tuple[dict[str, Any], ...]] = (
+    {
+        "name": "Free Trial",
+        "price": "0 ₽",
+        "period": "7 дней",
+        "cta": "Активировать бесплатно",
+        "highlight": False,
+        "features": (
+            "Доступ к live-сигналам бота",
+            "Мониторинг портфеля и сделок",
+            "Калькулятор размера позиции",
+        ),
+    },
+    {
+        "name": "Monthly",
+        "price": "4 900 ₽",
+        "period": "за 30 дней",
+        "cta": "Оформить подписку",
+        "highlight": True,
+        "features": (
+            "Все возможности Trial",
+            "Управление депозитом и риском",
+            "Telegram-алерты по сделкам",
+            "NewsRiskGuard: защита от новостных шоков",
+        ),
+    },
+    {
+        "name": "Quarterly",
+        "price": "12 900 ₽",
+        "period": "за 90 дней",
+        "cta": "Оформить подписку",
+        "highlight": False,
+        "features": (
+            "Все возможности Monthly",
+            "Приоритетная поддержка",
+            "Скидка 12% против месячной",
+        ),
+    },
+)
+
+
+def _parse_subscription(user: dict[str, Any]) -> dict[str, Any]:
+    """Return the subscription status derived from ``sub_expires_at``.
+
+    Keys: ``active`` (bool), ``expires_display`` (``YYYY-MM-DD`` or ``—``) and
+    ``days_left`` (whole days, ``0`` when missing or expired).
+    """
+    raw = user.get("sub_expires_at")
+    if not raw:
+        return {"active": False, "expires_display": "—", "days_left": 0}
+    try:
+        parsed = datetime.fromisoformat(str(raw))
+    except ValueError:
+        return {"active": False, "expires_display": "—", "days_left": 0}
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    now = datetime.now(UTC)
+    if parsed <= now:
+        return {"active": False, "expires_display": parsed.strftime("%Y-%m-%d"), "days_left": 0}
+    days_left = (parsed - now).days
+    return {"active": True, "expires_display": parsed.strftime("%Y-%m-%d"), "days_left": days_left}
+
+
+def _position_size_usd(deposit_usd: float, risk_pct: float, position: dict[str, Any]) -> float:
+    """Return the position notional for ``position`` under user risk settings.
+
+    ``size = deposit_usd * (risk_pct / 100) / stop_pct`` where ``stop_pct`` is
+    the relative distance between entry and stop (``|entry - stop| / entry``).
+    Degenerate inputs (missing/zero entry, zero stop distance) yield ``0.0``.
+    """
+    if deposit_usd <= 0.0 or risk_pct <= 0.0:
+        return 0.0
+    try:
+        entry = float(position.get("entry_price") or 0.0)
+        stop = float(position.get("stop_loss") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+    if entry <= 0.0:
+        return 0.0
+    stop_pct = abs(entry - stop) / entry
+    if stop_pct <= 0.0:
+        return 0.0
+    return deposit_usd * (risk_pct / 100.0) / stop_pct
+
+
+def _get_config(request: Request) -> WebConfig:
+    """Return the :class:`WebConfig` bound to ``request`` ``app.state``."""
+    return request.app.state.config
+
+
+def _get_stats(request: Request) -> BotStatsReader:
+    """Return the shared :class:`BotStatsReader` from ``app.state``.
+
+    Safe to share across threads: every read opens and closes its own SQLite
+    connection internally.
+    """
+    return request.app.state.stats
+
+
+@contextmanager
+def _open_store(request: Request) -> Iterator[WebUserStore]:
+    """Yield a :class:`WebUserStore` opened in the current worker thread.
+
+    ``WebUserStore`` holds a single long-lived ``sqlite3`` connection bound to
+    its creating thread. Sync endpoints run in a worker threadpool, so the store
+    is opened per request inside that thread and closed on exit to avoid the
+    ``check_same_thread`` guarantee being violated.
+    """
+    store = WebUserStore(_get_config(request).web_db_path)
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+def _session_payload(request: Request) -> dict[str, Any] | None:
+    """Return the decoded session payload, or ``None`` when unauthenticated."""
+    cookie = request.cookies.get(_SESSION_COOKIE)
+    if not cookie:
+        return None
+    return decode_session(cookie, _get_config(request).session_secret)
+
+
+def _is_admin(request: Request) -> bool:
+    """Return ``True`` when the session belongs to the configured admin."""
+    payload = _session_payload(request)
+    if payload is None:
+        return False
+    return payload.get("telegram_id") == _get_config(request).telegram_admin_id
+
+
+def _set_session_cookie(
+    response: Response, config: WebConfig, telegram_id: int
+) -> None:
+    """Attach the signed ``HttpOnly`` session cookie to ``response``."""
+    token = encode_session({"telegram_id": int(telegram_id)}, config.session_secret)
+    response.set_cookie(
+        key=_SESSION_COOKIE,
+        value=token,
+        max_age=SESSION_MAX_AGE_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=False,
+    )
+
+
+def _template_context(request: Request, **extra: Any) -> dict[str, Any]:
+    """Return the shared base-template context merged with ``extra``."""
+    config = _get_config(request)
+    payload = _session_payload(request)
+    context: dict[str, Any] = {
+        "site_domain": config.site_domain,
+        "session": payload,
+        "is_admin": _is_admin(request),
+    }
+    context.update(extra)
+    return context
+
+
+def create_app(config: WebConfig | None = None) -> FastAPI:
+    """Build and return the configured FastAPI application.
+
+    ``config`` defaults to a fresh :class:`WebConfig` (environment / ``.env``).
+    The shared :class:`BotStatsReader` (read-only, thread-safe) is stored on
+    ``app.state``; :class:`WebUserStore` instances are opened per request.
+    """
+    config = config or WebConfig()
+    app = FastAPI(title="botbybit.ru", docs_url=None, redoc_url=None)
+    app.state.config = config
+    app.state.stats = BotStatsReader(config.bot_db_path)
+    templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
+
+    # --- health -----------------------------------------------------------
+    @app.get("/health")
+    def health(request: Request) -> dict[str, str]:
+        """Return a liveness probe carrying the public site domain."""
+        return {"status": "ok", "domain": _get_config(request).site_domain}
+
+    # --- landing ----------------------------------------------------------
+    @app.get("/", response_class=HTMLResponse)
+    def landing(request: Request) -> HTMLResponse:
+        """Render the public landing page for ``botbybit.ru``."""
+        cfg = _get_config(request)
+        stats = _get_stats(request)
+        summary = stats.get_summary()
+        recent_trades = stats.get_closed_trades(limit=_LANDING_TRADE_LIMIT)
+        return templates.TemplateResponse(
+            request,
+            "index.html",
+            _template_context(
+                request,
+                summary=summary,
+                recent_trades=recent_trades,
+                bot_username=cfg.telegram_bot_username,
+                universe=list(_UNIVERSE),
+                plans=_PLANS,
+            ),
+        )
+
+    # --- Telegram Login Widget callback -----------------------------------
+    @app.get("/auth/telegram")
+    def auth_telegram(request: Request) -> RedirectResponse:
+        """Verify the Telegram payload, upsert the user and start a session."""
+        cfg = _get_config(request)
+        data: dict[str, str] = {key: value for key, value in request.query_params.items()}
+        if not verify_telegram_login(data, cfg.telegram_bot_token):
+            raise HTTPException(status_code=403, detail="Invalid Telegram signature")
+
+        try:
+            telegram_id = int(data["id"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="Missing Telegram id") from exc
+
+        with _open_store(request) as store:
+            user = store.upsert_user(
+                telegram_id,
+                username=data.get("username"),
+                first_name=data.get("first_name"),
+                photo_url=data.get("photo_url"),
+            )
+        target = "/admin" if telegram_id == cfg.telegram_admin_id else "/cabinet"
+        response = RedirectResponse(url=target, status_code=302)
+        _set_session_cookie(response, cfg, int(user["telegram_id"]))
+        return response
+
+    # --- logout -----------------------------------------------------------
+    @app.get("/logout")
+    def logout() -> RedirectResponse:
+        """Clear the session cookie and return to the landing page."""
+        response = RedirectResponse(url="/", status_code=302)
+        response.delete_cookie(_SESSION_COOKIE)
+        return response
+
+    # --- cabinet ----------------------------------------------------------
+    def _session_or_none(request: Request) -> dict[str, Any] | None:
+        """Return the session payload, or ``None`` when unauthenticated."""
+        return _session_payload(request)
+
+    @app.get("/cabinet", response_class=HTMLResponse)
+    def cabinet(request: Request) -> Response:
+        """Render the subscriber cabinet (redirects when unauthenticated)."""
+        payload = _session_or_none(request)
+        if payload is None:
+            return RedirectResponse(url="/", status_code=302)
+
+        stats = _get_stats(request)
+        with _open_store(request) as store:
+            user = store.get_user(int(payload["telegram_id"]))
+        if user is None:
+            return RedirectResponse(url="/", status_code=302)
+
+        settings = {
+            "deposit_usd": float(user.get("deposit_usd") or 0.0),
+            "risk_pct": float(user.get("risk_pct") or 0.0),
+        }
+        positions = stats.get_open_positions()
+        for position in positions:
+            position["suggested_size_usd"] = _position_size_usd(
+                settings["deposit_usd"], settings["risk_pct"], position
+            )
+        subscription = _parse_subscription(user)
+        return templates.TemplateResponse(
+            request,
+            "cabinet.html",
+            _template_context(
+                request,
+                user=user,
+                settings=settings,
+                subscription=subscription,
+                trial_available=not user.get("sub_expires_at"),
+                open_positions=positions,
+                closed_trades=stats.get_closed_trades(),
+                summary=stats.get_summary(),
+                message=request.query_params.get("message"),
+            ),
+        )
+
+    @app.post("/cabinet/settings")
+    def cabinet_settings(
+        request: Request,
+        deposit_usd: float = Form(...),
+        risk_pct: float = Form(...),
+    ) -> RedirectResponse:
+        """Persist the subscriber's deposit and per-trade risk settings."""
+        payload = _session_or_none(request)
+        if payload is None:
+            return RedirectResponse(url="/", status_code=302)
+        telegram_id = int(payload["telegram_id"])
+        with _open_store(request) as store:
+            store.update_settings(
+                telegram_id,
+                deposit_usd=max(0.0, float(deposit_usd)),
+                risk_pct=min(100.0, max(0.0, float(risk_pct))),
+            )
+        return RedirectResponse(url=f"/cabinet?message={quote_plus('Настройки сохранены')}", status_code=302)
+
+    @app.post("/cabinet/trial")
+    def cabinet_trial(request: Request) -> RedirectResponse:
+        """Activate the one-time free trial for the authenticated subscriber."""
+        payload = _session_or_none(request)
+        if payload is None:
+            return RedirectResponse(url="/", status_code=302)
+        telegram_id = int(payload["telegram_id"])
+        with _open_store(request) as store:
+            user = store.get_user(telegram_id)
+            if user is not None and not user.get("sub_expires_at"):
+                store.grant_days(telegram_id, _TRIAL_DAYS)
+        if user is None:
+            return RedirectResponse(url="/", status_code=302)
+        return RedirectResponse(
+            url=f"/cabinet?message={quote_plus('Пробный период активирован')}", status_code=302
+        )
+
+    # --- admin ------------------------------------------------------------
+    def _require_admin(request: Request) -> None:
+        """Raise ``403`` unless the session belongs to the configured admin."""
+        if not _is_admin(request):
+            raise HTTPException(status_code=403, detail="Admin access required")
+
+    @app.get("/admin", response_class=HTMLResponse)
+    def admin(request: Request) -> HTMLResponse:
+        """Render the admin terminal with full bot telemetry."""
+        _require_admin(request)
+        cfg = _get_config(request)
+        stats = _get_stats(request)
+        with _open_store(request) as store:
+            users = store.list_users()
+        return templates.TemplateResponse(
+            request,
+            "admin.html",
+            _template_context(
+                request,
+                admin_id=cfg.telegram_admin_id,
+                summary=stats.get_summary(),
+                open_positions=stats.get_open_positions(),
+                closed_trades=stats.get_closed_trades(),
+                recent_news=stats.get_recent_news(),
+                users=users,
+                message=request.query_params.get("message"),
+            ),
+        )
+
+    @app.post("/admin/grant")
+    def admin_grant(
+        request: Request,
+        telegram_id: int = Form(...),
+        days: int = Form(...),
+    ) -> RedirectResponse:
+        """Grant ``days`` of subscription to the user identified by ``telegram_id``."""
+        _require_admin(request)
+        with _open_store(request) as store:
+            granted = store.grant_days(int(telegram_id), int(days))
+        if granted is None:
+            message = quote_plus("Пользователь не найден")
+        else:
+            message = quote_plus(f"Выдано {int(days)} дней подписки")
+        return RedirectResponse(url=f"/admin?message={message}", status_code=302)
+
+    return app
