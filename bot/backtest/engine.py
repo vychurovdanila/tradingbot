@@ -1,16 +1,19 @@
-"""Strategy v3.0 backtest execution engine.
+"""Strategy v4.0 backtest execution engine.
 
-Event-driven engine that replays Strategy v3.0 signals bar-by-bar over the
-unified ``5m`` timeline. It enforces zero look-ahead bias (a signal confirmed
-on bar ``i-1`` is executed at bar ``i``'s ``open``), the portfolio
-``max_open_positions`` cap and a UTC daily drawdown kill-switch, and applies
-the mandatory ``0.08%`` fee + slippage per side on every entry and exit.
+Event-driven engine that replays Strategy v4.0 (1H Volatility Squeeze
+Breakout with ATR Trailing Stop) signals bar-by-bar over the unified ``1H``
+timeline. It enforces zero look-ahead bias (a signal confirmed on bar ``i-1``
+is executed at bar ``i``'s ``open``), the portfolio ``max_open_positions`` cap
+and a UTC daily drawdown kill-switch, and applies the mandatory ``0.08%``
+fee + slippage per side on every entry and exit.
 
-Take-profit targets follow the trend-continuation levels: ``TP1`` sits at the
-session ``VWAP`` (closes half and moves the stop to breakeven) and ``TP2`` sits
-at ``VWAP ± 1.5σ`` for the remaining half. Intrabar exits are evaluated in a
-fixed, conservative order on each ``5m`` bar: ``SL`` first (worst-case), then
-``TP1``, then ``TP2``, then the time-stop. A position that loses
+Risk management follows the ATR-scaled model: the protective stop sits
+``2.0 * atr_1h`` from entry (floored at ``0.8%`` of price), the first target
+``TP1`` sits ``2.5 * atr_1h`` from entry (closes half and moves the stop to
+breakeven) and the remainder is managed by a ratcheting ``2.0 * atr_1h``
+trailing stop. Intrabar exits are evaluated in a fixed, conservative order on
+each ``1H`` bar: ``SL`` first (worst-case), then ``TP1`` (arming the trailing
+stop), then the trailing stop, then the time-stop. A position that loses
 ``daily_stop_pct`` of the day-start equity in UTC terms is force-closed with the
 ``DAILY_STOP`` reason and blocks new entries until the next UTC day.
 """
@@ -27,8 +30,10 @@ from bot.app.core.backtest_config import BacktestConfig
 from bot.backtest.signals import compute_indicators, generate_signals
 
 __all__ = [
+    "ATR_STOP_MULT",
+    "ATR_TP1_MULT",
+    "MIN_STOP_DIST_PCT",
     "TIME_STOP_BARS",
-    "TP2_STD_MULT",
     "BacktestResult",
     "ExitReason",
     "Side",
@@ -37,14 +42,13 @@ __all__ = [
 ]
 
 Side = Literal["LONG", "SHORT"]
-ExitReason = Literal["SL", "TP1+TP2", "TP1+BE", "TP1+TIME", "TIME", "DAILY_STOP"]
+ExitReason = Literal["SL", "TP1+TRAIL", "TP1+BE", "TP1+TIME", "TIME", "DAILY_STOP"]
 
 # --- strategy execution constants -----------------------------------------
-TIME_STOP_BARS: int = 36  # close a position after this many 5m bars in trade
-MIN_STOP_DIST_PCT: float = 0.005  # floor for the stop distance (0.5%)
-IMPULSE_ATR_MULT: float = 1.5  # impulse-based stop component
-ATR_PADDING_MULT: float = 0.2  # extra ATR padding on the impulse component
-TP2_STD_MULT: float = 1.5  # TP2 sits at vwap +/- this many vwap stds
+TIME_STOP_BARS: int = 36  # close a position after this many 1H bars in trade
+MIN_STOP_DIST_PCT: float = 0.008  # floor for the stop distance (0.8%)
+ATR_STOP_MULT: float = 2.0  # protective / trailing stop distance in ATR units
+ATR_TP1_MULT: float = 2.5  # TP1 distance from entry in ATR units
 
 
 
@@ -66,7 +70,7 @@ class TradeRecord(BaseModel):
 
 
 class BacktestResult(BaseModel):
-    """Aggregate outcome of a full Strategy v3.0 backtest run."""
+    """Aggregate outcome of a full Strategy v4.0 backtest run."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -91,26 +95,25 @@ class _Position:
     """
 
     __slots__ = (
-        "bars", "entry_notional", "entry_price", "entry_time", "exit_notional",
-        "fees", "pnl", "qty", "side", "stop_price", "symbol", "tp1_done",
-        "tp1_price", "tp2_price", "vwap", "vwap_std",
+        "atr", "bars", "entry_notional", "entry_price", "entry_time",
+        "exit_notional", "fees", "pnl", "qty", "side", "stop_price", "symbol",
+        "tp1_done", "tp1_price", "trail_extreme",
     )
 
     def __init__(
         self, symbol: str, side: Side, entry_time: int, entry_price: float,
-        size_usd: float, vwap: float, vwap_std: float, stop_price: float,
-        tp1_price: float, tp2_price: float, fee_rate: float,
+        size_usd: float, atr: float, stop_price: float, tp1_price: float,
+        fee_rate: float,
     ) -> None:
         self.symbol = symbol
         self.side = side
         self.entry_time = entry_time
         self.entry_price = entry_price
         self.qty = size_usd / entry_price
-        self.vwap = vwap
-        self.vwap_std = vwap_std
+        self.atr = atr
         self.stop_price = stop_price
         self.tp1_price = tp1_price
-        self.tp2_price = tp2_price
+        self.trail_extreme: float | None = None
         self.entry_notional = size_usd
         self.exit_notional = 0.0
         self.bars = 0
@@ -141,13 +144,12 @@ def _as_float(value: object) -> float:
     return 0.0 if np.isnan(number) else number
 
 
-def _stop_dist_pct(entry_price: float, atr_15m: float, impulse_dist: float) -> float:
-    """Return the fractional stop distance (floored at 0.5%)."""
-    distance = min(
-        IMPULSE_ATR_MULT * atr_15m,
-        impulse_dist + ATR_PADDING_MULT * atr_15m,
-    )
-    return max(MIN_STOP_DIST_PCT, distance / entry_price)
+def _stop_dist_pct(entry_price: float, atr_1h: float) -> float:
+    """Return the fractional stop distance (floored at 0.8%).
+
+    ``stop_dist_pct = max(0.008, (2.0 * atr_1h) / entry_price)``.
+    """
+    return max(MIN_STOP_DIST_PCT, (ATR_STOP_MULT * atr_1h) / entry_price)
 
 
 def _position_size(equity: float, stop_dist_pct: float, config: BacktestConfig) -> float:
@@ -157,29 +159,23 @@ def _position_size(equity: float, stop_dist_pct: float, config: BacktestConfig) 
 
 
 def _build_position(
-    symbol: str, side: Side, bar: pd.Series, size_usd: float, config: BacktestConfig
+    symbol: str, side: Side, bar: pd.Series, atr: float, size_usd: float,
+    config: BacktestConfig,
 ) -> _Position:
-    """Construct a position from the execution bar and its strategy levels."""
+    """Construct a position from the execution bar and its ATR-derived levels."""
     entry_price = _as_float(bar["open"])
-    vwap = _as_float(bar["vwap"])
-    vwap_std = _as_float(bar["vwap_std"])
-    atr_15m = _as_float(bar["atr_15m"])
-    impulse_dist = abs(vwap - entry_price)
-    stop_pct = _stop_dist_pct(entry_price, atr_15m, impulse_dist)
+    stop_pct = _stop_dist_pct(entry_price, atr)
 
     if side == "LONG":
         stop_price = entry_price * (1.0 - stop_pct)
-        tp1_price = vwap
-        tp2_price = vwap + TP2_STD_MULT * vwap_std
+        tp1_price = entry_price + ATR_TP1_MULT * atr
     else:
         stop_price = entry_price * (1.0 + stop_pct)
-        tp1_price = vwap
-        tp2_price = vwap - TP2_STD_MULT * vwap_std
-
+        tp1_price = entry_price - ATR_TP1_MULT * atr
 
     return _Position(
-        symbol, side, int(bar["timestamp"]), entry_price, size_usd, vwap,
-        vwap_std, stop_price, tp1_price, tp2_price, config.fee_slippage_per_side,
+        symbol, side, int(bar["timestamp"]), entry_price, size_usd, atr,
+        stop_price, tp1_price, config.fee_slippage_per_side,
     )
 
 
@@ -197,15 +193,33 @@ def _tp_hit(position: _Position, level: float, high: float, low: float) -> bool:
     return low <= level
 
 
+def _ratchet_trailing_stop(position: _Position, high: float, low: float) -> None:
+    """Advance the ratcheting ATR trailing stop once ``TP1`` has been hit.
+
+    The peak is tracked with ``trail_extreme`` (running max of highs for LONG,
+    running min of lows for SHORT) and the stop is only ever moved *forward*:
+    ``sl = max(sl, trail_extreme - 2.0 * atr)`` for LONG and the symmetric
+    ``sl = min(sl, trail_extreme + 2.0 * atr)`` for SHORT.
+    """
+    distance = ATR_STOP_MULT * position.atr
+    if position.side == "LONG":
+        position.trail_extreme = max(position.trail_extreme or high, high)
+        position.stop_price = max(position.stop_price, position.trail_extreme - distance)
+    else:
+        position.trail_extreme = min(position.trail_extreme or low, low)
+        position.stop_price = min(position.stop_price, position.trail_extreme + distance)
+
+
 def _evaluate_exits(
     position: _Position, bar: pd.Series, fee_rate: float, result: list[TradeRecord]
 ) -> None:
-    """Apply intrabar exit rules for one bar, appending trades as they close.
+    """Apply intrabar exit rules for one ``1H`` bar, appending trades as closed.
 
-    Order is conservative and deterministic: ``SL`` first, then ``TP1`` at the
-    session ``VWAP`` (also moving the stop to breakeven), then ``TP2`` at
-    ``VWAP ± 1.5σ`` on the remainder. A time-stop close at the bar's ``close``
-    is applied when the position survives :data:`TIME_STOP_BARS` bars.
+    Order is conservative and deterministic: ``SL`` first, then ``TP1`` at
+    ``entry ± 2.5 * atr_1h`` (closing half, moving the stop to breakeven and
+    arming the trailing stop), then the ratcheting ATR trailing stop on the
+    remainder. A time-stop close at the bar's ``close`` is applied when the
+    position survives :data:`TIME_STOP_BARS` bars.
     """
     high = _as_float(bar["high"])
     low = _as_float(bar["low"])
@@ -213,29 +227,33 @@ def _evaluate_exits(
 
     # 1) Stop-loss takes precedence (worst-case fill within the bar).
     if _sl_hit(position, high, low):
+        reason: ExitReason = "TP1+TRAIL" if position.tp1_done else "SL"
         position._reduce(position.qty, position.stop_price, fee_rate)
-        result.append(_finalise(position, exit_time, position.stop_price, "SL"))
+        result.append(_finalise(position, exit_time, position.stop_price, reason))
         return
 
-    # 2) TP1: close half, move the stop to breakeven.
+    # 2) TP1: close half, move the stop to breakeven, arm the trailing stop.
     if not position.tp1_done and _tp_hit(position, position.tp1_price, high, low):
         half = position.qty * 0.5
         position._reduce(half, position.tp1_price, fee_rate)
         position.tp1_done = True
         position.stop_price = position.entry_price
+        position.trail_extreme = high if position.side == "LONG" else low
 
-    # 3) TP2: close the remaining half at vwap.
-    if position.tp1_done and _tp_hit(position, position.tp2_price, high, low):
-        position._reduce(position.qty, position.tp2_price, fee_rate)
-        result.append(_finalise(position, exit_time, position.tp2_price, "TP1+TP2"))
-        return
+    # 3) Ratcheting ATR trailing stop on the remainder (only after TP1).
+    if position.tp1_done:
+        _ratchet_trailing_stop(position, high, low)
+        if _sl_hit(position, high, low):
+            position._reduce(position.qty, position.stop_price, fee_rate)
+            result.append(_finalise(position, exit_time, position.stop_price, "TP1+TRAIL"))
+            return
 
     # 4) Time-stop: close the remainder at the bar close after N bars.
     if position.bars >= TIME_STOP_BARS:
         close = _as_float(bar["close"])
         position._reduce(position.qty, close, fee_rate)
-        reason: ExitReason = "TP1+TIME" if position.tp1_done else "TIME"
-        result.append(_finalise(position, exit_time, close, reason))
+        time_reason: ExitReason = "TP1+TIME" if position.tp1_done else "TIME"
+        result.append(_finalise(position, exit_time, close, time_reason))
 
 
 def _finalise(position: _Position, exit_time: int, exit_price: float,
@@ -253,7 +271,7 @@ def _finalise(position: _Position, exit_time: int, exit_price: float,
 def _prepare(
     data_by_symbol: dict[str, tuple[pd.DataFrame, pd.DataFrame]],
 ) -> tuple[dict[str, pd.DataFrame], list[int]]:
-    """Compute per-symbol indicator/signal frames and the unified 5m timeline."""
+    """Compute per-symbol indicator/signal frames and the unified 1H timeline."""
     frames: dict[str, pd.DataFrame] = {}
     for symbol, (df_5m, df_15m) in data_by_symbol.items():
         frame = compute_indicators(df_5m, df_15m)
@@ -292,14 +310,15 @@ def run_backtest(
     data_by_symbol: dict[str, tuple[pd.DataFrame, pd.DataFrame]],
     config: BacktestConfig,
 ) -> BacktestResult:
-    """Run the Strategy v3.0 backtest and return aggregate results.
+    """Run the Strategy v4.0 backtest and return aggregate results.
 
     ``data_by_symbol`` maps each symbol to a ``(5m, 15m)`` DataFrame pair.
     Indicators and signals are computed per symbol via :func:`compute_indicators`
-    and :func:`generate_signals`; a signal confirmed on bar ``i-1`` is executed
-    at bar ``i``'s ``open`` (no look-ahead). The engine enforces the
-    ``max_open_positions`` cap and a UTC daily drawdown kill-switch of
-    ``-config.daily_stop_pct`` from the day-start equity.
+    (which resamples to the ``1H`` timeline) and :func:`generate_signals`; a
+    signal confirmed on ``1H`` bar ``i-1`` is executed at ``1H`` bar ``i``'s
+    ``open`` (no look-ahead). The engine enforces the ``max_open_positions`` cap
+    and a UTC daily drawdown kill-switch of ``-config.daily_stop_pct`` from the
+    day-start equity.
     """
     fee_rate = config.fee_slippage_per_side
     frames, timeline = _prepare(data_by_symbol)
@@ -320,7 +339,7 @@ def run_backtest(
             day_start_equity = config.initial_deposit + realised
             kill_switch = False
 
-        # Advance the per-symbol cursors to this timestamp's bar.
+        # Advance the per-symbol cursors to this timestamp's 1H bar.
         bars: dict[str, pd.Series] = {}
         for symbol, frame in frames.items():
             cursor = cursors[symbol]
@@ -359,7 +378,7 @@ def run_backtest(
             if position.closed:
                 positions.remove(position)
 
-        # (d) New entries on signals confirmed on the previous bar.
+        # (d) New entries on signals confirmed on the previous 1H bar.
         equity = config.initial_deposit + realised + sum(pos.pnl for pos in positions)
         if not kill_switch and len(positions) < config.max_open_positions:
             for symbol, frame in frames.items():
@@ -367,19 +386,17 @@ def run_backtest(
                 if bar is None:
                     continue
                 cursor = cursors[symbol]
-                if cursor < 2:  # need a previous bar to confirm the signal
+                if cursor < 2:  # need a previous 1H bar to confirm the signal
                     continue
                 if int(frame.at[cursor - 2, "signal"]) == 0:
                     continue
                 if len(positions) >= config.max_open_positions:
                     break
                 side: Side = "LONG" if int(frame.at[cursor - 2, "signal"]) == 1 else "SHORT"
-                entry_price = _as_float(bar["open"])
-                vwap = _as_float(bar["vwap"])
-                atr_15m = _as_float(bar["atr_15m"])
-                stop_pct = _stop_dist_pct(entry_price, atr_15m, abs(vwap - entry_price))
+                atr = _as_float(frame.at[cursor - 2, "atr_1h"])
+                stop_pct = _stop_dist_pct(_as_float(bar["open"]), atr)
                 size_usd = _position_size(equity, stop_pct, config)
-                positions.append(_build_position(symbol, side, bar, size_usd, config))
+                positions.append(_build_position(symbol, side, bar, atr, size_usd, config))
 
         # (e) Mark-to-market equity at the bar close for the equity curve.
         close_equity = config.initial_deposit + realised + sum(pos.pnl for pos in positions)

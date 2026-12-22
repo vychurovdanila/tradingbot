@@ -1,11 +1,11 @@
-"""Standalone Plotly HTML report builder and CLI runner for Strategy v2.0.
+"""Standalone Plotly HTML report builder and CLI runner for Strategy v4.0.
 
 Produces a single self-contained HTML file (Plotly.js embedded, no external
 network dependency) with a Russian-labelled summary table, an equity curve and
 a drawdown panel. Also exposes a ``python -m bot.backtest.report`` entry point
 that loads ``{symbol}_5m.csv`` / ``{symbol}_15m.csv`` from
 :attr:`BacktestConfig.data_dir`, runs :func:`bot.backtest.engine.run_backtest`
-for every configured pair and writes ``reports_dir/backtest_v2.html``.
+for every configured pair and writes ``reports_dir/backtest_v4.html``.
 
 Code and comments are English; all report / CLI labels are Russian per the
 project language rules.
@@ -40,7 +40,7 @@ __all__ = [
 
 # Default pairs and the report file name (overridable via CLI / settings).
 DEFAULT_SYMBOLS: tuple[str, ...] = ("BTC/USDT:USDT", "ETH/USDT:USDT")
-DEFAULT_REPORT_NAME: str = "backtest_v2.html"
+DEFAULT_REPORT_NAME: str = "backtest_v4.html"
 
 # Russian table title and the (label, formatted value) metric rows.
 TABLE_TITLE: str = "Сводные метрики"
@@ -158,7 +158,7 @@ def render_report(result: BacktestResult) -> go.Figure:
     figure.update_yaxes(title_text="Просадка, %", row=2, col=1)
     figure.update_xaxes(title_text="Время (UTC)", row=2, col=1)
     figure.update_layout(
-        title={"text": "Strategy v2.0 — отчёт бэктеста", "x": 0.5, "xanchor": "center"},
+        title={"text": "Strategy v4.0 — отчёт бэктеста", "x": 0.5, "xanchor": "center"},
         template="plotly_white",
         height=900,
         showlegend=False,
@@ -229,9 +229,9 @@ def load_frames(data_dir: str | Path, symbol: str) -> tuple[pd.DataFrame, pd.Dat
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    """Parse CLI arguments for the Strategy v2.0 report runner."""
+    """Parse CLI arguments for the Strategy v4.0 report runner."""
     parser = argparse.ArgumentParser(
-        description="Run the Strategy v2.0 backtest and render an HTML report.",
+        description="Run the Strategy v4.0 backtest and render an HTML report.",
     )
     parser.add_argument(
         "--symbols",
@@ -247,7 +247,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--output",
         default=None,
-        help="HTML report path (default: <reports_dir>/backtest_v2.html).",
+        help="HTML report path (default: <reports_dir>/backtest_v4.html).",
     )
     return parser.parse_args(argv)
 
