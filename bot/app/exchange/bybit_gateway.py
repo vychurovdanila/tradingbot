@@ -89,6 +89,10 @@ class BybitGateway:
             }
         )
         self.exchange.set_sandbox_mode(config.testnet)
+        if config.demo_trading:
+            # Bybit demo trading is a distinct host from the testnet; CCXT's
+            # ``set_sandbox_mode`` does not cover it, so override the API URL.
+            self.exchange.urls["api"] = "https://api-demo.bybit.com"
 
     # --- lifecycle -------------------------------------------------------
     async def close(self) -> None:

@@ -15,6 +15,7 @@ services:
       TELEGRAM_ADMIN_ID: ${TELEGRAM_ADMIN_ID}
       DRY_RUN: ${DRY_RUN:-true}
       TESTNET: ${TESTNET:-true}
+      DEMO_TRADING: ${DEMO_TRADING:-false}
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs

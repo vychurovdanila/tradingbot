@@ -54,6 +54,13 @@ class LiveConfig(BaseSettings):
         default=True,
         description="When True the bot talks to the Bybit testnet (mandatory safety default).",
     )
+    demo_trading: bool = Field(
+        default=False,
+        description=(
+            "When True the bot points Bybit at the demo-trading API "
+            "(api-demo.bybit.com) instead of the testnet."
+        ),
+    )
 
     # --- Trading parameters (Strategy v4.5) ------------------------------
     pairs: list[str] = Field(
