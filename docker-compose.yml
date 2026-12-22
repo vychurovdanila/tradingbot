@@ -1,0 +1,22 @@
+# Portainer GitOps stack for the Makefab live Strategy v4.5 trading bot.
+# Secrets are injected from the environment (Portainer stack variables / .env);
+# never hardcode them in this file.
+services:
+  tradingbot:
+    build: .
+    image: makefab-tradingbot:latest
+    container_name: tradingbot
+    restart: unless-stopped
+    stop_grace_period: 15s
+    env_file:
+      - .env
+    environment:
+      BYBIT_API_KEY: ${BYBIT_API_KEY}
+      BYBIT_API_SECRET: ${BYBIT_API_SECRET}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_ADMIN_ID: ${TELEGRAM_ADMIN_ID}
+      DRY_RUN: ${DRY_RUN:-true}
+      TESTNET: ${TESTNET:-true}
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
