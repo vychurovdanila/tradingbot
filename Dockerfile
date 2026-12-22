@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-"""Production image for the Makefab live Strategy v4.5 trading bot."""
+# Production image for the Makefab live Strategy v4.5 trading bot.
 
 FROM python:3.11-slim
 
