@@ -8,8 +8,6 @@ services:
     container_name: tradingbot
     restart: unless-stopped
     stop_grace_period: 15s
-    env_file:
-      - .env
     environment:
       BYBIT_API_KEY: ${BYBIT_API_KEY}
       BYBIT_API_SECRET: ${BYBIT_API_SECRET}
