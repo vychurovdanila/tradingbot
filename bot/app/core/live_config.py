@@ -118,3 +118,13 @@ class LiveConfig(BaseSettings):
         min_length=1,
         description="Directory where rotated log files are written.",
     )
+
+    # --- Telegram transport (optional overrides) -------------------------
+    telegram_proxy: str | None = Field(
+        default=None,
+        description="Optional HTTP proxy URL for Telegram Bot API",
+    )
+    telegram_base_url: str = Field(
+        default="https://api.telegram.org",
+        description="Optional Telegram API base URL or reverse-proxy relay",
+    )

@@ -30,8 +30,10 @@ from bot.app.risk.manager import RiskManager
 
 __all__ = ["TelegramNotifier"]
 
-# Telegram Bot API base URL; the token is injected per request path.
-_API_BASE: Final[str] = "https://api.telegram.org/bot"
+# Suffix of the Bot API method path; the base URL and token are injected per
+# request from :class:`LiveConfig` (``telegram_base_url`` / bot token).
+_API_PATH: Final[str] = "/bot"
+
 
 # ``getUpdates`` long-poll timeout (seconds) and the transient-error backoff.
 _POLL_TIMEOUT: Final[int] = 30
@@ -75,8 +77,20 @@ class TelegramNotifier:
 
     # --- helpers ----------------------------------------------------------
     def _method_url(self, method: str) -> str:
-        """Return the fully-qualified Bot API URL for ``method``."""
-        return f"{_API_BASE}{self.config.telegram_bot_token}/{method}"
+        """Return the fully-qualified Bot API URL for ``method``.
+
+        The host is taken from :attr:`LiveConfig.telegram_base_url` so a
+        reverse-proxy relay can be used in environments where
+        ``api.telegram.org`` is unreachable.
+        """
+        base_url = self.config.telegram_base_url.rstrip("/")
+        return f"{base_url}{_API_PATH}{self.config.telegram_bot_token}/{method}"
+
+    def _request_kwargs(self) -> dict[str, Any]:
+        """Return optional ``aiohttp`` request kwargs (proxy) when configured."""
+        if self.config.telegram_proxy:
+            return {"proxy": self.config.telegram_proxy}
+        return {}
 
     async def _call(self, method: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         """POST ``payload`` to Bot API ``method``; return the JSON or ``None``.
@@ -86,7 +100,9 @@ class TelegramNotifier:
         """
         try:
             session = await self._get_session()
-            async with session.post(self._method_url(method), json=payload) as response:
+            async with session.post(
+                self._method_url(method), json=payload, **self._request_kwargs()
+            ) as response:
                 data: dict[str, Any] = await response.json(content_type=None)
                 if response.status != 200 or not data.get("ok", False):
                     logger.warning(

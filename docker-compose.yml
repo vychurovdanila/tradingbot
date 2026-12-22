@@ -16,6 +16,8 @@ services:
       DRY_RUN: ${DRY_RUN:-true}
       TESTNET: ${TESTNET:-true}
       DEMO_TRADING: ${DEMO_TRADING:-false}
+      TELEGRAM_PROXY: ${TELEGRAM_PROXY:-}
+      TELEGRAM_BASE_URL: ${TELEGRAM_BASE_URL:-https://api.telegram.org}
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs

@@ -85,14 +85,21 @@ class BybitGateway:
                 "secret": config.bybit_api_secret,
                 "defaultType": "swap",
                 "enableRateLimit": True,
-                "options": {"defaultType": "swap"},
+                "options": {
+                    "defaultType": "swap",
+                    # The demo-trading account does not expose the full
+                    # ``/v5/asset/coin/query-info`` currency catalog, so
+                    # ``load_markets`` must not try to fetch it.
+                    "fetchCurrencies": False,
+                },
             }
         )
         self.exchange.set_sandbox_mode(config.testnet)
         if config.demo_trading:
-            # Bybit demo trading is a distinct host from the testnet; CCXT's
-            # ``set_sandbox_mode`` does not cover it, so override the API URL.
-            self.exchange.urls["api"] = "https://api-demo.bybit.com"
+            # Bybit demo trading is a distinct host from the testnet. CCXT
+            # models it natively, so flip the demo-trading flag instead of
+            # hand-patching ``urls["api"]`` (which ignored other API hosts).
+            self.exchange.enable_demo_trading(True)
 
     # --- lifecycle -------------------------------------------------------
     async def close(self) -> None:
