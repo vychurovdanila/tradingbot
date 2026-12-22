@@ -1,4 +1,4 @@
-"""Unit tests for :mod:`bot.backtest.signals` (indicators & Strategy v4.2)."""
+"""Unit tests for :mod:`bot.backtest.signals` (indicators & Strategy v4.3)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ import pandas as pd
 import pytest
 
 from bot.backtest.signals import (
+    ADX_MIN,
+    ADX_PERIOD,
     BB_PERIOD,
     BB_STD_MULT,
     EMA_FAST,
@@ -205,8 +207,37 @@ def test_volume_breakout_flag() -> None:
 
 
 
+def _repeat_last(values: list[float], n: int) -> pd.Series:
+    """Return a length-``n`` series filled with the last of ``values``.
+
+    Injected ADX readings are held constant so the signal depends only on the
+    one-bar ``shift(1)`` gate rather than on a local indicator ramp.
+    """
+    return pd.Series([values[-1]] * n, dtype=float)
+
+
+def test_adx14_rises_with_trend_and_stays_flat_without_one() -> None:
+    # v4.3: Wilder ADX(14) on the 1H frame. A clean one-directional ramp is a
+    # textbook strong trend (smoothed ADX converges just under 100) while a
+    # flat market has no direction at all (ADX == 0).
+    strong = compute_indicators(flat_5m(1), ramp_hours(4 * ADX_PERIOD, step=1.0))
+    # ``hour15`` needs four 15m bars per hour: two warm-up windows + a tail.
+    flat = compute_indicators(flat_5m(1), hour15(4 * (2 * ADX_PERIOD + 4)))
+    assert strong["adx_14"].iloc[-1] > 95.0
+    assert flat["adx_14"].iloc[-1] == pytest.approx(0.0)
+    # Once warm the ADX stays above the threshold and is monotone for a ramp.
+    warm = strong["adx_14"].iloc[2 * ADX_PERIOD :]
+    assert (warm > ADX_MIN).all()
+    assert warm.is_monotonic_increasing
+    assert flat["adx_14"].fillna(0.0).iloc[2 * ADX_PERIOD :].max() < ADX_MIN
+    # The warm-up window (2 * period closed bars) stays undefined.
+    assert strong["adx_14"].iloc[: 2 * ADX_PERIOD].isna().all()
+    assert ADX_PERIOD == 14
+    assert ADX_MIN == pytest.approx(20.0)
+
+
 def signal_frame() -> pd.DataFrame:
-    # Strategy v4.2 layout: all bar conditions live on shift(1) and the signal
+    # Strategy v4.3 layout: all bar conditions live on shift(1) and the signal
     # fires on the following bar (executed at that bar's open).
     n = 60
     frame = flat_5m(n)
@@ -221,6 +252,9 @@ def signal_frame() -> pd.DataFrame:
     frame["vol_breakout"] = False
     frame["oi_buildup"] = True
     frame["funding_rate"] = 0.0
+    # v4.3: a strong ADX(14) reading (trending market) lets both directions
+    # through; the filter itself is exercised by the dedicated ADX tests.
+    frame["adx_14"] = _repeat_last([10.0, 25.0, 32.0], n)
     # Breakout bar at index 40: close above the upper band + volume expansion,
     # the prior bar (index 39) was compressed.
     frame.loc[40, ["close", "bb_upper", "bb_lower", "vol_breakout"]] = [
@@ -272,6 +306,8 @@ def test_no_lookahead_signal_uses_prior_bar_only() -> None:
         (signal_frame, 40, "ema200", 103.0),  # needs the macro uptrend filter
         # v4.2: a flat/negative EMA(200) 12-bar slope suppresses the LONG.
         (signal_frame, 40, "ema200", 96.5),
+        # v4.3: a weak ADX(14) on the closed bar suppresses the LONG.
+        (signal_frame, 40, "adx_14", ADX_MIN - 1.0),
         (short_frame, 40, "squeeze_on", False),  # prior bar must be compressed
         (short_frame, 40, "close", 99.5),  # needs a close below the lower band
         (short_frame, 40, "vol_breakout", False),  # needs the volume breakout
@@ -281,6 +317,8 @@ def test_no_lookahead_signal_uses_prior_bar_only() -> None:
         (short_frame, 40, "ema200", 96.0),  # needs the macro downtrend filter
         # v4.2: a flat/positive EMA(200) 12-bar slope suppresses the SHORT.
         (short_frame, 40, "ema200", 101.5),
+        # v4.3: a weak ADX(14) on the closed bar suppresses the SHORT.
+        (short_frame, 40, "adx_14", ADX_MIN - 1.0),
     ],
 )
 def test_filters_suppress_signal(
@@ -315,6 +353,37 @@ def test_ema200_slope_filter_blocks_counter_trend_breakouts() -> None:
     assert generate_signals(flat_down).iloc[41] == 0
 
 
+def test_adx_filter_gates_both_directions_on_closed_bar() -> None:
+    # v4.3: ADX(14) must exceed ADX_MIN on the *closed* signal bar for BOTH
+    # LONG and SHORT. The gate is measured on shift(1) values.
+    assert generate_signals(signal_frame()).iloc[41] == 1  # strong trend
+    assert generate_signals(short_frame()).iloc[41] == -1
+
+    weak_up = signal_frame()
+    weak_up.loc[40, "adx_14"] = ADX_MIN - 5.0  # directionless range
+    assert generate_signals(weak_up).iloc[41] == 0
+
+    weak_down = short_frame()
+    weak_down.loc[40, "adx_14"] = ADX_MIN - 5.0
+    assert generate_signals(weak_down).iloc[41] == 0
+
+    # Exactly at the threshold is not enough: the rule is strictly `>`.
+    at_threshold = signal_frame()
+    at_threshold.loc[40, "adx_14"] = ADX_MIN
+    assert generate_signals(at_threshold).iloc[41] == 0
+
+    # The gate reads the signal bar (index 40) only, never the execution bar,
+    # so a weak reading on bar 41 cannot retract an emitted signal.
+    strong_after = signal_frame()
+    strong_after.loc[41, "adx_14"] = 0.0
+    assert generate_signals(strong_after).iloc[41] == 1
+
+    # Undefined (warm-up / NaN) ADX readings never let a signal through.
+    nan_adx = signal_frame()
+    nan_adx.loc[40, "adx_14"] = np.nan
+    assert generate_signals(nan_adx).iloc[41] == 0
+
+
 def test_signals_flat_without_breakout_dtype_and_index() -> None:
     frame = signal_frame()
     frame.loc[40, "close"] = 100.5  # no breakout -> stays flat everywhere
@@ -329,7 +398,16 @@ def test_compute_indicators_end_to_end_runs_on_1h_frame() -> None:
     # and feeds generate_signals without raising.
     out = compute_indicators(flat_5m(60), ramp_hours(BB_PERIOD + 10, step=1.0))
     assert out["timestamp"].dtype == np.int64
-    for column in ("ema20", "ema50", "bb_upper", "bb_width", "squeeze_on", "vol_breakout"):
+    for column in (
+        "ema20",
+        "ema50",
+        "bb_upper",
+        "bb_width",
+        "squeeze_on",
+        "vol_breakout",
+        "atr_1h",
+        "adx_14",
+    ):
         assert column in out.columns
     signals = generate_signals(out)
     assert signals.dtype == np.int8

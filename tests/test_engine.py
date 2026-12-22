@@ -1,9 +1,10 @@
-"""Unit tests for :mod:`bot.backtest.engine` (Strategy v4.2 execution engine)."""
+"""Unit tests for :mod:`bot.backtest.engine` (Strategy v4.3 execution engine)."""
 
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from bot.app.core.backtest_config import BacktestConfig
 from bot.backtest import engine
@@ -13,6 +14,7 @@ from bot.backtest.engine import (
     ATR_TRAIL_MULT,
     MIN_STOP_DIST_PCT,
     TIME_STOP_BARS,
+    _effective_stop_pct,
     _position_size,
     _stop_dist_pct,
     run_backtest,
@@ -57,13 +59,50 @@ def cfg(**overrides: float) -> BacktestConfig:
 
 
 def test_position_size_hits_three_x_leverage_cap() -> None:
-    # equity * risk / stop = 1000 * 0.1 / 0.008 = 12500, capped at 3x = 3000.
+    # v4.3 fee-aware: equity * risk / (stop + 2 * fee)
+    # = 1000 * 0.1 / (0.008 + 0.0011) = 10989 -> capped at 3x = 3000.
     assert _position_size(1000.0, 0.008, cfg(risk_per_trade=0.1)) == 3000.0
 
 
 def test_position_size_uses_risk_when_below_leverage() -> None:
-    # equity * risk / stop = 1000 * 0.01 / 0.05 = 200 (< 3000 cap).
-    assert _position_size(1000.0, 0.05, cfg()) == 200.0
+    # equity * risk / (stop + 2 * fee) = 1000 * 0.01 / (0.05 + 0.0011) = 195.69.
+    size = _position_size(1000.0, 0.05, cfg())
+    assert size == pytest.approx(1000.0 * 0.01 / (0.05 + 2 * 0.00055))
+    assert size < 200.0  # strictly smaller than the fee-blind sizing
+
+
+def test_effective_stop_pct_adds_round_trip_fee() -> None:
+    # v4.3: the round-trip fee (entry + exit) is budgeted inside the risk.
+    assert _effective_stop_pct(0.02, cfg()) == pytest.approx(0.02 + 2 * 0.00055)
+    assert _effective_stop_pct(0.02, cfg(fee_slippage_per_side=0.0)) == pytest.approx(0.02)
+    assert _effective_stop_pct(0.02, cfg(fee_slippage_per_side=0.001)) == pytest.approx(0.022)
+
+
+def test_fee_aware_sizing_caps_total_sl_loss_at_one_pct(monkeypatch) -> None:
+    # v4.3: a full stop-out, fees included, may cost at most 1% of equity.
+    # atr = 3 -> stop distance 6% (above the 0.8% floor); the stop is hit the
+    # bar after entry, so the realised loss is stop + round-trip fee.
+    frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 100.0, 90.0, 94.0]
+    _inject(monkeypatch, atr=3.0, signal_at=0)
+    config = cfg()
+    result = run_backtest({"BTC": pair(frame)}, config)
+    risk_budget = config.initial_deposit * config.risk_per_trade
+
+    trade = result.trades[0]
+    assert trade.exit_reason == "SL"
+    expected_size = config.initial_deposit * config.risk_per_trade / _effective_stop_pct(
+        _stop_dist_pct(100.0, 3.0), config
+    )
+    assert trade.size_usd == pytest.approx(expected_size)
+    assert expected_size < config.initial_deposit * config.max_leverage
+    # Realised loss (stop move + entry/exit fees) stays inside the 1% budget.
+    assert trade.pnl_usd < 0.0
+    assert abs(trade.pnl_usd) <= risk_budget
+    # The exact identity (0.94 * 0.0611 == 0.057434) holds up to the second
+    # order fee term, since the exit fee is charged on the stop price.
+    assert trade.pnl_usd == pytest.approx(-risk_budget, rel=1e-3)
+    assert abs(trade.pnl_pct) * trade.size_usd == pytest.approx(risk_budget, rel=1e-3)
 
 
 def test_stop_distance_atr_with_0p8_pct_floor() -> None:
@@ -126,29 +165,30 @@ def test_stop_loss_exit(monkeypatch) -> None:
 
 
 def test_tp1_then_ratcheting_atr_trailing_stop(monkeypatch) -> None:
-    # atr = 1 -> TP1 = 103.0 (v4.2), trail = 1.5 * atr. Bar 2 spikes to 104 (TP1
-    # half out at 103, stop to breakeven 100, trail armed at 104 - 1.5 = 102.5,
-    # low held at 103). Bar 3 runs to 108, ratcheting the trailing stop to 106.5;
-    # bar 4 collapses to 106 and stops the remainder out at 106.5.
+    # atr = 1 -> TP1 = 102.5 (v4.3 2.5*ATR), trail = 2.2 * atr. Bar 2 spikes to
+    # 104 (TP1 half out at 102.5, stop to breakeven 100, trail armed at
+    # 104 - 2.2 = 101.8, low held at 102.6). Bar 3 runs to 108, ratcheting the
+    # trailing stop to 105.8; bar 4 collapses to 105 and stops the remainder out
+    # at 105.8.
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 104.0, 103.0, 103.6]
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 104.0, 102.6, 103.6]
     frame.loc[3, ["open", "high", "low", "close"]] = [103.6, 108.0, 103.0, 107.0]
-    frame.loc[4, ["open", "high", "low", "close"]] = [107.0, 107.0, 106.0, 106.0]
+    frame.loc[4, ["open", "high", "low", "close"]] = [107.0, 107.0, 105.0, 105.5]
     _inject(monkeypatch, atr=1.0, signal_at=0)
     result = run_backtest({"BTC": pair(frame)}, cfg())
 
     assert result.total_trades == 1
     trade = result.trades[0]
     assert trade.exit_reason == "TP1+TRAIL"
-    assert trade.exit_price == 106.5
+    assert trade.exit_price == pytest.approx(105.8)
     assert trade.pnl_usd > 0.0
     assert result.win_rate == 1.0
 
 
 def test_tp1_breakeven_then_ratchet_stop(monkeypatch) -> None:
-    # atr = 2 -> TP1 = 106.0 (v4.2). Bar 2 tags 107 (half out at 106, stop to
-    # breakeven 100, trail armed to 107 - 1.5*2 = 104). The same bar dips to
-    # 101.5 <= 104 and exits the remainder at 104 with the TP1+TRAIL reason.
+    # atr = 2 -> TP1 = 105.0 (v4.3 2.5*ATR). Bar 2 tags 107 (half out at 105,
+    # stop to breakeven 100, trail armed to 107 - 2.2*2 = 102.6). The same bar
+    # dips to 101.5 <= 102.6 and exits the remainder at 102.6 with TP1+TRAIL.
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
     frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 107.0, 101.5, 104.0]
     frame.loc[3, ["open", "high", "low", "close"]] = [104.0, 104.0, 103.0, 101.0]
@@ -158,18 +198,19 @@ def test_tp1_breakeven_then_ratchet_stop(monkeypatch) -> None:
     assert result.total_trades == 1
     trade = result.trades[0]
     assert trade.exit_reason == "TP1+TRAIL"
-    assert trade.exit_price == 104.0
+    assert trade.exit_price == pytest.approx(102.6)
 
 
 def test_short_tp1_then_trailing_stop(monkeypatch) -> None:
-    # SHORT at 100, atr = 1 -> TP1 = 97.0 (v4.2), trail = 1.5 * atr. Bar 2 dips
-    # to 96 (TP1 half out at 97, stop to breakeven 100, trail armed at
-    # 96 + 1.5 = 97.5). Bar 3 runs down to 92, ratcheting the trailing stop to
-    # 93.5; bar 4 rallies to 94 and stops the remainder out at 93.5 (TP1+TRAIL).
+    # SHORT at 100, atr = 1 -> TP1 = 97.5 (v4.3 2.5*ATR), trail = 2.2 * atr.
+    # Bar 2 dips to 96.5 (TP1 half out at 97.5, stop to breakeven 100, trail
+    # armed at 96.5 + 2.2 = 98.7; the high 97.4 stays below it). Bar 3 runs down
+    # to 92, ratcheting the trailing stop to 94.2; bar 4 rallies to 95 and stops
+    # the remainder out at 94.2 (TP1+TRAIL).
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
     frame.loc[2, ["open", "high", "low", "close"]] = [96.5, 97.4, 96.0, 96.4]
     frame.loc[3, ["open", "high", "low", "close"]] = [96.4, 97.0, 92.0, 92.6]
-    frame.loc[4, ["open", "high", "low", "close"]] = [92.6, 94.0, 93.0, 93.6]
+    frame.loc[4, ["open", "high", "low", "close"]] = [92.6, 95.0, 93.0, 94.6]
     _inject(monkeypatch, atr=1.0, signal_at=0, side=-1)
     result = run_backtest({"BTC": pair(frame)}, cfg())
 
@@ -177,12 +218,12 @@ def test_short_tp1_then_trailing_stop(monkeypatch) -> None:
     trade = result.trades[0]
     assert trade.side == "SHORT"
     assert trade.exit_reason == "TP1+TRAIL"
-    assert trade.exit_price == 93.5
+    assert trade.exit_price == pytest.approx(94.2)
     assert trade.pnl_usd > 0.0
 
 
 def test_breakeven_only_triggers_after_tp1(monkeypatch) -> None:
-    # v4.2: there is NO premature breakeven. atr = 1 -> stop 98, TP1 = 103.0.
+    # v4.2: there is NO premature breakeven. atr = 1 -> stop 98, TP1 = 102.5.
     # Bar 2 tags 102 without reaching TP1, so the stop stays at 98 (the old
     # 1.5*ATR = 101.5 arming is gone). Bar 3 falls back to 100 (low 99.5 > 98)
     # and bar 4 drops to 97, riding down to the original stop at 98 for a loss.
@@ -201,11 +242,11 @@ def test_breakeven_only_triggers_after_tp1(monkeypatch) -> None:
 
 
 def test_breakeven_stop_moves_to_entry_after_tp1(monkeypatch) -> None:
-    # atr = 1 -> stop 98, TP1 = 103.0. Bar 2 tags 103 (TP1 half out, stop moved
-    # to breakeven 100) then collapses to 99.5 on the same bar, exiting the
-    # remainder at 100 (TP1+BE) instead of the original stop at a loss.
+    # atr = 1 -> stop 98, TP1 = 102.5. Bar 2 tags 102.5 (TP1 half out, stop
+    # moved to breakeven 100) then collapses to 99.5 on the same bar, exiting
+    # the remainder at 100 (TP1+BE) instead of the original stop at a loss.
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 103.0, 99.5, 99.8]
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 102.5, 99.5, 99.8]
     _inject(monkeypatch, atr=1.0, signal_at=0)
     result = run_backtest({"BTC": pair(frame)}, cfg())
 
@@ -216,18 +257,18 @@ def test_breakeven_stop_moves_to_entry_after_tp1(monkeypatch) -> None:
 
 
 def test_execution_constants_match_spec() -> None:
-    # v4.2: 36-bar 1H time-stop, 2.0*ATR stop, 3.0*ATR TP1, 1.5*ATR trail,
-    # post-TP1-only breakeven, 0.8% stop floor.
+    # v4.3: 36-bar 1H time-stop, 2.0*ATR stop, 2.5*ATR TP1, 2.2*ATR trail,
+    # post-TP1-only breakeven, 0.8% stop floor, fee-aware sizing.
     assert TIME_STOP_BARS == 36
     assert ATR_STOP_MULT == 2.0
-    assert ATR_TP1_MULT == 3.0
-    assert ATR_TRAIL_MULT == 1.5
+    assert ATR_TP1_MULT == 2.5
+    assert ATR_TRAIL_MULT == 2.2
     assert MIN_STOP_DIST_PCT == 0.008
     assert not hasattr(engine, "ATR_BE_MULT")
 
 
 def test_time_stop_closes_after_36_bars(monkeypatch) -> None:
-    # atr = 1 -> TP1 = 103.0 stays far above the flat 100 bars, so neither SL
+    # atr = 1 -> TP1 = 102.5 stays far above the flat 100 bars, so neither SL
     # nor TP1 ever triggers and the position is closed by the 36-bar time-stop.
     frame = bars_1h(40, o=100.0, h=100.0, low=100.0, c=100.0)
     _inject(monkeypatch, atr=1.0, signal_at=0)
@@ -244,9 +285,9 @@ def test_time_stop_closes_after_36_bars(monkeypatch) -> None:
 
 
 def test_fee_slippage_deducted_on_entry_and_exit(monkeypatch) -> None:
-    # atr = 2 -> TP1 = 106.0 (v4.2). Bar 2 tags 107 (half out at 106.0, stop to
-    # breakeven 100, trail armed to 104) and dips to 101.5, exiting the remainder
-    # at 104. Fees are charged on entry and both exits.
+    # atr = 2 -> TP1 = 105.0 (v4.3 2.5*ATR). Bar 2 tags 107 (half out at 105.0,
+    # stop to breakeven 100, trail armed to 102.6) and dips to 101.5, exiting the
+    # remainder at 102.6. Fees are charged on entry and both exits.
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
     frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 107.0, 101.5, 104.0]
     frame.loc[3, ["open", "high", "low", "close"]] = [104.0, 104.0, 103.0, 101.0]
@@ -254,19 +295,20 @@ def test_fee_slippage_deducted_on_entry_and_exit(monkeypatch) -> None:
     result = run_backtest({"BTC": pair(frame)}, cfg())
     trade = result.trades[0]
 
-    # stop = 2.0 * 2 / 100 = 0.04.
-    size = min(1000.0 * 0.01 / 0.04, 1000.0 * 3.0)  # 250
+    # stop = 2.0 * 2 / 100 = 0.04 -> fee-aware size = 1000 * 0.01 / (0.04 + 0.0011).
+    size = 1000.0 * 0.01 / (0.04 + 2 * 0.00055)
     qty = size / 100.0
     fee = 0.00055
     half = qty * 0.5
     entry_fee = size * fee
-    exit_fee = half * 106.0 * fee + half * 104.0 * fee
-    expected = (106.0 - 100.0) * half + (104.0 - 100.0) * half - entry_fee - exit_fee
+    exit_fee = half * 105.0 * fee + half * 102.6 * fee
+    expected = (105.0 - 100.0) * half + (102.6 - 100.0) * half - entry_fee - exit_fee
 
-    assert trade.size_usd == size
-    assert trade.pnl_usd == expected
+    assert trade.exit_reason == "TP1+TRAIL"
+    assert trade.size_usd == pytest.approx(size)
+    assert trade.pnl_usd == pytest.approx(expected)
     # Fees strictly reduce PnL versus the frictionless gross.
-    gross = (106.0 - 100.0) * half + (104.0 - 100.0) * half
+    gross = (105.0 - 100.0) * half + (102.6 - 100.0) * half
     assert trade.pnl_usd < gross
 
 
