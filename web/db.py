@@ -7,13 +7,15 @@ Two collaborators live here:
   gracefully to safe empty defaults when the file or the expected tables are
   absent, so the portal never crashes on a fresh deployment.
 * :class:`WebUserStore` — the portal-owned read/write store for Telegram users
-  (subscription expiry, deposit and per-user risk settings).
+  (subscription expiry, deposit and per-user risk settings) plus the one-time
+  login tokens backing the Telegram bot deep-link flow.
 
 Both use the stdlib :mod:`sqlite3` module only (``AGENTS.md``).
 """
 
 from __future__ import annotations
 
+import secrets
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -44,6 +46,7 @@ _EMPTY_SUMMARY: Final[dict[str, Any]] = {
     "win_rate": 0.0,
     "profit_factor": 0.0,
     "total_trades": 0,
+    "has_live_trades": False,
 }
 
 
@@ -85,8 +88,10 @@ class BotStatsReader:
     def get_summary(self) -> dict[str, Any]:
         """Return aggregate performance metrics for the portal dashboard.
 
-        Keys: ``equity``, ``net_pnl``, ``win_rate``, ``profit_factor`` and
-        ``total_trades``. Missing tables or an absent database yield the safe
+        Keys: ``equity``, ``net_pnl``, ``win_rate``, ``profit_factor``,
+        ``total_trades`` and ``has_live_trades`` (``True`` once at least one
+        closed trade exists, so templates can show verified OOS benchmarks
+        until then). Missing tables or an absent database yield the safe
         empty defaults in :data:`_EMPTY_SUMMARY`.
         """
         summary: dict[str, Any] = dict(_EMPTY_SUMMARY)
@@ -101,6 +106,7 @@ class BotStatsReader:
             if trades:
                 summary.update(self._aggregate_trades(trades))
             summary["total_trades"] = len(trades)
+            summary["has_live_trades"] = bool(trades)
         finally:
             conn.close()
         return summary
@@ -251,13 +257,41 @@ _USER_COLUMNS: Final[tuple[str, ...]] = (
     "created_at",
 )
 
+# One-time login tokens for the Telegram bot deep-link flow
+# (``GET /login/telegram`` -> ``t.me/<bot>?start=login_<token>`` ->
+# ``GET /auth/magic?token=...``). A token starts unbound, is completed by the
+# bot with the sender's profile and is consumed (deleted) on first redemption.
+_LOGIN_TOKENS_TABLE: Final[str] = "login_tokens"
+_CREATE_LOGIN_TOKENS_SQL: Final[str] = f"""
+CREATE TABLE IF NOT EXISTS {_LOGIN_TOKENS_TABLE} (
+    token TEXT PRIMARY KEY,
+    telegram_id INTEGER,
+    username TEXT,
+    first_name TEXT,
+    expires_at TEXT
+)
+"""
+
+# Columns returned by :meth:`WebUserStore.consume_login_token`.
+_LOGIN_TOKEN_COLUMNS: Final[tuple[str, ...]] = (
+    "token",
+    "telegram_id",
+    "username",
+    "first_name",
+    "expires_at",
+)
+
+# Default validity of a login token (minutes).
+_DEFAULT_LOGIN_TTL_MINUTES: Final[int] = 15
+
 
 class WebUserStore:
     """Portal-owned read/write store for Telegram users.
 
-    The store owns a single SQLite connection and creates the ``users`` table
-    on first use. ``telegram_id`` is the primary key; ``sub_expires_at`` is an
-    ISO-8601 UTC string (``None`` means no active subscription).
+    The store owns a single SQLite connection and creates the ``users`` and
+    ``login_tokens`` tables on first use. ``telegram_id`` is the primary key of
+    ``users``; ``sub_expires_at`` is an ISO-8601 UTC string (``None`` means no
+    active subscription).
     """
 
     def __init__(self, db_path: str) -> None:
@@ -268,6 +302,7 @@ class WebUserStore:
         self._conn = sqlite3.connect(str(path))
         self._conn.row_factory = sqlite3.Row
         self._conn.execute(_CREATE_USERS_SQL)
+        self._conn.execute(_CREATE_LOGIN_TOKENS_SQL)
         self._conn.commit()
 
     # --- lifecycle -------------------------------------------------------
@@ -389,3 +424,102 @@ class WebUserStore:
             "ORDER BY created_at ASC, telegram_id ASC"
         )
         return [dict(row) for row in cursor.fetchall()]
+
+    # --- one-time login tokens -------------------------------------------
+    def create_login_token(self, ttl_minutes: int = _DEFAULT_LOGIN_TTL_MINUTES) -> str:
+        """Create and store an unbound one-time login token; return it.
+
+        The token is a URL-safe random string valid for ``ttl_minutes`` from
+        now (UTC, ISO-8601 ``expires_at``). It starts with no Telegram identity
+        attached: the bot later completes it via :meth:`complete_login_token`
+        and the portal redeems it once via :meth:`consume_login_token`.
+        """
+        token = secrets.token_urlsafe(24)
+        expires_at = (
+            datetime.now(UTC) + timedelta(minutes=int(ttl_minutes))
+        ).isoformat()
+        self._conn.execute(
+            f"INSERT INTO {_LOGIN_TOKENS_TABLE} (token, expires_at) VALUES (?, ?)",
+            (token, expires_at),
+        )
+        self._conn.commit()
+        return token
+
+    def complete_login_token(
+        self,
+        token: str,
+        telegram_id: int,
+        username: str | None,
+        first_name: str | None,
+    ) -> bool:
+        """Bind a Telegram identity to a pending, unexpired ``token``.
+
+        Called by the bot when it receives ``/start login_<token>`` from a
+        user. Returns ``True`` only when the token exists, is still unbound
+        (``telegram_id IS NULL``) and has not expired; otherwise ``False`` and
+        the token is left untouched.
+        """
+        if not token:
+            return False
+        cursor = self._conn.execute(
+            f"""
+            UPDATE {_LOGIN_TOKENS_TABLE}
+               SET telegram_id = ?, username = ?, first_name = ?
+             WHERE token = ?
+               AND telegram_id IS NULL
+               AND expires_at > ?
+            """,
+            (
+                int(telegram_id),
+                username,
+                first_name,
+                str(token),
+                datetime.now(UTC).isoformat(),
+            ),
+        )
+        self._conn.commit()
+        return cursor.rowcount > 0
+
+    def consume_login_token(self, token: str) -> dict[str, Any] | None:
+        """Redeem ``token`` once and return its bound identity, or ``None``.
+
+        The token is deleted atomically on redemption, so it can never be
+        replayed. Returns ``None`` when the token is missing, has already been
+        consumed, has expired, or was never completed by the bot
+        (``telegram_id`` is ``NULL``).
+        """
+        if not token:
+            return None
+        cursor = self._conn.execute(
+            f"SELECT {', '.join(_LOGIN_TOKEN_COLUMNS)} FROM {_LOGIN_TOKENS_TABLE} "
+            "WHERE token = ?",
+            (str(token),),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        record = dict(row)
+        # Consume before validating: a single redemption attempt always burns
+        # the token, preventing brute-force replays of stale/expired tokens.
+        self._conn.execute(
+            f"DELETE FROM {_LOGIN_TOKENS_TABLE} WHERE token = ?", (str(token),)
+        )
+        self._conn.commit()
+        if record.get("telegram_id") is None:
+            return None
+        if not self._login_token_is_fresh(record.get("expires_at")):
+            return None
+        return record
+
+    @staticmethod
+    def _login_token_is_fresh(expires_at: Any) -> bool:
+        """Return ``True`` when ISO-8601 ``expires_at`` is still in the future."""
+        if not expires_at:
+            return False
+        try:
+            parsed = datetime.fromisoformat(str(expires_at))
+        except ValueError:
+            return False
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed >= datetime.now(UTC)

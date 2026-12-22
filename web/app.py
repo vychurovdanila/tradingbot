@@ -1,7 +1,8 @@
 """FastAPI application factory for the ``botbybit.ru`` portal.
 
 Exposes the public landing page, the Telegram Login Widget callback, the
-subscriber cabinet and the admin terminal. All data is read from the live bot's
+Telegram bot deep-link login flow (``/login/telegram`` -> ``/auth/magic``),
+the subscriber cabinet and the admin terminal. All data is read from the live bot's
 SQLite state through :class:`web.db.BotStatsReader` (read-only) and portal users
 are managed via :class:`web.db.WebUserStore`. Sessions are signed ``HttpOnly``
 cookies built on :mod:`web.auth` (``AGENTS.md``).
@@ -250,6 +251,52 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                 plans=_PLANS,
             ),
         )
+
+    # --- Telegram bot deep-link login -------------------------------------
+    @app.get("/login/telegram")
+    def login_telegram(request: Request) -> RedirectResponse:
+        """Start the reliable Telegram bot deep-link login flow.
+
+        Creates a one-time login token and redirects the browser to
+        ``https://t.me/<bot>?start=login_<token>``. Works in Russia even when
+        the ``telegram.org`` Login Widget JS is blocked: the user simply opens
+        the installed Telegram app via the ``t.me`` link and taps "Start".
+        """
+        cfg = _get_config(request)
+        with _open_store(request) as store:
+            token = store.create_login_token()
+        url = f"https://t.me/{cfg.telegram_bot_username}?start=login_{token}"
+        return RedirectResponse(url=url, status_code=302)
+
+    @app.get("/auth/magic")
+    def auth_magic(request: Request) -> RedirectResponse:
+        """Complete the deep-link login: consume the token and set a session.
+
+        The token must have been completed by the bot (``/start login_<token>``)
+        and not expired. On success the user is upserted, a signed session
+        cookie is set and the browser is redirected to ``/admin`` (for the
+        configured admin) or ``/cabinet``. Missing, unknown, consumed, expired
+        or uncompleted tokens yield ``403``.
+        """
+        cfg = _get_config(request)
+        token = (request.query_params.get("token") or "").strip()
+        if not token:
+            raise HTTPException(status_code=400, detail="Missing login token")
+
+        with _open_store(request) as store:
+            record = store.consume_login_token(token)
+            if record is None:
+                raise HTTPException(status_code=403, detail="Invalid or expired login token")
+            telegram_id = int(record["telegram_id"])
+            user = store.upsert_user(
+                telegram_id,
+                username=record.get("username"),
+                first_name=record.get("first_name"),
+            )
+        target = "/admin" if telegram_id == cfg.telegram_admin_id else "/cabinet"
+        response = RedirectResponse(url=target, status_code=302)
+        _set_session_cookie(response, cfg, int(user["telegram_id"]))
+        return response
 
     # --- Telegram Login Widget callback -----------------------------------
     @app.get("/auth/telegram")

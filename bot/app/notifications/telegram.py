@@ -11,6 +11,10 @@ surface minimal (no ``python-telegram-bot``). It provides two capabilities:
   that accepts control commands *strictly* from
   :attr:`bot.app.core.live_config.LiveConfig.telegram_admin_id` (``/status``,
   ``/pause``, ``/resume``, ``/kill``).
+* Deep-link login for ``botbybit.ru`` — ``/start login_<token>`` is accepted
+  from *any* user, completes the one-time token in the portal's
+  :class:`web.db.WebUserStore` and replies with an inline button opening
+  ``https://botbybit.ru/auth/magic?token=<token>``.
 
 Russian text is used for all user-facing Telegram messages; code, comments and
 log lines stay in English (see ``AGENTS.md``).
@@ -19,6 +23,7 @@ log lines stay in English (see ``AGENTS.md``).
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Final
 
@@ -27,6 +32,7 @@ from loguru import logger
 
 from bot.app.core.live_config import LiveConfig
 from bot.app.risk.manager import RiskManager
+from web.db import WebUserStore
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle guard (runner imports us)
     from bot.app.execution.runner import LiveRunner
@@ -36,6 +42,13 @@ __all__ = ["TelegramNotifier"]
 # Suffix of the Bot API method path; the base URL and token are injected per
 # request from :class:`LiveConfig` (``telegram_base_url`` / bot token).
 _API_PATH: Final[str] = "/bot"
+
+# Public origin of the ``botbybit.ru`` portal used for the deep-link login
+# button after ``/start login_<token>``. Overridable via ``WEB_SITE_URL``.
+_DEFAULT_SITE_URL: Final[str] = "https://botbybit.ru"
+
+# Prefix of the Telegram deep-link payload (``t.me/<bot>?start=login_<token>``).
+_LOGIN_DEEPLINK_PREFIX: Final[str] = "login_"
 
 
 # ``getUpdates`` long-poll timeout (seconds) and the transient-error backoff.
@@ -204,6 +217,117 @@ class TelegramNotifier:
             {"callback_query_id": callback_id, "text": text},
         )
 
+    # --- deep-link login (botbybit.ru) ------------------------------------
+    @staticmethod
+    def _login_token_from_text(text: str) -> str | None:
+        """Return the token from a ``/start login_<token>`` message, else ``None``.
+
+        Accepts ``/start login_<token>`` and ``/start@<bot> login_<token>``
+        (case-insensitive command, ``@bot`` suffix stripped). Returns ``None``
+        for every other message, including a bare ``/start`` and an empty
+        payload after the ``login_`` prefix.
+        """
+        parts = text.split(maxsplit=1)
+        if len(parts) != 2:
+            return None
+        if parts[0].split("@")[0].lower() != "/start":
+            return None
+        payload = parts[1].strip()
+        if not payload.startswith(_LOGIN_DEEPLINK_PREFIX):
+            return None
+        token = payload[len(_LOGIN_DEEPLINK_PREFIX) :].strip()
+        return token or None
+
+    def _web_db_path(self) -> str:
+        """Return the portal SQLite path used to complete login tokens."""
+        return os.getenv("WEB_DB_PATH", "/app/data/web/users.db")
+
+    def _site_url(self) -> str:
+        """Return the public portal origin (``WEB_SITE_URL`` or botbybit.ru)."""
+        return os.getenv("WEB_SITE_URL", _DEFAULT_SITE_URL).rstrip("/")
+
+    async def _send_login_button(self, chat_id: int, token: str) -> None:
+        """Reply with the inline button opening ``/auth/magic?token=<token>``.
+
+        Sent to the requesting user's ``chat_id`` (not the admin) as the final
+        step of the deep-link login. Never raises: failures are only logged.
+        """
+        url = f"{self._site_url()}/auth/magic?token={token}"
+        if self.config.dry_run:
+            logger.info("DRY_RUN telegram login button to {}: {}", chat_id, url)
+            return
+        await self._call(
+            "sendMessage",
+            {
+                "chat_id": chat_id,
+                "text": (
+                    "✅ <b>Вход подтверждён.</b>\n"
+                    "Нажмите кнопку ниже, чтобы открыть личный кабинет botbybit.ru."
+                ),
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+                "reply_markup": {
+                    "inline_keyboard": [
+                        [{"text": "🔐 Войти в кабинет botbybit.ru", "url": url}]
+                    ]
+                },
+            },
+        )
+
+    async def _handle_login_start(
+        self,
+        token: str,
+        chat_id: int,
+        sender: dict[str, Any],
+    ) -> None:
+        """Complete ``token`` for any Telegram user and reply with a login button.
+
+        Writes the sender's ``chat_id``, ``username`` and ``first_name`` into
+        the portal's :class:`WebUserStore`, then sends the inline button
+        linking to ``https://botbybit.ru/auth/magic?token=<token>``. Available
+        to every user (not only the admin). Unknown or expired tokens are
+        rejected with a short Russian hint.
+        """
+        store = WebUserStore(self._web_db_path())
+        try:
+            telegram_id = sender.get("id")
+            if telegram_id is None:
+                telegram_id = chat_id
+            username = sender.get("username")
+            first_name = sender.get("first_name")
+            completed = store.complete_login_token(
+                token,
+                int(telegram_id),
+                str(username) if username is not None else None,
+                str(first_name) if first_name is not None else None,
+            )
+        finally:
+            store.close()
+
+        if not completed:
+            logger.warning(
+                "telegram: login token rejected for chat {} (unknown or expired)",
+                chat_id,
+            )
+            if self.config.dry_run:
+                logger.info("DRY_RUN telegram login rejection to {}", chat_id)
+                return
+            await self._call(
+                "sendMessage",
+                {
+                    "chat_id": chat_id,
+                    "text": (
+                        "⚠️ Ссылка для входа устарела или недействительна.\n"
+                        "Откройте страницу входа на botbybit.ru и повторите попытку."
+                    ),
+                    "parse_mode": "HTML",
+                    "disable_web_page_preview": True,
+                },
+            )
+            return
+
+        await self._send_login_button(chat_id, token)
+
     # --- command polling --------------------------------------------------
     async def poll_commands(
         self,
@@ -279,7 +403,12 @@ class TelegramNotifier:
         on_kill: Callable[[], Awaitable[None]],
         runner: LiveRunner | None = None,
     ) -> None:
-        """Dispatch a single update if it is an authorised admin command."""
+        """Dispatch a single update.
+
+        Handles ``callback_query`` updates, the deep-link login
+        ``/start login_<token>`` from any user, and admin control commands
+        from :attr:`LiveConfig.telegram_admin_id` only.
+        """
         callback = update.get("callback_query")
         if callback is not None:
             await self._handle_callback(callback, runner, on_kill)
@@ -287,8 +416,17 @@ class TelegramNotifier:
 
         message = update.get("message") or {}
         chat = message.get("chat") or {}
+        sender = message.get("from") or {}
         sender_id = chat.get("id")
         text = (message.get("text") or "").strip()
+
+        # Deep-link login: ``/start login_<token>`` is accepted from ANY user
+        # (not just the admin) so subscribers can sign in to botbybit.ru.
+        login_token = self._login_token_from_text(text)
+        if login_token is not None and sender_id is not None:
+            await self._handle_login_start(login_token, int(sender_id), sender)
+            return
+
         if sender_id != self.config.telegram_admin_id:
             logger.warning(
                 "telegram: ignoring command from unauthorised chat {}", sender_id

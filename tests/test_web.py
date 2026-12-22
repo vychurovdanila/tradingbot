@@ -1,10 +1,12 @@
 """Tests for the ``botbybit.ru`` FastAPI portal (:mod:`web.app`).
 
 Covers the health probe, the public landing page, the Telegram Login Widget
-callback (valid vs tampered signature), the subscriber cabinet access/settings
-flow, and the admin access control (``403`` for non-admins, grant flow for the
-configured admin). The live bot database is never touched: each test builds an
-isolated :class:`WebConfig` pointing at temporary SQLite files.
+callback (valid vs tampered signature), the Telegram bot deep-link login
+(``/login/telegram`` -> ``/auth/magic``), the subscriber cabinet
+access/settings flow, and the admin access control (``403`` for non-admins,
+grant flow for the configured admin). The live bot database is never touched:
+each test builds an isolated :class:`WebConfig` pointing at temporary SQLite
+files.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from fastapi.testclient import TestClient
 
 from web.app import create_app
 from web.config import WebConfig
-from web.db import WebUserStore
+from web.db import BotStatsReader, WebUserStore
 
 _BOT_TOKEN = "test-bot-token"
 _SESSION_SECRET = "test-session-secret"
@@ -141,6 +143,127 @@ def test_logout_clears_session(client: TestClient) -> None:
     response = client.get("/logout", follow_redirects=False)
     assert response.status_code == 302
     assert response.headers["location"] == "/"
+
+
+# --- Telegram bot deep-link login -----------------------------------------
+
+
+def test_login_telegram_redirects_to_bot_deeplink(
+    config: WebConfig, client: TestClient
+) -> None:
+    """``GET /login/telegram`` redirects to ``t.me/<bot>?start=login_<token>``."""
+    response = client.get("/login/telegram", follow_redirects=False)
+    assert response.status_code == 302
+    location = response.headers["location"]
+    assert location.startswith(
+        f"https://t.me/{config.telegram_bot_username}?start=login_"
+    )
+    token = location.rsplit("login_", 1)[1]
+    assert token
+
+    # The pending token must exist in the portal store, unbound yet.
+    store = WebUserStore(config.web_db_path)
+    try:
+        assert store.consume_login_token(token) is None
+    finally:
+        store.close()
+
+
+def test_login_token_lifecycle_and_magic_redirect(
+    config: WebConfig, client: TestClient
+) -> None:
+    """``create_login_token`` -> ``complete_login_token`` -> ``/auth/magic``."""
+    store = WebUserStore(config.web_db_path)
+    try:
+        token = store.create_login_token()
+        assert store.complete_login_token(token, _USER_ID, "tester", "Tester") is True
+        # A second completion must fail: the token is already bound.
+        assert store.complete_login_token(token, _ADMIN_ID, "admin", "Admin") is False
+    finally:
+        store.close()
+
+    response = client.get("/auth/magic", params={"token": token}, follow_redirects=False)
+    assert response.status_code == 302
+    assert response.headers["location"] == "/cabinet"
+    assert "session" in response.cookies
+
+    # The token is single-use: a replay is rejected.
+    replay = client.get("/auth/magic", params={"token": token}, follow_redirects=False)
+    assert replay.status_code == 403
+
+    # The user was upserted with the profile captured by the bot.
+    store = WebUserStore(config.web_db_path)
+    try:
+        user = store.get_user(_USER_ID)
+    finally:
+        store.close()
+    assert user is not None
+    assert user["username"] == "tester"
+    assert user["first_name"] == "Tester"
+
+
+def test_auth_magic_admin_redirects_to_admin(
+    config: WebConfig, client: TestClient
+) -> None:
+    """The configured admin completing a deep-link token lands on ``/admin``."""
+    store = WebUserStore(config.web_db_path)
+    try:
+        token = store.create_login_token()
+        assert store.complete_login_token(token, _ADMIN_ID, "admin", "Admin") is True
+    finally:
+        store.close()
+
+    response = client.get("/auth/magic", params={"token": token}, follow_redirects=False)
+    assert response.status_code == 302
+    assert response.headers["location"] == "/admin"
+    assert "session" in response.cookies
+
+
+def test_auth_magic_rejects_unknown_and_uncompleted_tokens(
+    config: WebConfig, client: TestClient
+) -> None:
+    """Unknown, missing and uncompleted tokens never start a session."""
+    missing = client.get("/auth/magic", follow_redirects=False)
+    assert missing.status_code == 400
+    assert "session" not in missing.cookies
+
+    unknown = client.get(
+        "/auth/magic", params={"token": "not-a-real-token"}, follow_redirects=False
+    )
+    assert unknown.status_code == 403
+    assert "session" not in unknown.cookies
+
+    store = WebUserStore(config.web_db_path)
+    try:
+        pending = store.create_login_token()
+    finally:
+        store.close()
+    uncompleted = client.get(
+        "/auth/magic", params={"token": pending}, follow_redirects=False
+    )
+    assert uncompleted.status_code == 403
+    assert "session" not in uncompleted.cookies
+
+
+def test_login_token_expiry_is_rejected(config: WebConfig, client: TestClient) -> None:
+    """An expired token cannot be completed by the bot or redeemed."""
+    store = WebUserStore(config.web_db_path)
+    try:
+        token = store.create_login_token(ttl_minutes=-1)
+        assert store.complete_login_token(token, _USER_ID, "tester", "Tester") is False
+    finally:
+        store.close()
+
+    response = client.get("/auth/magic", params={"token": token}, follow_redirects=False)
+    assert response.status_code == 403
+    assert "session" not in response.cookies
+
+
+def test_summary_reports_has_live_trades_false_without_db(config: WebConfig) -> None:
+    """The dashboard summary flags ``has_live_trades=False`` when no DB exists."""
+    summary = BotStatsReader(config.bot_db_path).get_summary()
+    assert summary["has_live_trades"] is False
+    assert summary["total_trades"] == 0
 
 
 # --- cabinet --------------------------------------------------------------
