@@ -29,6 +29,7 @@ from loguru import logger
 from bot.app.core.live_config import LiveConfig
 from bot.app.exchange.bybit_gateway import BybitGateway
 from bot.app.execution.runner import LiveRunner
+from bot.app.notifications.news_guard import NewsRiskGuard, format_alert_ru
 from bot.app.notifications.telegram import TelegramNotifier
 from bot.app.risk.manager import RiskManager
 
@@ -48,6 +49,9 @@ _LOG_FORMAT: Final[str] = (
 
 # Scheduler offset (seconds) past the closed 1H boundary; aligns with ``:00:05``.
 _HOUR_TICK_OFFSET_SECONDS: Final[int] = 5
+
+# Background news-risk poll cadence (seconds); 10 minutes per the task spec.
+_NEWS_POLL_INTERVAL_SECONDS: Final[int] = 600
 
 
 def configure_logging(config: LiveConfig) -> None:
@@ -104,6 +108,33 @@ async def _hourly_scheduler(runner: LiveRunner) -> None:
             await runner.run_hourly_cycle()
         except Exception as exc:  # noqa: BLE001 - a bad cycle must not kill the scheduler
             logger.exception("scheduler: hourly cycle failed: {}", exc)
+
+
+async def _news_watcher(news_guard: NewsRiskGuard, notifier: TelegramNotifier) -> None:
+    """Poll the news guard every :data:`_NEWS_POLL_INTERVAL_SECONDS` and alert.
+
+    The first poll runs after one interval (not on startup) so a fresh deploy
+    does not immediately re-alert headlines already seen by a previous run. Each
+    deduplicated :class:`~bot.app.notifications.news_guard.NewsAlert` is rendered
+    to Russian HTML and pushed with action buttons via
+    :meth:`TelegramNotifier.send_news_alert`. Feed errors are logged and never
+    terminate the loop; :class:`asyncio.CancelledError` is re-raised so shutdown
+    works.
+    """
+    logger.info(
+        "news watcher: started (interval={}s)", _NEWS_POLL_INTERVAL_SECONDS
+    )
+    while True:
+        await asyncio.sleep(_NEWS_POLL_INTERVAL_SECONDS)
+        try:
+            alerts = await news_guard.poll_once()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - a feed outage must not kill the loop
+            logger.exception("news watcher: poll failed: {}", exc)
+            continue
+        for alert in alerts:
+            await notifier.send_news_alert(format_alert_ru(alert))
 
 
 def _mode_label(config: LiveConfig) -> tuple[str, str]:
@@ -191,6 +222,7 @@ async def _run_stack() -> None:
     risk_manager = RiskManager(config)
     telegram = TelegramNotifier(config)
     runner = LiveRunner(config, gateway, risk_manager, telegram)
+    news_guard = NewsRiskGuard(config)
 
     stop_event = _install_signal_handlers()
     tasks: list[asyncio.Task[Any]] = []
@@ -202,13 +234,17 @@ async def _run_stack() -> None:
         tasks = [
             asyncio.create_task(
                 telegram.poll_commands(
-                    risk_manager, runner.status_text, runner.emergency_kill
+                    risk_manager, runner.status_text, runner.emergency_kill, runner
                 ),
                 name="telegram-poll",
             ),
             asyncio.create_task(
                 _hourly_scheduler(runner),
                 name="hourly-scheduler",
+            ),
+            asyncio.create_task(
+                _news_watcher(news_guard, telegram),
+                name="news-watcher",
             ),
         ]
         await _wait_for_stop(tasks, stop_event)
@@ -221,6 +257,7 @@ async def _run_stack() -> None:
 
         await telegram.send_message(_shutdown_alert(config))
         await gateway.close()
+        await news_guard.close()
         await telegram.close()
         runner.close()
         logger.info("shutdown: complete")

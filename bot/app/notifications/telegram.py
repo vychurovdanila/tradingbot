@@ -20,13 +20,16 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 import aiohttp
 from loguru import logger
 
 from bot.app.core.live_config import LiveConfig
 from bot.app.risk.manager import RiskManager
+
+if TYPE_CHECKING:  # pragma: no cover - import cycle guard (runner imports us)
+    from bot.app.execution.runner import LiveRunner
 
 __all__ = ["TelegramNotifier"]
 
@@ -47,6 +50,20 @@ _POLL_BACKOFF_SECONDS: Final[float] = 5.0
 # client never aborts a legitimate long poll before Telegram replies, while still
 # staying under the ``25`` s Vercel Edge proxy limit.
 _HTTP_TIMEOUT: Final[int] = 60
+
+# Inline action keyboard attached to every news-risk alert. Button captions are
+# Russian (user-facing) while ``callback_data`` stays English/stable. The layout
+# is two rows: [pause, kill] then [ignore], so the destructive action never sits
+# next to the safe "ignore" tap.
+_NEWS_ACTION_KEYBOARD: Final[list[list[dict[str, str]]]] = [
+    [
+        {"text": "⏸ Пауза 2ч", "callback_data": "news_pause_2h"},
+        {"text": "🚨 Закрыть всё", "callback_data": "news_kill_all"},
+    ],
+    [
+        {"text": "✅ Игнорировать", "callback_data": "news_ignore"},
+    ],
+]
 
 
 class TelegramNotifier:
@@ -150,12 +167,50 @@ class TelegramNotifier:
             },
         )
 
+    async def send_news_alert(self, text: str) -> None:
+        """Send a Russian news-risk alert with inline action buttons.
+
+        Attaches :data:`_NEWS_ACTION_KEYBOARD` so the admin can pause, kill all
+        or ignore the alert with a single tap (handled in
+        :meth:`poll_commands`). Never raises: failures are only logged.
+        """
+        if self.config.dry_run:
+            logger.info(
+                "DRY_RUN telegram news alert to admin {}: {}",
+                self.config.telegram_admin_id,
+                text,
+            )
+            return
+        await self._call(
+            "sendMessage",
+            {
+                "chat_id": self.config.telegram_admin_id,
+                "text": text,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+                "reply_markup": {"inline_keyboard": _NEWS_ACTION_KEYBOARD},
+            },
+        )
+
+    async def _answer_callback(self, callback_id: str, text: str) -> None:
+        """Acknowledge an inline-button callback (dismisses the spinner)."""
+        if self.config.dry_run:
+            logger.info(
+                "DRY_RUN telegram callback answer {}: {}", callback_id, text
+            )
+            return
+        await self._call(
+            "answerCallbackQuery",
+            {"callback_query_id": callback_id, "text": text},
+        )
+
     # --- command polling --------------------------------------------------
     async def poll_commands(
         self,
         risk_manager: RiskManager,
         status_provider: Callable[[], str],
         on_kill: Callable[[], Awaitable[None]],
+        runner: LiveRunner | None = None,
     ) -> None:
         """Long-poll ``getUpdates`` and dispatch admin control commands.
 
@@ -167,6 +222,9 @@ class TelegramNotifier:
         * ``/pause``  — sets ``risk_manager.paused = True``.
         * ``/resume`` — sets ``risk_manager.paused = False``.
         * ``/kill``   — sets ``risk_manager.killed = True`` and awaits ``on_kill``.
+
+        Inline-button ``callback_query`` updates from the news alert are also
+        dispatched when ``runner`` is supplied (pause 2h / close all / ignore).
 
         The loop runs forever until cancelled; transient API errors log a warning
         and back off for :data:`_POLL_BACKOFF_SECONDS` instead of terminating,
@@ -184,7 +242,7 @@ class TelegramNotifier:
                     continue
                 for update in updates:
                     await self._handle_update(
-                        update, risk_manager, status_provider, on_kill
+                        update, risk_manager, status_provider, on_kill, runner
                     )
             except asyncio.CancelledError:
                 raise
@@ -203,7 +261,7 @@ class TelegramNotifier:
             {
                 "offset": self._offset,
                 "timeout": _POLL_TIMEOUT,
-                "allowed_updates": ["message"],
+                "allowed_updates": ["message", "callback_query"],
             },
         )
         if result is None:
@@ -219,8 +277,14 @@ class TelegramNotifier:
         risk_manager: RiskManager,
         status_provider: Callable[[], str],
         on_kill: Callable[[], Awaitable[None]],
+        runner: LiveRunner | None = None,
     ) -> None:
         """Dispatch a single update if it is an authorised admin command."""
+        callback = update.get("callback_query")
+        if callback is not None:
+            await self._handle_callback(callback, runner, on_kill)
+            return
+
         message = update.get("message") or {}
         chat = message.get("chat") or {}
         sender_id = chat.get("id")
@@ -250,3 +314,61 @@ class TelegramNotifier:
             await self.send_message(
                 "Неизвестная команда. Доступно: /status, /pause, /resume, /kill"
             )
+
+    async def _handle_callback(
+        self,
+        callback: dict[str, Any],
+        runner: LiveRunner | None,
+        on_kill: Callable[[], Awaitable[None]],
+    ) -> None:
+        """Dispatch an authorised inline-button ``callback_query`` from a news alert.
+
+        Only callbacks sent by :attr:`LiveConfig.telegram_admin_id` are honoured.
+        Recognised ``callback_data`` values:
+
+        * ``news_pause_2h`` — pause trading for two hours via ``runner`` and confirm.
+        * ``news_kill_all`` — close every position via ``runner`` (or ``on_kill``).
+        * ``news_ignore``   — acknowledge and continue trading.
+        """
+        data = str(callback.get("data") or "")
+        callback_id = str(callback.get("id") or "")
+        sender = callback.get("from") or {}
+        message = callback.get("message") or {}
+        chat = message.get("chat") or {}
+        sender_id = sender.get("id")
+        if sender_id is None:
+            sender_id = chat.get("id")
+        if sender_id != self.config.telegram_admin_id:
+            logger.warning(
+                "telegram: ignoring callback {} from unauthorised chat {}",
+                data,
+                sender_id,
+            )
+            return
+
+        if data == "news_pause_2h":
+            if runner is not None:
+                resume_at = await runner.pause_for_hours(2.0)
+                await self._answer_callback(callback_id, "⏸ Пауза на 2 часа")
+                await self.send_message(
+                    "⏸ <b>Торговля приостановлена на 2 часа.</b>\n"
+                    f"Авто-возобновление: {resume_at:%Y-%m-%d %H:%M} UTC"
+                )
+            else:  # pragma: no cover - runner is always wired in production
+                await self._answer_callback(callback_id, "⏸ Пауза недоступна")
+        elif data == "news_kill_all":
+            if runner is not None:
+                await runner.kill_all()
+            else:  # pragma: no cover - runner is always wired in production
+                await on_kill()
+            await self._answer_callback(callback_id, "🚨 Закрываю все позиции")
+            await self.send_message(
+                "🚨 <b>Закрываю все позиции по команде новостей.</b>"
+            )
+        elif data == "news_ignore":
+            await self._answer_callback(
+                callback_id, "✅ Игнорировано, торговля продолжается"
+            )
+        else:
+            logger.warning("telegram: unknown callback data {}", data)
+            await self._answer_callback(callback_id, "Неизвестное действие.")

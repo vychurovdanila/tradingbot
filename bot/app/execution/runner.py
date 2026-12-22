@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
@@ -147,6 +147,10 @@ class LiveRunner:
         self.notifier = notifier
         self._positions: dict[str, OpenPosition] = {}
         self._conn: sqlite3.Connection | None = None
+        # Timed pause state (news guard): ``paused`` mirrors ``risk_manager.paused``
+        # so a scheduled auto-resume can be driven from the hourly cycle itself.
+        self.paused: bool = False
+        self.pause_until: datetime | None = None
         self._init_db()
 
     # --- persistence ------------------------------------------------------
@@ -191,6 +195,42 @@ class LiveRunner:
             self._conn.close()
             self._conn = None
 
+    # --- control (news guard) ---------------------------------------------
+    async def pause_for_hours(self, hours: float) -> datetime:
+        """Pause trading for ``hours`` and return the scheduled resume time.
+
+        Sets both the runner's :attr:`paused` / :attr:`pause_until` state and the
+        risk manager's ``paused`` flag so :meth:`RiskManager.can_open_trade`
+        blocks every new entry until :meth:`_maybe_auto_resume` clears it.
+        """
+        now_utc = datetime.now(UTC)
+        self.pause_until = now_utc + timedelta(hours=hours)
+        self.paused = True
+        self.risk_manager.paused = True
+        logger.info(
+            "control: trading paused for {}h until {} (UTC)",
+            hours,
+            self.pause_until.isoformat(),
+        )
+        return self.pause_until
+
+    async def kill_all(self) -> None:
+        """Close every tracked open position at market (news guard kill).
+
+        Thin, explicitly-named wrapper around :meth:`emergency_kill` so the
+        Telegram inline action and the ``/kill`` command share one code path.
+        """
+        logger.info("control: kill_all requested")
+        await self.emergency_kill()
+
+    def _maybe_auto_resume(self, now_utc: datetime) -> None:
+        """Clear the timed pause once :attr:`pause_until` has elapsed."""
+        if self.paused and self.pause_until is not None and now_utc >= self.pause_until:
+            self.paused = False
+            self.pause_until = None
+            self.risk_manager.paused = False
+            logger.info("control: timed pause elapsed, trading auto-resumed")
+
     # --- status -----------------------------------------------------------
     def status_text(self) -> str:
         """Return a Russian status summary for the ``/status`` command."""
@@ -205,8 +245,14 @@ class LiveRunner:
                     f"SL={position.stop_loss:.6g} баров={position.bars_held}"
                 )
             positions_block = "\n".join(lines)
+        pause_until_text = (
+            self.pause_until.strftime("%Y-%m-%d %H:%M UTC")
+            if self.pause_until is not None
+            else "—"
+        )
         state = (
-            f"kill={self.risk_manager.killed}, pause={self.risk_manager.paused}"
+            f"kill={self.risk_manager.killed}, pause={self.risk_manager.paused}, "
+            f"pause_until={pause_until_text}"
         )
         return (
             "📊 <b>Статус торгового бота</b>\n"
@@ -220,6 +266,7 @@ class LiveRunner:
     async def run_hourly_cycle(self) -> None:
         """Execute one full trading cycle across every configured pair."""
         now_utc = datetime.now(UTC)
+        self._maybe_auto_resume(now_utc)
         equity = await self.gateway.get_equity_usdt()
         self.risk_manager.update_equity(equity, now_utc)
         logger.info("live cycle start: equity={:.2f} USDT", equity)
