@@ -1,10 +1,14 @@
-"""Isolated risk engine for the live Strategy v4.5 trading bot.
+"""Isolated risk engine for the live Strategy v5.0 trading bot.
 
 All risk logic lives here (see ``AGENTS.md``): position sizing that accounts for
 Bybit taker fees and slippage, a daily UTC kill-switch and the concurrency cap
 on open positions. The :class:`RiskManager` only ever *decides* — it never talks
 to the exchange for orders; it merely reuses the gateway's precision helpers so
 that every quantity and price it returns is already valid for submission.
+
+Strategy v5.0 enters on a pullback: the plan's ``entry_price`` is a resting limit
+price ``0.20 * ATR`` behind the signal bar's close, with the stop and first
+take-profit measured from that limit entry.
 """
 
 from __future__ import annotations
@@ -31,6 +35,10 @@ _TP1_FRACTION: float = 0.5
 # First take-profit distance expressed in ATR units.
 _TP1_ATR_MULT: float = 3.6
 
+# Strategy v5.0 pullback limit entry: the resting limit order sits this many
+# ATRs *behind* the signal bar's close (below it for LONG, above it for SHORT).
+_PULLBACK_ATR_MULT: float = 0.20
+
 # Side literal shared by the trade plan and sizing branch.
 _Side = Literal["LONG", "SHORT"]
 
@@ -48,7 +56,9 @@ class TradePlan(BaseModel):
 
     symbol: str = Field(min_length=1, description="CCXT unified symbol.")
     side: _Side = Field(description="Position side: LONG or SHORT.")
-    entry_price: float = Field(gt=0.0, description="Intended market entry price.")
+    entry_price: float = Field(
+        gt=0.0, description="Rounded pullback limit entry price (v5.0)."
+    )
     qty: float = Field(gt=0.0, description="Total rounded position quantity.")
     tp1_qty: float = Field(gt=0.0, description="Rounded quantity closed at TP1.")
     stop_loss: float = Field(gt=0.0, description="Rounded stop-loss trigger price.")
@@ -122,24 +132,37 @@ class RiskManager:
         """Build a fee-aware :class:`TradePlan` for ``signal`` or ``None``.
 
         ``signal`` is positive for LONG and negative for SHORT; ``0`` (or an
-        entry price of zero) yields ``None``. The stop distance is the larger of
-        :data:`_MIN_STOP_DIST_PCT` and ``2 * atr_1h / entry_price``; the sizing
-        budget adds the round-trip fee/slippage so the planned risk per trade
-        holds *after* costs, and is capped by ``equity * max_leverage``.
+        entry price of zero) yields ``None``. Strategy v5.0 enters on a pullback:
+        the resting limit price is ``entry_price - side * 0.20 * atr_1h`` (below
+        the signal close for LONG, above it for SHORT). The stop distance is the
+        larger of :data:`_MIN_STOP_DIST_PCT` and ``2 * atr_1h / limit_entry``;
+        the sizing budget adds the round-trip fee/slippage so the planned risk
+        per trade holds *after* costs, and is capped by ``equity * max_leverage``.
         """
         if signal == 0 or entry_price <= 0.0:
             return None
 
         side: _Side = "LONG" if signal > 0 else "SHORT"
+        side_sign = 1.0 if side == "LONG" else -1.0
 
-        stop_dist_pct = max(_MIN_STOP_DIST_PCT, (_STOP_ATR_MULT * atr_1h) / entry_price)
+        # Strategy v5.0: the entry is a resting limit order placed a 0.20 * ATR
+        # pullback *behind* the signal bar's close (below for LONG, above for
+        # SHORT). The stop and TP1 are measured from this limit entry, and the
+        # position is sized against it so the planned risk holds after costs.
+        limit_entry = gateway.round_price(
+            symbol, entry_price - side_sign * _PULLBACK_ATR_MULT * atr_1h
+        )
+        if limit_entry <= 0.0:
+            return None
+
+        stop_dist_pct = max(_MIN_STOP_DIST_PCT, (_STOP_ATR_MULT * atr_1h) / limit_entry)
         effective_stop_pct = stop_dist_pct + 2.0 * self.config.fee_slippage_per_side
 
         size_usd = min(
             equity * self.config.risk_per_trade / effective_stop_pct,
             equity * self.config.max_leverage,
         )
-        qty = gateway.round_qty(symbol, size_usd / entry_price)
+        qty = gateway.round_qty(symbol, size_usd / limit_entry)
         if qty <= 0.0:
             return None
 
@@ -148,16 +171,16 @@ class RiskManager:
             return None
 
         if side == "LONG":
-            raw_stop = entry_price * (1.0 - stop_dist_pct)
-            raw_tp1 = entry_price + _TP1_ATR_MULT * atr_1h
+            raw_stop = limit_entry * (1.0 - stop_dist_pct)
+            raw_tp1 = limit_entry + _TP1_ATR_MULT * atr_1h
         else:
-            raw_stop = entry_price * (1.0 + stop_dist_pct)
-            raw_tp1 = entry_price - _TP1_ATR_MULT * atr_1h
+            raw_stop = limit_entry * (1.0 + stop_dist_pct)
+            raw_tp1 = limit_entry - _TP1_ATR_MULT * atr_1h
 
         return TradePlan(
             symbol=symbol,
             side=side,
-            entry_price=gateway.round_price(symbol, entry_price),
+            entry_price=limit_entry,
             qty=qty,
             tp1_qty=tp1_qty,
             stop_loss=gateway.round_price(symbol, raw_stop),

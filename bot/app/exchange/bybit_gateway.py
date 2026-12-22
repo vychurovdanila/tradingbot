@@ -1,9 +1,9 @@
-"""Async Bybit (CCXT) exchange gateway for the live Strategy v4.5 bot.
+"""Async Bybit (CCXT) exchange gateway for the live Strategy v5.0 bot.
 
 Wraps ``ccxt.async_support.bybit`` and exposes the minimal surface the live
 engine needs: instrument precision helpers, OHLCV/flow frame assembly for
 :func:`bot.backtest.signals.compute_indicators`, account equity lookup and the
-order lifecycle (entry, take-profit, stop move, market close).
+order lifecycle (pullback limit entry, take-profit, stop move, market close).
 
 All order methods honour :attr:`bot.app.core.live_config.LiveConfig.dry_run`:
 when ``True`` no request ever reaches the exchange and a simulated order dict is
@@ -12,6 +12,7 @@ returned instead, so the whole pipeline can be exercised safely.
 
 from __future__ import annotations
 
+import asyncio
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Any, Final
 
@@ -40,6 +41,10 @@ _TIMEFRAME_15M: Final[str] = "15m"
 
 # Reduction-quantum sentinel used when flooring a quantity to ``step_size``.
 _ZERO: Final[Decimal] = Decimal(0)
+
+# Strategy v5.0 pullback limit entry: polling cadence and default fill window.
+_PULLBACK_POLL_SECONDS: Final[float] = 2.5
+_PULLBACK_WAIT_SECONDS: Final[float] = 25.0
 
 
 class MarketSpecs(BaseModel):
@@ -266,6 +271,80 @@ class BybitGateway:
         return await self.exchange.create_order(
             symbol, "market", side, rounded_qty, None, params
         )
+
+    async def place_pullback_limit_entry(
+        self,
+        symbol: str,
+        side: str,
+        qty: float,
+        limit_price: float,
+        stop_loss: float,
+        wait_seconds: float = _PULLBACK_WAIT_SECONDS,
+    ) -> dict[str, Any] | None:
+        """Open a position with a Strategy v5.0 pullback limit entry.
+
+        Places a ``GTC`` limit order carrying an exchange stop-loss and waits up
+        to ``wait_seconds`` for it to fill, polling :meth:`fetch_order` every
+        :data:`_PULLBACK_POLL_SECONDS`. Returns the filled order dict when the
+        order has any filled quantity; if it is still unfilled once the window
+        elapses the order is cancelled and ``None`` is returned, so the bot never
+        leaves an orphaned resting limit order behind.
+
+        When :attr:`LiveConfig.dry_run` is ``True`` no request is sent: the
+        simulated pullback fill is logged and a synthetic filled dict returned.
+        """
+        rounded_qty = self.round_qty(symbol, qty)
+        rounded_price = self.round_price(symbol, limit_price)
+        rounded_stop = self.round_price(symbol, stop_loss)
+        params: dict[str, Any] = {
+            "timeInForce": "GTC",
+            "stopLoss": {"triggerPrice": rounded_stop},
+        }
+        if self.config.dry_run:
+            logger.info(
+                "DRY_RUN pullback limit entry {} {} qty={} limit={} stopLoss={}",
+                symbol,
+                side,
+                rounded_qty,
+                rounded_price,
+                rounded_stop,
+            )
+            return {
+                "id": "dry-run-pullback-entry",
+                "symbol": symbol,
+                "side": side,
+                "amount": rounded_qty,
+                "price": rounded_price,
+                "filled": rounded_qty,
+                "stopLoss": rounded_stop,
+                "status": "closed",
+                "dry_run": True,
+            }
+
+        order = await self.exchange.create_order(
+            symbol, "limit", side, rounded_qty, rounded_price, params
+        )
+        order_id = order.get("id")
+        if not order_id:
+            return None
+
+        elapsed = 0.0
+        while elapsed < wait_seconds:
+            await asyncio.sleep(_PULLBACK_POLL_SECONDS)
+            elapsed += _PULLBACK_POLL_SECONDS
+            current = await self.exchange.fetch_order(order_id, symbol)
+            filled = float(current.get("filled") or 0.0)
+            if filled > 0.0:
+                return current
+
+        logger.info(
+            "pullback limit entry {} unfilled after {}s; cancelling {}",
+            symbol,
+            wait_seconds,
+            order_id,
+        )
+        await self.exchange.cancel_order(order_id, symbol)
+        return None
 
     async def place_limit_tp(
         self, symbol: str, side: str, qty: float, price: float

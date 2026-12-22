@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -47,6 +47,8 @@ def _make_gateway(dry_run: bool = True) -> BybitGateway:
     gateway.exchange = MagicMock(spec=bybit_gateway.ccxt_async.bybit)
     gateway.exchange.create_order = AsyncMock(return_value={"id": "live-order"})
     gateway.exchange.set_trading_stop = AsyncMock(return_value={"id": "live-stop"})
+    gateway.exchange.fetch_order = AsyncMock(return_value={"id": "live-order", "filled": 0.0})
+    gateway.exchange.cancel_order = AsyncMock(return_value={"id": "live-order"})
     gateway._specs = {
         "BTC/USDT:USDT": MarketSpecs(
             symbol="BTC/USDT:USDT",
@@ -158,3 +160,58 @@ async def test_live_modify_stop_sends_params() -> None:
     args, kwargs = gateway.exchange.set_trading_stop.call_args
     assert args[0] == "BTC/USDT:USDT"
     assert kwargs["params"]["stopLoss"] == "67500.0"
+
+
+# --- pullback limit entry (Strategy v5.0) ---------------------------------
+
+
+@pytest.mark.asyncio
+async def test_dry_run_pullback_entry_skips_exchange() -> None:
+    gateway = _make_gateway(dry_run=True)
+    result = await gateway.place_pullback_limit_entry(
+        "BTC/USDT:USDT", "buy", 0.0129, 67000.04, 66000.0
+    )
+    assert result is not None
+    assert result["dry_run"] is True
+    assert result["amount"] == pytest.approx(0.012)
+    assert result["price"] == pytest.approx(67000.0)
+    assert result["filled"] == pytest.approx(0.012)
+    gateway.exchange.create_order.assert_not_awaited()
+    gateway.exchange.fetch_order.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_live_pullback_entry_places_gtc_limit_with_stop() -> None:
+    gateway = _make_gateway(dry_run=False)
+    gateway.exchange.fetch_order = AsyncMock(
+        return_value={"id": "live-order", "filled": 0.012}
+    )
+    with patch.object(bybit_gateway.asyncio, "sleep", new=AsyncMock()):
+        result = await gateway.place_pullback_limit_entry(
+            "BTC/USDT:USDT", "buy", 0.0129, 67000.04, 66000.06
+        )
+    assert result is not None
+    assert result["filled"] == pytest.approx(0.012)
+    args, _ = gateway.exchange.create_order.call_args
+    assert args[:3] == ("BTC/USDT:USDT", "limit", "buy")
+    assert args[3] == pytest.approx(0.012)
+    assert args[4] == pytest.approx(67000.0)
+    assert args[5]["timeInForce"] == "GTC"
+    assert args[5]["stopLoss"] == {"triggerPrice": 66000.1}
+    gateway.exchange.cancel_order.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_live_pullback_entry_timeout_cancels_and_returns_none() -> None:
+    gateway = _make_gateway(dry_run=False)
+    gateway.exchange.fetch_order = AsyncMock(
+        return_value={"id": "live-order", "filled": 0.0}
+    )
+    with patch.object(bybit_gateway.asyncio, "sleep", new=AsyncMock()):
+        result = await gateway.place_pullback_limit_entry(
+            "BTC/USDT:USDT", "buy", 0.012, 67000.0, 66000.0, wait_seconds=5.0
+        )
+    assert result is None
+    gateway.exchange.cancel_order.assert_awaited_once()
+    cancel_args, _ = gateway.exchange.cancel_order.call_args
+    assert cancel_args[0] == "live-order"

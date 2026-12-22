@@ -1,4 +1,4 @@
-"""Live 1H execution runner for the Strategy v4.5 trading bot.
+"""Live 1H execution runner for the Strategy v5.0 trading bot.
 
 :class:`LiveRunner` drives one hourly trading cycle shortly after each ``1H``
 candle close. It is the only component that coordinates the exchange gateway,
@@ -126,7 +126,7 @@ class OpenPosition:
 
 
 class LiveRunner:
-    """Coordinates the hourly live trading cycle for Strategy v4.5.
+    """Coordinates the hourly live trading cycle for Strategy v5.0.
 
     The runner owns a persistent SQLite connection for the open-position table
     and holds references to the gateway, risk manager and notifier. Position
@@ -282,9 +282,16 @@ class LiveRunner:
             return
 
         order_side = "buy" if plan.side == "LONG" else "sell"
-        await self.gateway.place_market_entry(
-            symbol, order_side, plan.qty, plan.stop_loss
+        filled = await self.gateway.place_pullback_limit_entry(
+            plan.symbol, order_side, plan.qty, plan.entry_price, plan.stop_loss
         )
+        if filled is None:
+            logger.info(
+                "live cycle: pullback limit entry for {} unfilled within the wait window; skipping",
+                symbol,
+            )
+            return
+
         tp_side = "sell" if plan.side == "LONG" else "buy"
         await self.gateway.place_limit_tp(symbol, tp_side, plan.tp1_qty, plan.tp1_price)
 
