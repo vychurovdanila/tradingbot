@@ -492,6 +492,7 @@
                     </button>
                     {% endfor %}
                 </div>
+                <button type="button" id="calc-trial-cta" data-open-trial-modal class="mt-6 w-full rounded-xl bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">Попробовать бесплатно</button>
                 <input id="calc-days" type="hidden" value="60" />
             </div>
             <div class="rounded-2xl border border-white/10 bg-white/[0.02] p-8">
@@ -526,7 +527,7 @@
     <p class="mt-2 text-sm text-slate-500">Начните с бесплатного периода, затем выберите удобный план.</p>
     <div class="mt-8 grid gap-8 lg:grid-cols-3">
         {% for plan in plans %}
-        <div class="card flex h-full flex-col justify-between rounded-2xl p-8 {% if plan.highlight %}border-emerald-400/50 ring-1 ring-emerald-400/30{% endif %}">
+        <div class="card flex h-full flex-col justify-between rounded-2xl p-8 {% if plan.highlight %}border-emerald-400/50 ring-1 ring-emerald-400/30{% elif loop.last %}bg-gradient-to-br from-emerald-500/15 via-slate-900/80 to-slate-950/90 border border-emerald-400/35{% endif %}">
             <div>
                 <div class="flex items-center justify-between gap-3">
                     <h3 class="text-lg font-semibold text-slate-100">{{ plan.name }}</h3>
@@ -546,7 +547,7 @@
                 </ul>
             </div>
             <a href="{% if session %}/cabinet{% else %}/login/telegram{% endif %}"
-               class="mt-8 block rounded-xl px-4 py-3.5 text-center text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 {% if plan.highlight %}bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-300{% else %}border border-white/10 bg-white/5 text-slate-200 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">
+               class="mt-8 block rounded-xl px-4 py-3.5 text-center text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 {% if plan.highlight or loop.last %}bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-300{% else %}border border-white/10 bg-white/5 text-slate-200 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">
                 {{ plan.cta }}
             </a>
         </div>
@@ -569,11 +570,9 @@
 
     <div class="mt-8 grid gap-3">
         <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
                 Как работает Alpha-7 v5.2 на Bybit?
-                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-                </svg>
+                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
             </summary>
             <p class="mt-4 text-sm leading-relaxed text-slate-400">
                 Alpha-7 v5.2 — это алгоритмическая система для фьючерсов Bybit USDT-Perpetual. Она ищет сжатие волатильности
@@ -584,11 +583,9 @@
         </details>
 
         <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
                 Безопасно ли это? Нужно ли давать API-ключи на вывод средств?
-                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-                </svg>
+                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
             </summary>
             <p class="mt-4 text-sm leading-relaxed text-slate-400">
                 Модель полностью некастодиальная: сервис не хранит и не распоряжается вашими средствами. API-ключи с правом
@@ -599,11 +596,9 @@
         </details>
 
         <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
                 Как NewsRiskGuard защищает капитал во время FOMC и CPI?
-                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-                </svg>
+                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
             </summary>
             <p class="mt-4 text-sm leading-relaxed text-slate-400">
                 NewsRiskGuard отслеживает календарь макро-событий и новостной фон. Вокруг заседаний FOMC, публикаций CPI и
@@ -613,11 +608,9 @@
         </details>
 
         <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
                 Какой минимальный депозит рекомендуется?
-                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-                </svg>
+                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
             </summary>
             <p class="mt-4 text-sm leading-relaxed text-slate-400">
                 Для комфортной работы с учётом риска на сделку и комиссий биржи рекомендуемый стартовый депозит — от 1 000 USDT.
@@ -627,11 +620,9 @@
         </details>
 
         <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
                 Есть ли бесплатный пробный период?
-                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-                </svg>
+                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
             </summary>
             <p class="mt-4 text-sm leading-relaxed text-slate-400">
                 Да. Новым пользователям доступен 14-дневный бесплатный период с полным доступом к live-сигналам Alpha-7,
@@ -640,11 +631,9 @@
         </details>
 
         <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
                 Чем Alpha-7 v5.2 отличается от сеточных ботов и мартингейла?
-                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-                </svg>
+                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
             </summary>
             <p class="mt-4 text-sm leading-relaxed text-slate-400">
                 Сетки и мартингейл усредняют убыток и рано или поздно ловят счёт на трендовом движении: одна серия против
@@ -657,11 +646,9 @@
         </details>
 
         <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
                 Почему 1H-таймфрейм выгоднее скальпинга на 1m и 5m?
-                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-                </svg>
+                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
             </summary>
             <p class="mt-4 text-sm leading-relaxed text-slate-400">
                 На минутных и пятиминутных графиках комиссия и проскальзывание съедают прибыль: при 0.16% за круг (0.08% на
@@ -672,11 +659,9 @@
         </details>
 
         <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
                 Как Open Interest отсекает ложные пробои и заколы?
-                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-                </svg>
+                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
             </summary>
             <p class="mt-4 text-sm leading-relaxed text-slate-400">
                 Цена может проколоть уровень на тонком рынке без реального интереса — это классический ложный пробой, после
@@ -688,6 +673,32 @@
         </details>
     </div>
 </section>
+
+<!-- Exclusive FAQ accordion: opening one answer closes every other open answer. -->
+<script>
+    (function () {
+        const faq = document.getElementById("faq");
+        if (!faq) {
+            return;
+        }
+        faq.addEventListener(
+            "toggle",
+            function (event) {
+                const opened = event.target;
+                if (opened.tagName !== "DETAILS" || !opened.open) {
+                    return;
+                }
+                // Close every sibling accordion so only one answer is ever expanded.
+                faq.querySelectorAll("details").forEach(function (item) {
+                    if (item !== opened && item.open) {
+                        item.open = false;
+                    }
+                });
+            },
+            true
+        );
+    })();
+</script>
 
 <!-- FAQPage structured data -->
 <script type="application/ld+json">
@@ -1625,120 +1636,258 @@
     })();
 </script>
 
-<!-- Interactive 3-step onboarding coachmark tour (bottom-right, bottom-center on mobile) -->
-<div id="onboarding-popover" class="hidden fixed inset-x-4 bottom-4 z-40 mx-auto w-auto max-w-sm rounded-2xl border border-white/10 bg-slate-900/95 p-5 shadow-2xl shadow-black/60 backdrop-blur-md sm:inset-x-auto sm:right-6 sm:bottom-6 sm:mx-0">
+<!-- 3-Anchor Live Scroll Onboarding: a floating Russian coachmark that plays a
+     real interaction demo as each landmark scrolls into view (once per browser). -->
+<div id="anchor-tour-card" class="hidden fixed inset-x-4 bottom-4 z-40 mx-auto w-auto max-w-sm rounded-2xl border border-white/10 bg-slate-900/95 p-5 shadow-2xl shadow-black/60 backdrop-blur-md sm:inset-x-auto sm:right-6 sm:bottom-6 sm:mx-0">
     <div class="flex items-start justify-between gap-3">
-        <span id="onboarding-step-counter" class="num inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-300">1 / 3</span>
-        <button type="button" id="onboarding-close-x" aria-label="Закрыть" class="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-sm text-slate-400 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">✕</button>
+        <span id="anchor-tour-counter" class="num inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-300">1 / 3</span>
+        <button type="button" id="anchor-tour-close" aria-label="Закрыть" class="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-sm text-slate-400 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">✕</button>
     </div>
-    <h3 id="onboarding-title" class="mt-4 text-base font-semibold text-slate-100">«Переключайте монеты и Кривую эквити»</h3>
-    <p id="onboarding-body" class="mt-2 text-sm leading-relaxed text-slate-300">нажимайте на <span class="font-mono text-emerald-400">ETH</span>, <span class="font-mono text-emerald-400">SOL</span>, <span class="font-mono text-emerald-400">DOGE</span>, <span class="font-mono text-emerald-400">XRP</span>, <span class="font-mono text-emerald-400">ARB</span>, <span class="font-mono text-emerald-400">OP</span>, <span class="font-mono text-emerald-400">ADA</span>, чтобы увидеть реальные точки входа и выхода бота на 4H-свечах.</p>
-    <div class="mt-5 flex items-center justify-between gap-3">
-        <button type="button" id="onboarding-close" class="rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">Понятно</button>
-        <button type="button" id="onboarding-next" class="rounded-lg bg-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">Далее →</button>
+    <h3 id="anchor-tour-title" class="mt-4 text-base font-semibold text-slate-100">«Переключайте активы и Кривую эквити»</h3>
+    <p id="anchor-tour-body" class="mt-2 text-sm leading-relaxed text-slate-300"></p>
+    <div class="mt-5 flex items-center justify-end gap-3">
+        <button type="button" id="anchor-tour-ok" class="rounded-lg bg-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">Понятно</button>
     </div>
 </div>
 
 <script>
     (function () {
-        const popover = document.getElementById("onboarding-popover");
-        if (!popover) {
+        const STORAGE_KEY = "botbybit_anchor_tour_v3";
+        const card = document.getElementById("anchor-tour-card");
+        if (!card) {
             return;
         }
-        const counterEl = document.getElementById("onboarding-step-counter");
-        const titleEl = document.getElementById("onboarding-title");
-        const bodyEl = document.getElementById("onboarding-body");
-        const nextBtn = document.getElementById("onboarding-next");
-        const closeBtn = document.getElementById("onboarding-close");
-        const closeXBtn = document.getElementById("onboarding-close-x");
-        const trigger = document.getElementById("start-onboarding-tour");
-        const STORAGE_KEY = "botbybit_tour_done";
-        const HIGHLIGHT_CLASSES = ["ring-2", "ring-emerald-400/60", "ring-offset-2", "ring-offset-slate-950", "rounded-2xl", "transition-all", "duration-300"];
 
-        // Each step highlights one landmark and explains how to use it.
-        const STEPS = [
-            {
-                target: "tv-coins",
-                title: "«Переключайте монеты и Кривую эквити»",
-                body: "нажимайте на ETH, SOL, DOGE, XRP, ARB, OP, ADA, чтобы увидеть реальные точки входа и выхода бота на 4H-свечах.",
-            },
-            {
-                target: "tv-trades",
-                title: "«Раскрывайте разбор каждой сделки»",
-                body: "кликните по любой строке в таблице, чтобы прочитать логику пробоя, объём и сопровождение стопа.",
-            },
-            {
-                target: "calculator",
-                title: "«Рассчитайте свой доход и заберите 14 дней»",
-                body: "выберите депозит в калькуляторе и активируйте 2 недели бесплатного доступа через Telegram.",
-            },
-        ];
-
-        let stepIndex = 0;
-
-        function clearHighlight() {
-            document.querySelectorAll("[data-onboarding-target]").forEach((el) => {
-                el.classList.remove(...HIGHLIGHT_CLASSES);
-                el.removeAttribute("data-onboarding-target");
-            });
+        // Run the live tour once per browser only.
+        let alreadySeen = null;
+        try {
+            alreadySeen = localStorage.getItem(STORAGE_KEY);
+        } catch (err) {
+            alreadySeen = null;
+        }
+        if (alreadySeen) {
+            return;
         }
 
-        function renderStep() {
-            const step = STEPS[stepIndex];
-            counterEl.textContent = stepIndex + 1 + " / " + STEPS.length;
-            titleEl.textContent = step.title;
-            bodyEl.textContent = step.body;
-            nextBtn.textContent = stepIndex === STEPS.length - 1 ? "Готово ✓" : "Далее →";
-            // Highlight the active landmark so the coachmark visibly connects to it.
-            clearHighlight();
-            const target = document.getElementById(step.target);
-            if (target) {
-                target.setAttribute("data-onboarding-target", "1");
-                target.classList.add(...HIGHLIGHT_CLASSES);
+        const counterEl = document.getElementById("anchor-tour-counter");
+        const titleEl = document.getElementById("anchor-tour-title");
+        const bodyEl = document.getElementById("anchor-tour-body");
+        const okBtn = document.getElementById("anchor-tour-ok");
+        const closeBtn = document.getElementById("anchor-tour-close");
+        const COIN_CYCLE = ["ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA", "__EQUITY__"];
+        const HIGHLIGHT_CLASSES = ["ring-2", "ring-emerald-400", "bg-emerald-400/20"];
+
+        // Anchor 1 · live coin/equity switching demo on #tv-coins.
+        let cycleTimer = null;
+        let cycleIndex = 0;
+        let anchorActive = false;
+        // Anchor 3 · pending setTimeout/interval handles so "Понятно" can stop the demo.
+        const pendingTimers = [];
+        // Anchor 2 · track a manual coin click so we only restore Equity when untouched.
+        let userClickedCoin = false;
+
+        function clearTimers() {
+            if (cycleTimer !== null) {
+                window.clearInterval(cycleTimer);
+                cycleTimer = null;
+            }
+            while (pendingTimers.length) {
+                window.clearInterval(pendingTimers.pop());
+                window.clearTimeout(pendingTimers.pop());
             }
         }
 
-        function openTour() {
-            stepIndex = 0;
-            renderStep();
-            popover.classList.remove("hidden");
+        function later(fn, delay) {
+            pendingTimers.push(window.setTimeout(fn, delay));
         }
 
-        function closeTour() {
-            popover.classList.add("hidden");
-            clearHighlight();
+        function showCard(step, title, body) {
+            counterEl.textContent = step + " / 3";
+            titleEl.textContent = title;
+            bodyEl.textContent = body;
+            card.classList.remove("hidden");
+        }
+
+        function hideCard() {
+            card.classList.add("hidden");
+            clearTimers();
+        }
+
+        function rememberSeen() {
             try {
                 localStorage.setItem(STORAGE_KEY, "1");
             } catch (err) {
-                // Storage can be unavailable (private mode); the tour simply re-shows.
+                // Private mode: the tour simply re-shows on the next visit.
             }
         }
 
-        nextBtn.addEventListener("click", () => {
-            if (stepIndex < STEPS.length - 1) {
-                stepIndex += 1;
-                renderStep();
-            } else {
-                closeTour();
+        function clearAllHighlights() {
+            document.querySelectorAll("[data-coin], #tv-equity-toggle").forEach(function (node) {
+                node.classList.remove(...HIGHLIGHT_CLASSES);
+            });
+            const cta = document.getElementById("calc-trial-cta");
+            if (cta) {
+                cta.classList.remove("ring-2", "ring-emerald-300", "scale-[1.02]");
             }
+        }
+
+
+        function stepCoinCycle() {
+            if (!anchorActive) {
+                return;
+            }
+            const target = COIN_CYCLE[cycleIndex % COIN_CYCLE.length];
+            cycleIndex += 1;
+            clearAllHighlights();
+            if (target === "__EQUITY__") {
+                const toggle = document.getElementById("tv-equity-toggle");
+                if (toggle) {
+                    toggle.classList.add(...HIGHLIGHT_CLASSES);
+                }
+                if (window.alpha7ShowEquity) {
+                    window.alpha7ShowEquity();
+                }
+            } else {
+                const btn = document.querySelector('[data-coin="' + target + '"]');
+                if (btn) {
+                    btn.classList.add(...HIGHLIGHT_CLASSES);
+                }
+                if (window.alpha7SelectCoin) {
+                    window.alpha7SelectCoin(target);
+                }
+            }
+        }
+
+        function startAnchor1() {
+            if (anchorActive) {
+                return;
+            }
+            anchorActive = true;
+            showCard(1, "«Переключайте активы и Кривую эквити»", "Смотрите, как график переключается между ETH, SOL, DOGE, XRP, ARB, OP, ADA и Кривой эквити — реальные точки входа и выхода бота на 4H-свечах.");
+            cycleIndex = 0;
+            stepCoinCycle();
+            cycleTimer = window.setInterval(stepCoinCycle, 500);
+        }
+
+        function stopAnchor1() {
+            anchorActive = false;
+            if (cycleTimer !== null) {
+                window.clearInterval(cycleTimer);
+                cycleTimer = null;
+            }
+        }
+
+        function openFirstDogeRow() {
+            const row = document.querySelector('#tv-trades [data-trade-key^="DOGE:"]');
+            if (row) {
+                row.click();
+                row.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+        }
+
+        function startAnchor2() {
+            showCard(2, "«Разбор логики каждой сделки»", "Открываем сделку по DOGE: под графиком разворачивается строка с логикой пробоя, объёмом и сопровождением стопа. Нажмите «Понятно», чтобы вернуться к Кривой эквити.");
+            if (window.alpha7SelectCoin) {
+                window.alpha7SelectCoin("DOGE");
+            }
+            // The trades table is rebuilt on render, so wait a tick for the DOM.
+            later(openFirstDogeRow, 150);
+        }
+
+
+        function startAnchor3() {
+            showCard(3, "«Расчёт доходности на ваш депозит»", "Калькулятор показывает примерную доходность на ваш депозит. Двигаем ползунок до 23 000 USDT и переключаем горизонт — 180 дней, затем 1 год. Полный доступ — 14 дней бесплатно.");
+            const deposit = document.getElementById("calc-deposit");
+            if (deposit) {
+                const from = Number(deposit.value);
+                const to = 23000;
+                const steps = 20;
+                let tick = 0;
+                const ramp = window.setInterval(function () {
+                    tick += 1;
+                    const value = Math.round(from + ((to - from) * tick) / steps);
+                    deposit.value = String(value);
+                    deposit.dispatchEvent(new Event("input", { bubbles: true }));
+                    if (tick >= steps) {
+                        window.clearInterval(ramp);
+                        deposit.value = "23000";
+                        deposit.dispatchEvent(new Event("input", { bubbles: true }));
+                    }
+                }, 30);
+                pendingTimers.push(ramp);
+            }
+            later(function () {
+                const btn = document.querySelector('#calc-days-group .calc-day[data-days="180"]');
+                if (btn) {
+                    btn.click();
+                }
+            }, 600);
+            later(function () {
+                const btn = document.querySelector('#calc-days-group .calc-day[data-days="365"]');
+                if (btn) {
+                    btn.click();
+                }
+            }, 1200);
+            later(function () {
+                const cta = document.getElementById("calc-trial-cta");
+                if (cta) {
+                    cta.classList.add("ring-2", "ring-emerald-300", "scale-[1.02]");
+                    cta.scrollIntoView({ behavior: "smooth", block: "center" });
+                }
+            }, 1800);
+        }
+
+        // "Понятно" closes the current anchor card and stops its demo; the next
+        // anchor still fires when its landmark scrolls into view.
+        okBtn.addEventListener("click", function () {
+            const step = counterEl.textContent.charAt(0);
+            stopAnchor1();
+            if (step === "2" && !userClickedCoin && window.alpha7ShowEquity) {
+                window.alpha7ShowEquity();
+            }
+            if (step === "3") {
+                clearAllHighlights();
+            }
+            hideCard();
         });
 
-        closeBtn.addEventListener("click", closeTour);
-        closeXBtn.addEventListener("click", closeTour);
-        if (trigger) {
-            trigger.addEventListener("click", openTour);
+        closeBtn.addEventListener("click", function () {
+            stopAnchor1();
+            clearAllHighlights();
+            hideCard();
+            rememberSeen();
+        });
+
+        // A manual coin click disables the automatic Equity restore in anchor 2.
+        const coinBarEl = document.getElementById("tv-coins");
+        if (coinBarEl) {
+            coinBarEl.addEventListener("click", function (event) {
+                if (event.target.closest("[data-coin]")) {
+                    userClickedCoin = true;
+                }
+            });
         }
 
-        // Auto-show once for first-time visitors only.
-        let tourDone = null;
-        try {
-            tourDone = localStorage.getItem(STORAGE_KEY);
-        } catch (err) {
-            tourDone = null;
+        function observeAnchor(id, handler) {
+            const target = document.getElementById(id);
+            if (!target) {
+                return;
+            }
+            const observer = new IntersectionObserver(function (entries) {
+                entries.forEach(function (entry) {
+                    if (entry.isIntersecting) {
+                        handler();
+                        observer.disconnect();
+                    }
+                });
+            }, { threshold: 0.4 });
+            observer.observe(target);
         }
-        if (!tourDone) {
-            window.setTimeout(openTour, 1500);
-        }
+
+        // Anchor 2 watches the trades block that sits directly below the chart.
+        observeAnchor("tv-trades-wrap", startAnchor2);
+        observeAnchor("calculator", startAnchor3);
+        observeAnchor("tv-coins", startAnchor1);
     })();
 </script>
 {% endblock %}
