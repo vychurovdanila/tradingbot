@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -303,7 +304,7 @@ def test_cabinet_renders_when_authenticated(client: TestClient) -> None:
     response = client.get("/cabinet")
     assert response.status_code == 200
     assert "Личный кабинет" in response.text
-    assert "Активировать 7-дневный бесплатный доступ" in response.text
+    assert "Активировать 14-дневный бесплатный доступ" in response.text
 
 
 def test_cabinet_settings_update_persists(config: WebConfig, client: TestClient) -> None:
@@ -327,7 +328,7 @@ def test_cabinet_settings_update_persists(config: WebConfig, client: TestClient)
 
 
 def test_cabinet_trial_grants_days(config: WebConfig, client: TestClient) -> None:
-    """``POST /cabinet/trial`` activates the seven-day free trial once."""
+    """``POST /cabinet/trial`` activates the fourteen-day free trial once."""
     _auth_cookie(client, _USER_ID)
     response = client.post("/cabinet/trial", follow_redirects=False)
     assert response.status_code == 302
@@ -339,6 +340,11 @@ def test_cabinet_trial_grants_days(config: WebConfig, client: TestClient) -> Non
         store.close()
     assert user is not None
     assert user["sub_expires_at"] is not None
+    expires_at = datetime.fromisoformat(str(user["sub_expires_at"]))
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    granted_days = (expires_at - datetime.now(UTC)).days
+    assert granted_days in (13, 14)
 
 
 # --- admin ----------------------------------------------------------------

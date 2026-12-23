@@ -54,7 +54,7 @@ _SESSION_COOKIE: Final[str] = "session"
 _LANDING_TRADE_LIMIT: Final[int] = 10
 
 # Free-trial length in days offered once per subscriber.
-_TRIAL_DAYS: Final[int] = 7
+_TRIAL_DAYS: Final[int] = 14
 
 # Alpha-7 v5.2 validated universe (display labels only).
 _UNIVERSE: Final[tuple[str, ...]] = ("ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA")
@@ -64,38 +64,38 @@ _PLANS: Final[tuple[dict[str, Any], ...]] = (
     {
         "name": "Free Trial",
         "price": "0 ₽",
-        "period": "7 дней",
-        "cta": "Активировать бесплатно",
+        "period": "14 дней (2 недели)",
+        "cta": "Попробовать 14 дней бесплатно",
         "highlight": False,
         "features": (
-            "Доступ к live-сигналам бота",
-            "Мониторинг портфеля и сделок",
-            "Калькулятор размера позиции",
+            "Полный доступ к live-сигналам Alpha-7",
+            "Мониторинг портфеля и 90-дневной аналитики",
+            "Персональный калькулятор размера позиции",
         ),
     },
     {
         "name": "Monthly",
-        "price": "4 900 ₽",
+        "price": "490 ₽",
         "period": "за 30 дней",
         "cta": "Оформить подписку",
         "highlight": True,
         "features": (
-            "Все возможности Trial",
-            "Управление депозитом и риском",
-            "Telegram-алерты по сделкам",
-            "NewsRiskGuard: защита от новостных шоков",
+            "Все возможности 14-дневного триала",
+            "Мгновенные Telegram-алерты по 7 монетам",
+            "NewsRiskGuard: защита от новостных штормов",
+            "Настройка своего депозита и риска",
         ),
     },
     {
-        "name": "Quarterly",
-        "price": "12 900 ₽",
-        "period": "за 90 дней",
-        "cta": "Оформить подписку",
+        "name": "Annual · -49%",
+        "price": "2 990 ₽",
+        "period": "за 365 дней · 249 ₽/мес (скидка 49%)",
+        "cta": "Оформить на год со скидкой",
         "highlight": False,
         "features": (
-            "Все возможности Monthly",
-            "Приоритетная поддержка",
-            "Скидка 12% против месячной",
+            "Все возможности тарифа Monthly на 12 месяцев",
+            "Выгода 2 890 ₽ (экономия 49% от 5 880 ₽)",
+            "Приоритетная поддержка и ранний доступ к обновлениям",
         ),
     },
 )
