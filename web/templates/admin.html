@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-    <div>
+    <div class="min-w-0 max-w-full">
         <h1 class="text-xl font-semibold tracking-tight text-slate-50 sm:text-3xl lg:text-4xl">Админ-терминал</h1>
         <p class="mt-2 text-sm text-slate-500">Полная телеметрия бота и управление подписками.</p>
     </div>
@@ -49,7 +49,7 @@
             <h2 class="text-sm font-semibold text-slate-200">Открытые позиции</h2>
             <span class="num font-mono text-xs text-slate-500">{{ open_positions|length }} шт.</span>
         </div>
-        <div class="w-full overflow-x-auto">
+        <div class="no-scrollbar w-full max-w-full overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
@@ -89,7 +89,7 @@
             <h2 class="text-sm font-semibold text-slate-200">Последние закрытые сделки</h2>
             <span class="num font-mono text-xs text-slate-500">Всего: {{ summary.total_trades }}</span>
         </div>
-        <div class="w-full overflow-x-auto">
+        <div class="no-scrollbar w-full max-w-full overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
@@ -153,25 +153,25 @@
             <span class="num font-mono text-xs text-slate-500">{{ users|length }} чел.</span>
         </div>
 
-        <form method="post" action="/admin/grant" class="grid gap-5 border-b border-white/10 bg-white/[0.02] px-5 py-6 sm:grid-cols-4 sm:items-end sm:px-8">
-            <div class="sm:col-span-1">
+        <form method="post" action="/admin/grant" class="grid min-w-0 max-w-full gap-5 border-b border-white/10 bg-white/[0.02] px-5 py-6 sm:grid-cols-4 sm:items-end sm:px-8">
+            <div class="min-w-0 sm:col-span-1">
                 <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="grant-telegram-id">Telegram ID</label>
                 <input id="grant-telegram-id" name="telegram_id" type="number" required
-                       class="num mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                       class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
             </div>
-            <div class="sm:col-span-1">
+            <div class="min-w-0 sm:col-span-1">
                 <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="grant-days">Дней</label>
                 <input id="grant-days" name="days" type="number" min="1" step="1" value="30" required
-                       class="num mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                       class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
             </div>
-            <div class="sm:col-span-2">
+            <div class="min-w-0 sm:col-span-2">
                 <button type="submit" class="w-full rounded-xl bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
                     Выдать подписку
                 </button>
             </div>
         </form>
 
-        <div class="w-full overflow-x-auto">
+        <div class="no-scrollbar w-full max-w-full overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">

@@ -36,7 +36,7 @@ services:
     ports:
       - "127.0.0.1:8082:8080"
     environment:
-      BOT_DB_PATH: ${BOT_DB_PATH:-/app/data/live/state.db}
+      BOT_DB_PATH: ${BOT_DB_PATH:-/app/data/live/tradingbot.sqlite3}
       WEB_DB_PATH: ${WEB_DB_PATH:-/app/data/web/users.db}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-makefab_trading_bot}

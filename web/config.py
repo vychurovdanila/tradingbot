@@ -33,9 +33,13 @@ class WebConfig(BaseSettings):
 
     # --- Storage ---------------------------------------------------------
     bot_db_path: str = Field(
-        default="/app/data/live/state.db",
+        default="/app/data/live/tradingbot.sqlite3",
         min_length=1,
-        description="Path to the live bot SQLite state (opened read-only).",
+        description=(
+            "Path to the live bot SQLite state (opened read-only). "
+            "Tradingbot: LiveRunner and NewsRiskGuard write seen_news/open_positions "
+            "into tradingbot.sqlite3."
+        ),
     )
     web_db_path: str = Field(
         default="/app/data/web/users.db",

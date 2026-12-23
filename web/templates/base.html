@@ -89,6 +89,9 @@
         }
         .num { font-variant-numeric: tabular-nums; }
         ::selection { background: rgba(16, 185, 129, 0.30); }
+        /* Скрывает горизонтальный скроллбар у таблиц-обёрток на мобильных. */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 </head>
 <body class="grid-glow min-h-screen flex flex-col overflow-x-hidden text-slate-200 antialiased">
@@ -124,7 +127,11 @@
             <!-- Desktop navigation -->
             {% set on_landing = not (request.url.path.startswith('/admin') or request.url.path.startswith('/cabinet')) %}
             <div class="hidden items-center gap-1 text-sm sm:gap-2 md:flex">
-                <a href="/news" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Аналитика</a>
+                <a href="/news" class="rounded-lg px-3 py-2 text-cyan-400 font-semibold hover:text-cyan-300 transition">Новости · аналитика</a>
+                {% if on_landing %}
+                    <button type="button" id="start-onboarding-tour" title="Повторить интерактивный гид по сервису"
+                            class="rounded-lg border border-white/10 px-3 py-2 text-sm font-medium text-slate-300 transition hover:border-emerald-400/60 hover:text-emerald-400">? Гид</button>
+                {% endif %}
                 {% if on_landing %}
                     <a href="/#strategy" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Стратегия</a>
                     <a href="/#telemetry" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Телеметрия</a>
@@ -162,7 +169,7 @@
         <!-- Mobile menu panel -->
         <div id="mobile-menu" class="hidden border-t border-white/10 bg-[#070B14]/95 px-4 pb-5 pt-2 backdrop-blur-xl md:hidden">
             <div class="flex flex-col gap-1">
-                <a href="/news" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Аналитика</a>
+                <a href="/news" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-semibold text-cyan-400 transition hover:bg-white/5 hover:text-cyan-300">Новости · аналитика</a>
                 {% if on_landing %}
                     <a href="/#strategy" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Стратегия</a>
                     <a href="/#telemetry" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Телеметрия</a>
@@ -190,10 +197,10 @@
 
     <footer class="mt-8 border-t border-white/10 bg-[#070B14]/80">
         <div class="mx-auto max-w-6xl px-4 py-16 sm:px-8">
-            <div class="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-12">
+            <div class="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-[1.45fr_1fr_1fr_1fr] lg:gap-10">
 
                 <!-- Колонка 1: бренд и статус -->
-                <div>
+                <div class="min-w-0">
                     <a href="/" class="flex items-center gap-2.5">
                         <!-- Borderless краб-логотип (без рамки и фона) -->
                         <svg class="h-8 w-8 shrink-0" viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -215,20 +222,22 @@
                             botbybit<span class="text-emerald-400">.ru</span>
                         </span>
                     </a>
-                    <p class="mt-4 max-w-xs text-xs leading-relaxed text-slate-400">
-                        Алгоритмическая система Alpha-7 v5.2 для фьючерсов Bybit USDT-Perpetual
-                    </p>
-                    <p class="mt-5 inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1.5">
+                    <p class="mt-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1.5">
                         <span class="relative flex h-1.5 w-1.5">
                             <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/70"></span>
                             <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
                         </span>
-                        <span class="num font-mono text-[11px] font-medium text-emerald-300">Engine v5.2 · Bybit V5 API · 24/7</span>
+                        <span class="num font-mono text-[11px] font-medium text-emerald-300">Engine v5.2 · Bybit V5 API</span>
+                    </p>
+                    <p class="mt-4 max-w-sm text-xs leading-relaxed text-slate-400">
+                        Информационно-аналитическая SaaS-платформа для мониторинга рыночной волатильности
+                        и технических сигналов по USDT-Perpetual. Не является брокером или доверительным
+                        управлением.
                     </p>
                 </div>
 
                 <!-- Колонка 2: платформа -->
-                <div>
+                <div class="min-w-0 lg:pl-10">
                     <h3 class="text-xs font-semibold uppercase tracking-widest text-emerald-400">Платформа</h3>
                     <ul class="mt-4 flex flex-col gap-2.5 text-sm">
                         <li><a href="/news" class="text-slate-300 transition hover:text-emerald-400">Аналитика и новости</a></li>
@@ -240,7 +249,7 @@
                 </div>
 
                 <!-- Колонка 3: доступ и кабинет -->
-                <div>
+                <div class="min-w-0 lg:pl-10">
                     <h3 class="text-xs font-semibold uppercase tracking-widest text-emerald-400">Доступ и кабинет</h3>
                     <ul class="mt-4 flex flex-col gap-2.5 text-sm">
                         <li><a href="#pricing" class="text-slate-300 transition hover:text-emerald-400">Тарифы от 490 ₽/мес</a></li>
@@ -251,14 +260,15 @@
                 </div>
 
                 <!-- Колонка 4: документы и регламент -->
-                <div>
+                <div class="min-w-0 lg:pl-10">
                     <h3 class="text-xs font-semibold uppercase tracking-widest text-emerald-400">Документы и регламент</h3>
-                    <p class="mt-4 text-xs leading-relaxed text-slate-400">
-                        Система торгует маржинальными деривативами USDT-Perpetual на Bybit с использованием
-                        кредитного плеча. Такие инструменты предполагают риск частичной или полной потери
-                        депозита и не подходят неподготовленным участникам рынка.
-                    </p>
                     <ul class="mt-4 flex flex-col gap-2.5 text-sm">
+                        <li>
+                            <button type="button" data-legal-modal="reglament"
+                                    class="legal-modal-link text-left text-slate-300 transition hover:text-emerald-400">
+                                Регламент сервиса
+                            </button>
+                        </li>
                         <li>
                             <button type="button" data-legal-modal="offer"
                                     class="legal-modal-link text-left text-slate-300 transition hover:text-emerald-400">
@@ -344,6 +354,25 @@
                 });
             });
         })();
+
+        // Кнопка «? Гид» в шапке: запускает интерактивный тур (модалка на лендинге).
+        (function () {
+            const guideBtn = document.getElementById("start-onboarding-tour");
+            if (!guideBtn) {
+                return;
+            }
+            guideBtn.addEventListener("click", function () {
+                const openTrial = document.getElementById("open-trial-modal");
+                if (openTrial) {
+                    openTrial.click();
+                    return;
+                }
+                const trialModal = document.getElementById("trial-modal");
+                if (trialModal) {
+                    trialModal.classList.remove("hidden");
+                }
+            });
+        })();
     </script>
     <script>
         (function () {
@@ -356,6 +385,20 @@
 
             // Полные тексты документов на русском языке.
             const LEGAL_DOCS = {
+                reglament: {
+                    title: "Регламент информационно-аналитического сервиса botbybit.ru",
+                    paragraphs: [
+                        "Настоящий Регламент определяет порядок предоставления доступа и правила использования информационно-аналитического сервиса botbybit.ru (далее — «Сервис»).",
+                        "1. Назначение Сервиса. Сервис предоставляет аналитические инструменты: технические сигналы алгоритмической системы Alpha-7 v5.2, телеметрию, карточки инструментов, калькулятор объёма позиции и сопутствующие информационные материалы по фьючерсам USDT-Perpetual биржи Bybit.",
+                        "2. Правовой статус. Сервис является информационно-аналитической SaaS-платформой. Он не является брокером, дилером, доверительным управляющим, инвестиционным советником и не осуществляет торговлю от имени и за счёт пользователей.",
+                        "3. Некастодиальность. Сервис не принимает, не хранит и не распоряжается денежными средствами пользователя, не запрашивает API-ключи с правом на вывод и не имеет доступа к балансу пользователя на бирже.",
+                        "4. Порядок доступа. Доступ предоставляется после авторизации через Telegram. Пользователю может быть доступен бесплатный пробный период и платные тарифы, условия которых публикуются на странице тарифов.",
+                        "5. Режим работы. Сервис функционирует в непрерывном режиме (24/7), однако допускаются плановые и внеплановые перерывы, связанные с техническим обслуживанием, обновлением, сбоями биржи или канала связи.",
+                        "6. Правила использования. Пользователь обязуется не предпринимать действий, направленных на дестабилизацию работы Сервиса, не обходить ограничения доступа, не использовать автоматизированные средства для массовой выгрузки данных без согласия Сервиса.",
+                        "7. Ответственность. Аналитические материалы носят информационный характер и не являются индивидуальной инвестиционной рекомендацией. Все торговые решения пользователь принимает самостоятельно и несёт за них полную ответственность.",
+                        "8. Изменение Регламента. Сервис вправе обновлять настоящий Регламент; актуальная редакция всегда доступна в разделе «Документы и регламент» на сайте.",
+                    ],
+                },
                 offer: {
                     title: "Публичная оферта",
                     paragraphs: [

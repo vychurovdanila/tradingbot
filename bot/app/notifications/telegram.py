@@ -260,9 +260,12 @@ class TelegramNotifier:
             "sendMessage",
             {
                 "chat_id": chat_id,
+                # The plain domain is intentionally omitted from the body: Telegram
+                # auto-links it to "/" above the magic-link button and splits the
+                # login flow. The button caption already names botbybit.ru.
                 "text": (
                     "✅ <b>Вход подтверждён.</b>\n"
-                    "Нажмите кнопку ниже, чтобы открыть личный кабинет botbybit.ru."
+                    "Нажмите кнопку ниже, чтобы открыть личный кабинет:"
                 ),
                 "parse_mode": "HTML",
                 "disable_web_page_preview": True,

@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-    <div>
+    <div class="min-w-0 max-w-full">
         <h1 class="text-xl font-semibold tracking-tight text-slate-50 sm:text-3xl lg:text-4xl">Личный кабинет</h1>
         <p class="mt-2 text-sm text-slate-500">
             Привет, {{ user.first_name or user.username or "трейдер" }}. Управляйте подпиской и параметрами риска.
@@ -44,21 +44,21 @@
 
 <div class="mt-6 grid gap-4 sm:mt-10 sm:gap-8 lg:grid-cols-3">
     <!-- Settings -->
-    <div class="card rounded-2xl p-4 sm:p-8 lg:col-span-1">
+    <div class="card min-w-0 max-w-full rounded-2xl p-4 sm:p-8 lg:col-span-1">
         <h2 class="text-lg font-semibold text-slate-100">Параметры</h2>
         <p class="mt-2 text-sm text-slate-400">Размер позиции рассчитывается под ваш депозит и риск.</p>
-        <form method="post" action="/cabinet/settings" class="mt-6 space-y-5">
-            <div>
+        <form method="post" action="/cabinet/settings" class="mt-6 min-w-0 max-w-full space-y-5">
+            <div class="min-w-0">
                 <label class="block text-sm font-medium text-slate-300" for="deposit_usd">Депозит, USDT</label>
                 <input id="deposit_usd" name="deposit_usd" type="number" min="0" step="10"
                        value="{{ settings.deposit_usd }}"
-                       class="num mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                       class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
             </div>
-            <div>
+            <div class="min-w-0">
                 <label class="block text-sm font-medium text-slate-300" for="risk_pct">Риск на сделку, %</label>
                 <input id="risk_pct" name="risk_pct" type="number" min="0" max="100" step="0.1"
                        value="{{ settings.risk_pct }}"
-                       class="num mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                       class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
             </div>
             <button type="submit" class="w-full rounded-xl bg-emerald-400 px-4 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
                 Сохранить
@@ -67,13 +67,13 @@
     </div>
 
     <!-- Signals -->
-    <div class="space-y-4 sm:space-y-8 lg:col-span-2">
+    <div class="space-y-4 sm:space-y-8 lg:col-span-2 min-w-0 max-w-full">
         <div class="card rounded-2xl">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
                 <h2 class="text-sm font-semibold text-slate-200">Открытые позиции (live)</h2>
                 <span class="num font-mono text-xs text-slate-500">{{ open_positions|length }} шт.</span>
             </div>
-            <div class="w-full overflow-x-auto">
+            <div class="no-scrollbar w-full max-w-full overflow-x-auto">
                 <table class="min-w-full text-left text-sm">
                     <thead class="text-xs uppercase tracking-wide text-slate-500">
                         <tr class="border-b border-white/10">
@@ -116,24 +116,24 @@
         </div>
 
         <!-- Live position size calculator -->
-        <div class="card rounded-2xl p-4 sm:p-8">
+        <div class="card min-w-0 max-w-full rounded-2xl p-4 sm:p-8">
             <h2 class="text-sm font-semibold text-slate-200">Калькулятор размера позиции</h2>
             <p class="mt-2 text-sm text-slate-400">Мгновенный расчёт сайза по вашему депозиту, риску и расстоянию до стопа.</p>
-            <div class="mt-6 grid gap-6 sm:grid-cols-3">
-                <div>
+            <div class="mt-6 grid min-w-0 max-w-full gap-6 sm:grid-cols-3">
+                <div class="min-w-0">
                     <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="pos-deposit">Депозит, USDT</label>
                     <input id="pos-deposit" type="number" min="0" step="10" value="{{ settings.deposit_usd }}"
-                           class="num mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                           class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
                 </div>
-                <div>
+                <div class="min-w-0">
                     <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="pos-risk">Риск, %</label>
                     <input id="pos-risk" type="number" min="0" max="100" step="0.1" value="{{ settings.risk_pct }}"
-                           class="num mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                           class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
                 </div>
-                <div>
+                <div class="min-w-0">
                     <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="pos-stop">Стоп, % от входа</label>
                     <input id="pos-stop" type="number" min="0.01" step="0.01" value="1.50"
-                           class="num mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                           class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
                 </div>
             </div>
             <div class="mt-6 rounded-2xl border border-white/10 bg-white/[0.02] p-6">
@@ -158,7 +158,7 @@
             <h2 class="text-sm font-semibold text-slate-200">История закрытых сделок</h2>
             <span class="num font-mono text-xs text-slate-500">Всего: {{ summary.total_trades }}</span>
         </div>
-        <div class="w-full overflow-x-auto">
+        <div class="no-scrollbar w-full max-w-full overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
