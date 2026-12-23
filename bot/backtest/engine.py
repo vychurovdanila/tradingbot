@@ -9,8 +9,8 @@ applies the mandatory ``Bybit VIP0`` ``0.055%`` taker fee on every market exit
 plus the ``0.02%`` Maker fee on the pullback-limit entry and the ``TP1`` limit.
 
 Risk management follows the ATR-scaled model: the protective stop sits
-``2.0 * atr_1h`` from entry (floored at ``0.8%`` of price), the first target
-``TP1`` sits ``3.6 * atr_1h`` from entry (closing half), and only once ``TP1``
+``2.5 * atr_1h`` from entry (floored at ``0.8%`` of price), the first target
+``TP1`` sits ``4.5 * atr_1h`` from entry (closing half), and only once ``TP1``
 is hit is the stop moved to breakeven (the entry price) for the remainder, which
 is then managed by a tighter ratcheting ``1.2 * atr_1h`` trailing stop (v4.5).
 
@@ -62,8 +62,8 @@ ExitReason = Literal["SL", "TP1+TRAIL", "TP1+BE", "TP1+TIME", "TIME", "DAILY_STO
 # --- strategy execution constants -----------------------------------------
 TIME_STOP_BARS: int = 36  # close a position after this many 1H bars in trade
 MIN_STOP_DIST_PCT: float = 0.008  # floor for the stop distance (0.8%)
-ATR_STOP_MULT: float = 2.0  # initial protective stop distance in ATR units
-ATR_TP1_MULT: float = 3.6  # TP1 distance from entry in ATR units (v4.5)
+ATR_STOP_MULT: float = 2.5  # initial protective stop distance in ATR units
+ATR_TP1_MULT: float = 4.5  # TP1 distance from entry in ATR units (v5.0)
 ATR_TRAIL_MULT: float = 1.2  # ratcheting trailing-stop distance in ATR units (v4.5)
 MAKER_FEE_RATE: float = 0.0002  # Bybit VIP0 maker fee for the resting TP1 limit (0.02%)
 
@@ -165,7 +165,7 @@ def _as_float(value: object) -> float:
 def _stop_dist_pct(entry_price: float, atr_1h: float) -> float:
     """Return the fractional stop distance (floored at 0.8%).
 
-    ``stop_dist_pct = max(0.008, (2.0 * atr_1h) / entry_price)``.
+    ``stop_dist_pct = max(0.008, (2.5 * atr_1h) / entry_price)``.
     """
     return max(MIN_STOP_DIST_PCT, (ATR_STOP_MULT * atr_1h) / entry_price)
 
@@ -285,7 +285,7 @@ def _evaluate_exits(
     """Apply intrabar exit rules for one ``1H`` bar, appending trades as closed.
 
     Order is conservative and deterministic: ``SL`` first, then ``TP1`` at
-    ``entry ± 3.6 * atr_1h`` (closing half as a Maker limit order, moving the
+    ``entry ± 4.5 * atr_1h`` (closing half as a Maker limit order, moving the
     stop to breakeven and arming the trailing stop), then the ratcheting
     ``1.2 * atr_1h`` ATR trailing stop on the remainder. A time-stop close at
     the bar's ``close`` is applied when the position survives

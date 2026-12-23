@@ -26,14 +26,14 @@ __all__ = ["RiskManager", "TradePlan"]
 # Minimum stop distance (0.8%) so a tiny ATR can never produce a razor-thin stop.
 _MIN_STOP_DIST_PCT: float = 0.008
 
-# Stop distance expressed in ATR units (2.0 ATR below/above entry).
-_STOP_ATR_MULT: float = 2.0
+# Stop distance expressed in ATR units (2.5 ATR below/above entry).
+_STOP_ATR_MULT: float = 2.5
 
 # Fraction of the position closed at the first take-profit.
 _TP1_FRACTION: float = 0.5
 
 # First take-profit distance expressed in ATR units.
-_TP1_ATR_MULT: float = 3.6
+_TP1_ATR_MULT: float = 4.5
 
 # Strategy v5.0 pullback limit entry: the resting limit order sits this many
 # ATRs *behind* the signal bar's close (below it for LONG, above it for SHORT).
@@ -135,7 +135,7 @@ class RiskManager:
         entry price of zero) yields ``None``. Strategy v5.0 enters on a pullback:
         the resting limit price is ``entry_price - side * 0.20 * atr_1h`` (below
         the signal close for LONG, above it for SHORT). The stop distance is the
-        larger of :data:`_MIN_STOP_DIST_PCT` and ``2 * atr_1h / limit_entry``;
+        larger of :data:`_MIN_STOP_DIST_PCT` and ``2.5 * atr_1h / limit_entry``;
         the sizing budget adds the round-trip fee/slippage so the planned risk
         per trade holds *after* costs, and is capped by ``equity * max_leverage``.
         """

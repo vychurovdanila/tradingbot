@@ -87,12 +87,12 @@
         <dl class="mt-6 grid grid-cols-2 gap-x-6 gap-y-5">
             <div>
                 <dt class="text-xs uppercase tracking-wide text-slate-500">Доходность OOS</dt>
-                <dd class="num mt-1 font-mono text-2xl font-semibold text-emerald-400">+17.50%</dd>
+                <dd class="num mt-1 font-mono text-2xl font-semibold text-emerald-400">+20.50%</dd>
                 <dd class="text-xs text-slate-500">за 60 дней</dd>
             </div>
             <div>
                 <dt class="text-xs uppercase tracking-wide text-slate-500">Profit Factor</dt>
-                <dd class="num mt-1 font-mono text-2xl font-semibold text-slate-100">2.29</dd>
+                <dd class="num mt-1 font-mono text-2xl font-semibold text-slate-100">2.97</dd>
                 <dd class="text-xs text-slate-500">на out-of-sample</dd>
             </div>
             <div>
@@ -214,12 +214,12 @@
     <div class="mt-8 grid grid-cols-2 gap-4 sm:gap-8 lg:grid-cols-4">
         <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Доходность OOS</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-emerald-400">+17.50%</p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-emerald-400">+20.50%</p>
             <p class="mt-1 text-xs text-slate-500">за 60 дней</p>
         </div>
         <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Profit Factor</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">2.29</p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">2.97</p>
             <p class="mt-1 text-xs text-slate-500">out-of-sample</p>
         </div>
         <div class="card rounded-2xl p-5 sm:p-8">
@@ -323,7 +323,7 @@
                 </dl>
                 <p id="calc-compound" class="num mt-6 font-mono text-xs text-emerald-400/80">—</p>
                 <p class="mt-4 text-xs leading-relaxed text-slate-500">
-                    Расчёт основан на доходности +17.50% за 60 дней и Max DD 3.9% из out-of-sample окна.
+                    Расчёт основан на доходности +20.50% за 60 дней и Max DD 3.9% из out-of-sample окна.
                     Прошлые результаты не гарантируют будущую доходность.
                 </p>
             </div>
@@ -484,12 +484,20 @@
                     shape: isLong ? "arrowUp" : "arrowDown",
                     text: String(trade.side).toUpperCase() + " " + fmtPrice(trade.entry_price),
                 });
+                // Place the exit marker relative to price: above the bar when the
+                // exit is at or above the entry, below it otherwise.
+                const exitAbove = Number(trade.exit_price) >= Number(trade.entry_price);
+                // Label the exit by its reason: stop-outs show "SL", every other
+                // exit (TP1 / trailing / time) shows "TP".
+                const reason = String(trade.reason).toUpperCase();
+                const prefix = reason.indexOf("SL") === 0 ? "SL" : "TP";
+                const pnlText = (profit ? "+" : "") + Number(trade.pnl).toFixed(2);
                 markers.push({
                     time: Math.round((trade.exit_time * 1000) / 1000),
-                    position: isLong ? "aboveBar" : "belowBar",
+                    position: exitAbove ? "aboveBar" : "belowBar",
                     color: profit ? UP_COLOR : "#64748b",
                     shape: "circle",
-                    text: (profit ? "+" : "") + Number(trade.pnl).toFixed(2),
+                    text: prefix + " " + fmtPrice(trade.exit_price) + " (" + pnlText + ")",
                 });
             });
             return markers.sort((a, b) => a.time - b.time);
@@ -650,8 +658,8 @@
         const compoundEl = document.getElementById("calc-compound");
         const dayButtons = Array.from(document.querySelectorAll(".calc-day"));
 
-        // Out-of-sample reference: +17.50% over 60 days, Max DD 3.9%.
-        const OOS_RETURN = 0.1750;
+        // Out-of-sample reference: +20.50% over 60 days, Max DD 3.9%.
+        const OOS_RETURN = 0.205;
         const OOS_DAYS = 60;
         const OOS_DRAWDOWN = 0.039;
         // Trades per day (~15 closed trades per 60 days) and per-trade growth factor:

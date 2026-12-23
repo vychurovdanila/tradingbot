@@ -190,8 +190,8 @@ def test_build_trade_plan_fee_aware_sizing_long() -> None:
     limit_entry = entry - 0.20 * atr
     assert plan.entry_price == pytest.approx(limit_entry, rel=1e-6)
 
-    # stop_dist = max(0.008, 2*0.5/99.9); effective = stop_dist + 2*0.00055.
-    stop_dist_pct = max(0.008, 2.0 * atr / limit_entry)
+    # stop_dist = max(0.008, 2.5*0.5/99.9); effective = stop_dist + 2*0.00055.
+    stop_dist_pct = max(0.008, 2.5 * atr / limit_entry)
     effective_stop_pct = stop_dist_pct + 2.0 * config.fee_slippage_per_side
     size_usd = min(
         equity * config.risk_per_trade / effective_stop_pct,
@@ -202,7 +202,7 @@ def test_build_trade_plan_fee_aware_sizing_long() -> None:
     assert plan.qty == pytest.approx(expected_qty, rel=1e-4)
     assert plan.tp1_qty == pytest.approx(expected_qty * 0.5, rel=1e-4)
     assert plan.stop_loss == pytest.approx(limit_entry * (1.0 - stop_dist_pct), rel=1e-4)
-    assert plan.tp1_price == pytest.approx(limit_entry + 3.6 * atr, rel=1e-4)
+    assert plan.tp1_price == pytest.approx(limit_entry + 4.5 * atr, rel=1e-4)
     assert plan.atr_1h == pytest.approx(atr)
 
 
@@ -233,9 +233,9 @@ def test_build_trade_plan_short_directions() -> None:
     # SHORT pullback limit sits 0.20 * atr *above* the signal close.
     limit_entry = entry + 0.20 * atr
     assert plan.entry_price == pytest.approx(limit_entry, rel=1e-6)
-    stop_dist_pct = max(0.008, 2.0 * atr / limit_entry)
+    stop_dist_pct = max(0.008, 2.5 * atr / limit_entry)
     assert plan.stop_loss == pytest.approx(limit_entry * (1.0 + stop_dist_pct), rel=1e-4)
-    assert plan.tp1_price == pytest.approx(limit_entry - 3.6 * atr, rel=1e-4)
+    assert plan.tp1_price == pytest.approx(limit_entry - 4.5 * atr, rel=1e-4)
 
 
 def test_build_trade_plan_flat_signal_returns_none() -> None:
@@ -270,10 +270,10 @@ def test_build_trade_plan_uses_gateway_rounding() -> None:
     assert plan.entry_price == pytest.approx(59940.0)
     # v5.0 risk 1.75%: fee-aware notional = 10000*0.0175/(stop+0.0011); qty
     # floored to 0.001-step, TP1 to half of it.
-    assert plan.qty == pytest.approx(0.262)
-    assert plan.tp1_qty == pytest.approx(0.131)
-    assert plan.stop_loss == pytest.approx(59340.0)
-    assert plan.tp1_price == pytest.approx(61020.0)
+    assert plan.qty == pytest.approx(0.214)
+    assert plan.tp1_qty == pytest.approx(0.107)
+    assert plan.stop_loss == pytest.approx(59190.0)
+    assert plan.tp1_price == pytest.approx(61290.0)
     # All returned values must be exact multiples of the instrument step/tick.
     assert plan.qty == round(plan.qty, 3)
     assert plan.stop_loss == round(plan.stop_loss, 1)

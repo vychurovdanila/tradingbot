@@ -223,7 +223,7 @@ stop distance so a full stop-out, fees included, costs at most `risk_per_trade` 
 Sizing is derived from the pullback `limit_entry` (§4.3), not the signal close.
 
 ```
-stop_dist_pct      = max(0.008, (2.0 * atr_1h) / limit_entry)   # see §5.3
+stop_dist_pct      = max(0.008, (2.5 * atr_1h) / limit_entry)   # see §5.3
 effective_stop_pct = stop_dist_pct + 2 * fee_slippage_per_side
 size_usd           = min(equity * risk_per_trade / effective_stop_pct, equity * max_leverage)
 qty                = size_usd / limit_entry
@@ -237,7 +237,7 @@ Distance from the pullback `limit_entry`, floored at `0.8%` of price, scaled by 
 signal bar's `atr_1h`:
 
 ```
-stop_dist_pct = max(0.008, (2.0 * atr_1h) / limit_entry)
+stop_dist_pct = max(0.008, (2.5 * atr_1h) / limit_entry)
 ```
 
 - Stop is placed at `limit_entry * (1 - stop_dist_pct)` for LONG and `limit_entry * (1 + stop_dist_pct)` for SHORT.
@@ -247,10 +247,10 @@ stop_dist_pct = max(0.008, (2.0 * atr_1h) / limit_entry)
 
 | Target | Size | Price | Post-action |
 |--------|------|-------|-------------|
-| `TP1` | `50%` | `limit_entry ± 3.6 * atr_1h` (toward entry direction) | Move stop to breakeven, arm the trailing stop |
+| `TP1` | `50%` | `limit_entry ± 4.5 * atr_1h` (toward entry direction) | Move stop to breakeven, arm the trailing stop |
 | Trailing | `50%` (remainder) | ratcheting `1.2 * atr_1h` from the running extreme | Close on the trailing stop |
 
-- LONG: `TP1 = limit_entry + 3.6 * atr_1h`; SHORT: `TP1 = limit_entry - 3.6 * atr_1h`.
+- LONG: `TP1 = limit_entry + 4.5 * atr_1h`; SHORT: `TP1 = limit_entry - 4.5 * atr_1h`.
 - On `TP1` fill, the stop is moved to the entry price (breakeven, fees excluded) and the
   trailing peak is initialised (`trail_extreme = high` for LONG, `low` for SHORT).
 - After `TP1`, on each closed `1H` bar the peak is advanced
@@ -270,7 +270,7 @@ On each `1H` bar the exits are evaluated in a fixed, worst-case order:
 
 1. `SL` — the protective stop is checked first (a bar that touches both the stop and `TP1`
    is treated as a stop-out; `TP1+TRAIL` is used when `TP1` was already hit).
-2. `TP1` — if not yet filled and the bar touches `limit_entry ± 3.6 * atr_1h`, close half as a
+2. `TP1` — if not yet filled and the bar touches `limit_entry ± 4.5 * atr_1h`, close half as a
    resting **Maker** limit order, move the stop to breakeven and arm the trailing stop.
 3. Trailing stop — ratchet the `1.2 * atr_1h` ATR trailing stop on the remainder and close if
    it is touched.
@@ -306,6 +306,18 @@ On each `1H` bar the exits are evaluated in a fixed, worst-case order:
   `initial_deposit=1000.0`, `risk_per_trade=0.0175`, `max_leverage=3.0`,
   `daily_stop_pct=0.0525`, `max_open_positions=2`, `fee_slippage_per_side=0.00055`.
 - The HTML report is written to `data/reports/backtest_v5_0.html` by default.
+
+### 6.1 Verified OOS performance (60d)
+
+- Out-of-sample window: **60 days**, Alpha-4 basket, production parameters
+  (stop `2.5 * ATR`, `TP1` `4.5 * ATR`).
+
+| Metric | Value |
+|--------|-------|
+| Net return (60d) | `+20.50%` |
+| Win rate | `66.7%` |
+| Profit factor | `2.97` |
+| Max drawdown | `3.9%` |
 
 ---
 

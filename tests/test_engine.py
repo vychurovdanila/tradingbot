@@ -111,13 +111,13 @@ def test_fee_aware_sizing_caps_total_sl_loss_at_one_pct(monkeypatch) -> None:
 
 
 def test_stop_distance_atr_with_0p8_pct_floor() -> None:
-    # max(0.008, 2.0 * atr / entry).
-    # 2.0 * 1.0 / 100 = 0.02 (> floor).
-    assert _stop_dist_pct(100.0, atr_1h=1.0) == 0.02
-    # 2.0 * 0.1 / 100 = 0.002 floored to 0.008.
+    # max(0.008, 2.5 * atr / entry).
+    # 2.5 * 1.0 / 100 = 0.025 (> floor).
+    assert _stop_dist_pct(100.0, atr_1h=1.0) == 0.025
+    # 2.5 * 0.1 / 100 = 0.0025 floored to 0.008.
     assert _stop_dist_pct(100.0, atr_1h=0.1) == 0.008
-    # 2.0 * 5.0 / 100 = 0.1 (> floor).
-    assert _stop_dist_pct(100.0, atr_1h=5.0) == 0.1
+    # 2.5 * 5.0 / 100 = 0.125 (> floor).
+    assert _stop_dist_pct(100.0, atr_1h=5.0) == 0.125
 
 
 # --- engine behaviour (with injected indicators/signals) -------------------
@@ -209,7 +209,7 @@ def test_stop_loss_exit(monkeypatch) -> None:
     trade = result.trades[0]
     assert trade.side == "LONG"
     assert trade.exit_reason == "SL"
-    # stop_dist = 2.0 * atr / limit = 0.02004 -> stop at 97.80.
+    # stop_dist = 2.5 * atr / limit = 0.02505 -> stop at ~97.30.
     stop_px = limit_px * (1.0 - _stop_dist_pct(limit_px, 1.0))
     assert trade.entry_price == pytest.approx(limit_px)
     assert trade.exit_price == pytest.approx(stop_px)
@@ -229,14 +229,14 @@ def test_pullback_limit_blocks_entry_without_retrace(monkeypatch) -> None:
 
 
 def test_tp1_then_ratcheting_atr_trailing_stop(monkeypatch) -> None:
-    # atr = 1 -> pullback limit 99.8, TP1 = 103.4 (v5.0 3.6*ATR), trail = 1.2 * atr.
-    # Bar 2 spikes to 104 (TP1 half out at 103.4, stop to breakeven 99.8, trail
-    # armed at 104 - 1.2 = 102.8, low held at 103.0). Bar 3 runs to 108,
-    # ratcheting the trailing stop to 106.8; bar 4 collapses to 105 and stops the
+    # atr = 1 -> pullback limit 99.8, TP1 = 104.3 (v5.0 4.5*ATR), trail = 1.2 * atr.
+    # Bar 2 spikes to 105 (TP1 half out at 104.3, stop to breakeven 99.8, trail
+    # armed at 105 - 1.2 = 103.8, low held at 104.0). Bar 3 runs to 108,
+    # ratcheting the trailing stop to 106.8 and dipping to 105.0, closing the
     # remainder out at 106.8.
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 104.0, 103.0, 103.5]
-    frame.loc[3, ["open", "high", "low", "close"]] = [103.5, 108.0, 104.0, 107.0]
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 105.0, 104.0, 104.5]
+    frame.loc[3, ["open", "high", "low", "close"]] = [104.5, 108.0, 105.0, 107.0]
     frame.loc[4, ["open", "high", "low", "close"]] = [107.0, 107.0, 105.0, 105.5]
     _inject(monkeypatch, atr=1.0, signal_at=0)
     limit_px = _limit(frame, 0, 1.0, side=1)
@@ -252,12 +252,12 @@ def test_tp1_then_ratcheting_atr_trailing_stop(monkeypatch) -> None:
 
 
 def test_tp1_breakeven_then_ratchet_stop(monkeypatch) -> None:
-    # atr = 2 -> pullback limit 99.6, TP1 = 106.8 (v5.0 3.6*ATR). Bar 2 tags 108
-    # (half out at 106.8, stop to breakeven 99.6, trail armed to
-    # 108 - 1.2*2 = 105.6). The same bar dips to 104.0 <= 105.6 and exits the
-    # remainder at 105.6 with TP1+TRAIL.
+    # atr = 2 -> pullback limit 99.6, TP1 = 108.6 (v5.0 4.5*ATR). Bar 2 tags 109
+    # (half out at 108.6, stop to breakeven 99.6, trail armed to
+    # 109 - 1.2*2 = 106.6). The same bar dips to 104.0 <= 106.6 and exits the
+    # remainder at 106.6 with TP1+TRAIL.
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 108.0, 104.0, 106.0]
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 109.0, 104.0, 106.0]
     frame.loc[3, ["open", "high", "low", "close"]] = [106.0, 106.0, 104.0, 104.5]
     _inject(monkeypatch, atr=2.0, signal_at=0)
     limit_px = _limit(frame, 0, 2.0, side=1)
@@ -267,18 +267,18 @@ def test_tp1_breakeven_then_ratchet_stop(monkeypatch) -> None:
     assert result.total_trades == 1
     trade = result.trades[0]
     assert trade.exit_reason == "TP1+TRAIL"
-    assert trade.exit_price == pytest.approx(105.6)
+    assert trade.exit_price == pytest.approx(106.6)
 
 
 def test_short_tp1_then_trailing_stop(monkeypatch) -> None:
     # SHORT: signal close 100 -> pullback limit 100.4 fills on bar 1; atr = 1 ->
-    # TP1 = 96.8 (v5.0 3.6*ATR), trail = 1.2 * atr. Bar 2 dips to 96.0 (TP1 half
-    # out at 96.8, stop to breakeven 100.4, trail armed at 96.0 + 1.2 = 97.2; the
-    # high 97.0 stays below it). Bar 3 runs down to 92, ratcheting the trailing
-    # stop to 93.2; bar 4 rallies to 95 and stops the remainder out at 93.2.
+    # TP1 = 95.9 (v5.0 4.5*ATR), trail = 1.2 * atr. Bar 2 dips to 95.5 (TP1 half
+    # out at 95.9, stop to breakeven 100.4, trail armed at 95.5 + 1.2 = 96.7; the
+    # high 96.5 stays below it). Bar 3 runs down to 92, ratcheting the trailing
+    # stop to 93.2; the rally to 97 stops the remainder out at 93.2.
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [96.0, 97.0, 96.0, 96.5]
-    frame.loc[3, ["open", "high", "low", "close"]] = [96.5, 97.0, 92.0, 92.6]
+    frame.loc[2, ["open", "high", "low", "close"]] = [96.0, 96.5, 95.5, 96.0]
+    frame.loc[3, ["open", "high", "low", "close"]] = [96.0, 97.0, 92.0, 92.6]
     frame.loc[4, ["open", "high", "low", "close"]] = [92.6, 95.0, 93.0, 94.6]
     _inject(monkeypatch, atr=1.0, signal_at=0, side=-1)
     limit_px = _limit(frame, 0, 1.0, side=-1)
@@ -296,9 +296,9 @@ def test_short_tp1_then_trailing_stop(monkeypatch) -> None:
 
 def test_breakeven_only_triggers_after_tp1(monkeypatch) -> None:
     # v5.0: there is NO premature breakeven. atr = 1 -> pullback limit 99.8,
-    # stop 97.80, TP1 = 103.4. Bar 2 tags 102 without reaching TP1, so the stop
-    # stays at 97.80. Bar 3 falls back to 100 (low 99.5 > 97.80) and bar 4 drops
-    # to 97, riding down to the original stop at 97.80 for a loss.
+    # stop 97.30, TP1 = 104.3. Bar 2 tags 102 without reaching TP1, so the stop
+    # stays at 97.30. Bar 3 falls back to 100 (low 99.5 > 97.30) and bar 4 drops
+    # to 97, riding down to the original stop at 97.30 for a loss.
     frame = bars_1h(6, o=100.0, h=100.0, low=100.0, c=100.0)
     frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 102.0, 100.0, 101.5]
     frame.loc[3, ["open", "high", "low", "close"]] = [101.5, 101.5, 99.5, 99.5]
@@ -317,12 +317,12 @@ def test_breakeven_only_triggers_after_tp1(monkeypatch) -> None:
 
 
 def test_breakeven_stop_moves_to_entry_after_tp1(monkeypatch) -> None:
-    # atr = 1 -> pullback limit 99.8, stop 97.80, TP1 = 103.4. Bar 2 tags 103.6
+    # atr = 1 -> pullback limit 99.8, stop 97.30, TP1 = 104.3. Bar 2 tags 104.5
     # (TP1 half out, stop moved to breakeven 99.8) then collapses to 99.5 on the
     # same bar, exiting the remainder at 99.8 (TP1+BE) instead of the original
     # stop at a loss.
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 103.6, 99.5, 99.8]
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 104.5, 99.5, 99.8]
     _inject(monkeypatch, atr=1.0, signal_at=0)
     limit_px = _limit(frame, 0, 1.0, side=1)
     _fill_entry(frame, 1, limit_px, side=1)
@@ -335,12 +335,12 @@ def test_breakeven_stop_moves_to_entry_after_tp1(monkeypatch) -> None:
 
 
 def test_execution_constants_match_spec() -> None:
-    # v5.0: 36-bar 1H time-stop, 2.0*ATR stop, 3.6*ATR TP1, 1.2*ATR trail,
+    # v5.0: 36-bar 1H time-stop, 2.5*ATR stop, 4.5*ATR TP1, 1.2*ATR trail,
     # post-TP1-only breakeven, 0.8% stop floor, fee-aware sizing, 0.20*ATR
     # pullback-limit entry, Maker fees on the limit entry and TP1.
     assert TIME_STOP_BARS == 36
-    assert ATR_STOP_MULT == 2.0
-    assert ATR_TP1_MULT == 3.6
+    assert ATR_STOP_MULT == 2.5
+    assert ATR_TP1_MULT == 4.5
     assert ATR_TRAIL_MULT == 1.2
     assert MAKER_FEE_RATE == 0.0002
     assert MIN_STOP_DIST_PCT == 0.008
@@ -349,8 +349,8 @@ def test_execution_constants_match_spec() -> None:
 
 
 def test_time_stop_closes_after_36_bars(monkeypatch) -> None:
-    # atr = 1 -> pullback limit 99.8 fills on bar 1, TP1 = 103.4 stays far above
-    # the flat 100 bars, so neither SL (97.80) nor TP1 ever triggers and the
+    # atr = 1 -> pullback limit 99.8 fills on bar 1, TP1 = 104.3 stays far above
+    # the flat 100 bars, so neither SL (97.30) nor TP1 ever triggers and the
     # position is closed by the 36-bar time-stop.
     frame = bars_1h(40, o=100.0, h=100.0, low=100.0, c=100.0)
     _inject(monkeypatch, atr=1.0, signal_at=0)
@@ -369,12 +369,12 @@ def test_time_stop_closes_after_36_bars(monkeypatch) -> None:
 
 
 def test_fee_slippage_deducted_on_entry_and_exit(monkeypatch) -> None:
-    # atr = 2 -> pullback limit 99.6 fills on bar 1, TP1 = 106.8 (v5.0 3.6*ATR).
-    # Bar 2 tags 108 (half out at 106.8, stop to breakeven 99.6, trail armed to
-    # 105.6) and dips to 104.0, exiting the remainder at 105.6. The pullback-limit
+    # atr = 2 -> pullback limit 99.6 fills on bar 1, TP1 = 108.6 (v5.0 4.5*ATR).
+    # Bar 2 tags 108.6 (half out at 108.6, stop to breakeven 99.6, trail armed to
+    # 106.2) and dips to 104.0, exiting the remainder at 106.2. The pullback-limit
     # entry and the resting TP1 limit pay the Maker fee; the trailing stop the taker fee.
     frame = bars_1h(5, o=100.0, h=100.0, low=100.0, c=100.0)
-    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 108.0, 104.0, 106.0]
+    frame.loc[2, ["open", "high", "low", "close"]] = [100.0, 108.6, 104.0, 106.0]
     frame.loc[3, ["open", "high", "low", "close"]] = [106.0, 106.0, 104.0, 104.5]
     _inject(monkeypatch, atr=2.0, signal_at=0)
     limit_px = _limit(frame, 0, 2.0, side=1)
@@ -382,7 +382,7 @@ def test_fee_slippage_deducted_on_entry_and_exit(monkeypatch) -> None:
     result = run_backtest({"BTC": pair(frame)}, cfg())
     trade = result.trades[0]
 
-    # stop = 2.0 * 2 / 99.6 -> fee-aware size = 1000 * 0.0175 / (stop + 2 * fee).
+    # stop = 2.5 * 2 / 99.6 -> fee-aware size = 1000 * 0.0175 / (stop + 2 * fee).
     stop_pct = _stop_dist_pct(limit_px, 2.0)
     size = 1000.0 * 0.0175 / (stop_pct + 2 * 0.00055)
     qty = size / limit_px
@@ -390,7 +390,7 @@ def test_fee_slippage_deducted_on_entry_and_exit(monkeypatch) -> None:
     half = qty * 0.5
     entry_fee = size * MAKER_FEE_RATE
     tp1_px = limit_px + ATR_TP1_MULT * 2.0
-    trail_px = 108.0 - ATR_TRAIL_MULT * 2.0
+    trail_px = 108.6 - ATR_TRAIL_MULT * 2.0
     tp1_exit_fee = half * tp1_px * MAKER_FEE_RATE
     trail_exit_fee = half * trail_px * taker
     expected = (
