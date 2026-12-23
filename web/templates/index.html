@@ -10,7 +10,7 @@
             <p class="mt-1 text-xs text-slate-500">Реальный вход/выход бота на 4H-свечах с маркерами LONG / SHORT.</p>
         </div>
         <span class="num inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 font-mono text-xs font-medium text-cyan-300">
-            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400"></span>OOS · 180d
+            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400"></span>OOS · 90d
         </span>
     </div>
 
@@ -132,10 +132,6 @@
         <span class="num inline-flex items-center gap-1.5 self-start rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 font-mono text-xs font-medium text-emerald-400">
             <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>Live
         </span>
-        {% else %}
-        <span class="num inline-flex items-center gap-1.5 self-start rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 font-mono text-xs font-medium text-cyan-300">
-            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400"></span>Live-контур активен · Ожидание подтверждённого сетапа
-        </span>
         {% endif %}
     </div>
 
@@ -246,7 +242,7 @@
     </div>
     {% endif %}
 
-    <!-- 180-day interactive TradingView Lightweight Charts viewer -->
+    <!-- 90-day interactive TradingView Lightweight Charts viewer -->
     {{ chart_section() }}
 </section>
 
@@ -387,7 +383,7 @@
 {% block scripts %}
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
-    // 180-day verified trades viewer: 4H candlesticks + LONG/SHORT markers.
+    // 90-day verified trades viewer: 4H candlesticks + LONG/SHORT markers.
     (function () {
         const container = document.getElementById("tv-chart");
         const coinBar = document.getElementById("tv-coins");
@@ -483,9 +479,20 @@
             equitySeries.setData(
                 dataset.equity_curve.map((point) => ({ time: point.time, value: point.value }))
             );
-            chart.timeScale().fitContent();
+            // The equity area series is hidden until the first click, so the chart
+            // may still be sized to a collapsed container. Resize explicitly and
+            // fit the visible range on the next frame so the line is drawn
+            // immediately on the very first click instead of after a manual pan.
+            if (chart && container && container.clientWidth > 0 && container.clientHeight > 0) {
+                chart.resize(container.clientWidth, container.clientHeight);
+            }
+            requestAnimationFrame(() => {
+                if (chart) {
+                    chart.timeScale().fitContent();
+                }
+            });
             if (statusEl) {
-                statusEl.textContent = "Кривая эквити за 180 дней · " + dataset.equity_curve.length + " точек.";
+                statusEl.textContent = "Кривая эквити за 90 дней · " + dataset.equity_curve.length + " точек.";
             }
         }
 
@@ -539,7 +546,7 @@
             if (statusEl) {
                 statusEl.textContent =
                     activeCoin + "/USDT · " + coin.candles.length + " свечей · " +
-                    coin.trades.length + " сделок за 180 дней.";
+                    coin.trades.length + " сделок за 90 дней.";
             }
         }
 
@@ -556,21 +563,22 @@
             }
             tradesBody.innerHTML = trades
                 .map((trade) => {
-                    const isLong = String(trade.side).toUpperCase() === "LONG";
-                    const sideClass = isLong ? "text-emerald-400" : "text-rose-400";
+                    // Color the side label and the PnL cell by the trade outcome
+                    // (win vs. loss), never by LONG/SHORT direction, and keep the
+                    // rest of the row neutral.
                     const pnl = Number(trade.pnl);
-                    const pnlClass = pnl >= 0 ? "text-emerald-400" : "text-rose-400";
+                    const outcomeClass = pnl >= 0 ? "text-emerald-400" : "text-rose-400";
                     return (
                         '<tr class="transition hover:bg-white/[0.03]">' +
                         '<td class="num px-5 py-4 font-mono text-xs text-slate-400 sm:px-8">' +
                         fmtDate(trade.entry_time) + "</td>" +
-                        '<td class="px-5 py-4 font-mono text-xs font-medium ' + sideClass + ' sm:px-8">' +
+                        '<td class="px-5 py-4 font-mono text-xs font-medium ' + outcomeClass + ' sm:px-8">' +
                         String(trade.side).toUpperCase() + "</td>" +
                         '<td class="num px-5 py-4 font-mono text-slate-300 sm:px-8">' +
                         fmtPrice(trade.entry_price) + "</td>" +
                         '<td class="num px-5 py-4 font-mono text-slate-300 sm:px-8">' +
                         fmtPrice(trade.exit_price) + "</td>" +
-                        '<td class="num px-5 py-4 text-right font-mono font-medium ' + pnlClass + ' sm:px-8">' +
+                        '<td class="num px-5 py-4 text-right font-mono font-medium ' + outcomeClass + ' sm:px-8">' +
                         (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + "</td>" +
                         '<td class="num px-5 py-4 font-mono text-xs text-slate-500 sm:px-8">' +
                         (trade.reason || "—") + "</td>" +
@@ -677,7 +685,7 @@
             })
             .catch(() => {
                 if (statusEl) {
-                    statusEl.textContent = "Не удалось загрузить историю 180 дней.";
+                    statusEl.textContent = "Не удалось загрузить историю 90 дней.";
                 }
             });
 
