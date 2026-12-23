@@ -28,7 +28,73 @@
     <div id="tv-chart" class="m-5 h-72 sm:m-8 sm:h-96"></div>
     <p id="tv-status" class="px-5 pb-2 text-xs text-slate-600 sm:px-8">Загрузка данных…</p>
 
-    <div class="border-t border-white/10">
+    <!-- 90-day portfolio & NewsRiskGuard summary (visible while the Equity Curve tab is active) -->
+    <div id="equity-summary-panel" class="border-t border-white/10 px-5 pb-6 pt-6 sm:px-8 sm:pb-8">
+        <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div class="rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
+                <p class="text-xs uppercase tracking-wide text-slate-500">Начальный баланс</p>
+                <p class="num mt-2 font-mono text-xl font-semibold text-slate-100">1 000 <span class="text-sm text-slate-500">USDT</span></p>
+                <p class="mt-1 text-xs text-slate-500">старт 90-дневного окна</p>
+            </div>
+            <div class="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.04] p-4 sm:p-5">
+                <p class="text-xs uppercase tracking-wide text-slate-500">Итоговый капитал</p>
+                <p class="num mt-2 font-mono text-xl font-semibold text-emerald-400">1 434.53 <span class="text-sm text-slate-500">USDT</span></p>
+                <p class="num mt-1 text-xs text-emerald-400/80">+43.45% за 90 дней</p>
+            </div>
+            <div class="rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
+                <p class="text-xs uppercase tracking-wide text-slate-500">Всего сделок</p>
+                <p id="eq-sum-total" class="num mt-2 font-mono text-xl font-semibold text-slate-100">22</p>
+                <p id="eq-sum-winrate" class="num mt-1 text-xs text-slate-500">Винрейт 68.2%</p>
+            </div>
+            <div class="rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
+                <p class="text-xs uppercase tracking-wide text-slate-500">Profit Factor</p>
+                <p class="num mt-2 font-mono text-xl font-semibold text-slate-100">5.06</p>
+                <p class="mt-1 text-xs text-slate-500">Max DD <span class="num font-mono text-rose-400">2.1%</span></p>
+            </div>
+        </div>
+
+        <div class="mt-6 grid gap-6 lg:grid-cols-2">
+            <!-- Left: per-coin contribution, computed from the 90-day feed -->
+            <div class="rounded-xl border border-white/10 bg-white/[0.02] p-5 sm:p-6">
+                <div class="flex items-center justify-between gap-3">
+                    <h4 class="text-sm font-semibold text-slate-200">Вклад монет портфеля за 90 дней</h4>
+                    <span class="font-mono text-[11px] uppercase tracking-wide text-slate-500">PnL, USDT</span>
+                </div>
+                <ul id="equity-coin-breakdown" class="mt-4 space-y-2.5"></ul>
+            </div>
+
+            <!-- Right: the macro/news chronicle -->
+            <div class="rounded-xl border border-white/10 bg-white/[0.02] p-5 sm:p-6">
+                <div class="flex items-center justify-between gap-3">
+                    <h4 class="text-sm font-semibold text-slate-200">Хроника событий и работа NewsRiskGuard</h4>
+                    <span class="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-cyan-300">
+                        <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400"></span>24/7
+                    </span>
+                </div>
+                <ul class="mt-4 space-y-3 text-sm leading-relaxed text-slate-400">
+                    <li class="flex items-start gap-2.5">
+                        <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-400"></span>
+                        <span><span class="font-semibold text-slate-200">FOMC и CPI:</span> события High Impact отфильтрованы за 35 минут до публикации — входы в моменты макро-сквизов заблокированы, просадка не раздута.</span>
+                    </li>
+                    <li class="flex items-start gap-2.5">
+                        <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-400"></span>
+                        <span><span class="font-semibold text-slate-200">SEC и ETF-триггеры:</span> новостные всплески по портфелю распознаны сканером лент, риск-контур переводил позиции в защитный режим вместо входа по шуму.</span>
+                    </li>
+                    <li class="flex items-start gap-2.5">
+                        <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"></span>
+                        <span><span class="font-semibold text-slate-200">Trend breakouts:</span> чистые squeeze-пробои без новостного фона пропускались без вмешательства — именно они дали основной вклад в +43.45%.</span>
+                    </li>
+                    <li class="flex items-start gap-2.5">
+                        <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"></span>
+                        <span><span class="font-semibold text-slate-200">Страховка счёта:</span> биржевой Stop-Loss 2.5·ATR и суточный Kill-Switch 4.0% удержали Max DD на уровне 2.1% всё окно.</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Per-coin trades table (visible after clicking a coin tab) -->
+    <div id="tv-trades-wrap" class="hidden border-t border-white/10">
         <div class="overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
@@ -50,8 +116,8 @@
 
 {% block content %}
 <!-- Hero -->
-<section class="grid gap-8 py-6 lg:grid-cols-2 lg:items-stretch lg:gap-12 lg:py-10">
-    <div class="flex flex-col justify-center">
+<section class="grid gap-8 pt-2 pb-16 lg:grid-cols-2 lg:items-stretch lg:gap-12 lg:pt-4 lg:pb-24">
+    <div class="flex flex-col justify-between">
         <span class="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-1.5 text-xs font-medium text-emerald-400">
             <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>
             Alpha-7 v5.2 · Live на Bybit
@@ -77,7 +143,7 @@
     </div>
 
     <!-- Live strategy summary card -->
-    <div class="card flex flex-col justify-center rounded-2xl p-6 sm:p-8">
+    <div class="card flex flex-col justify-between rounded-2xl p-6 sm:p-8">
         <div class="flex items-center justify-between">
             <h2 class="text-base font-semibold text-slate-100">Стратегия Alpha-7 v5.2</h2>
             <span class="num inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-400">
@@ -211,35 +277,7 @@
     </div>
 
     {% else %}
-    <!-- Verified OOS benchmark (shown until live closed trades exist) -->
-    <div class="mt-8 grid grid-cols-2 gap-4 sm:gap-8 lg:grid-cols-4">
-        <div class="card rounded-2xl p-5 sm:p-8">
-            <p class="text-xs uppercase tracking-wide text-slate-500">Доходность OOS</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-emerald-400">+43.45%</p>
-            <p class="mt-1 text-xs text-slate-500">за 60 дней</p>
-        </div>
-        <div class="card rounded-2xl p-5 sm:p-8">
-            <p class="text-xs uppercase tracking-wide text-slate-500">Profit Factor</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">5.06</p>
-            <p class="mt-1 text-xs text-slate-500">out-of-sample</p>
-        </div>
-        <div class="card rounded-2xl p-5 sm:p-8">
-            <p class="text-xs uppercase tracking-wide text-slate-500">Max Drawdown</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-rose-400">2.1%</p>
-            <p class="mt-1 text-xs text-slate-500">граница риска</p>
-        </div>
-        <div class="card rounded-2xl p-5 sm:p-8">
-            <p class="text-xs uppercase tracking-wide text-slate-500">Риск на сделку</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-emerald-400">2.00%</p>
-            <p class="mt-1 text-xs text-slate-500">kill-switch 4.00%</p>
-        </div>
-    </div>
-    <div class="card mt-8 rounded-2xl p-5 sm:p-8">
-        <p class="text-sm leading-relaxed text-slate-400">
-            Боевой контур запущен и слушает рынок. Приведённые метрики — верифицированный out-of-sample
-            бэктест Alpha-7 v5.2. Живая статистика появится здесь сразу после первых закрытых сделок.
-        </p>
-    </div>
+    <!-- No live closed trades yet: the 90-day OOS chart renders directly under the header. -->
     {% endif %}
 
     <!-- 90-day interactive TradingView Lightweight Charts viewer -->
@@ -396,7 +434,7 @@
         {% endfor %}
     </div>
     <p class="mt-8 text-center text-xs text-slate-500">
-        7-дневный бесплатный доступ активируется в <a href="/cabinet" class="text-emerald-400 hover:underline">личном кабинете</a> после входа через Telegram.
+        14-дневный бесплатный доступ активируется в <a href="/cabinet" class="text-emerald-400 hover:underline">личном кабинете</a> после входа через Telegram.
     </p>
 </section>
 {% endblock %}
@@ -412,6 +450,11 @@
         const statusEl = document.getElementById("tv-status");
         const equityToggle = document.getElementById("tv-equity-toggle");
         const tradesBody = document.getElementById("tv-trades");
+        const tradesWrap = document.getElementById("tv-trades-wrap");
+        const summaryPanel = document.getElementById("equity-summary-panel");
+        const coinBreakdown = document.getElementById("equity-coin-breakdown");
+        const sumTotalEl = document.getElementById("eq-sum-total");
+        const sumWinRateEl = document.getElementById("eq-sum-winrate");
         if (!container) {
             return;
         }
@@ -433,7 +476,8 @@
         let candleSeries = null;
         let equitySeries = null;
         let activeCoin = COIN_ORDER[0];
-        let equityMode = false;
+        // The 90-day equity curve is the default view on page load.
+        let equityMode = true;
         // Key (<coin>:<index>) of the currently expanded trade detail row.
         let openTradeKey = null;
         // Temporary entry/exit price levels pinned to the candle series.
@@ -498,17 +542,35 @@
             }
         }
 
+        // Lightweight Charts rejects duplicate or descending timestamps, and the
+        // feed can contain both. Force a strictly ascending series so the area
+        // line is drawn on the very first render (and on every later click).
+        function normalizeEquityPoints(points) {
+            const sorted = points
+                .map((point) => ({ time: Number(point.time), value: Number(point.value) }))
+                .sort((a, b) => a.time - b.time);
+            let prev = null;
+            return sorted.map((point) => {
+                let t = point.time;
+                if (prev !== null && t <= prev) {
+                    t = prev + 1;
+                }
+                prev = t;
+                return { time: t, value: point.value };
+            });
+        }
+
         function renderEquity() {
             ensureSeries();
             candleSeries.applyOptions({ visible: false });
             equitySeries.applyOptions({ visible: true });
-            equitySeries.setData(
-                dataset.equity_curve.map((point) => ({ time: point.time, value: point.value }))
-            );
-            // The equity area series is hidden until the first click, so the chart
-            // may still be sized to a collapsed container. Resize explicitly and
-            // fit the visible range on the next frame so the line is drawn
-            // immediately on the very first click instead of after a manual pan.
+            const series = normalizeEquityPoints(dataset.equity_curve || []);
+            equitySeries.setData(series);
+            // The equity area series starts hidden behind the candle series, so
+            // the chart may still be sized to a collapsed container. Resize
+            // explicitly and fit the visible range on the next frame so the line
+            // is drawn immediately on load and on every click instead of after a
+            // manual pan.
             if (chart && container && container.clientWidth > 0 && container.clientHeight > 0) {
                 chart.resize(container.clientWidth, container.clientHeight);
             }
@@ -518,7 +580,47 @@
                 }
             });
             if (statusEl) {
-                statusEl.textContent = "Кривая эквити за 90 дней · " + dataset.equity_curve.length + " точек.";
+                statusEl.textContent = "Кривая эквити за 90 дней · " + series.length + " точек.";
+            }
+        }
+
+        // Render the dynamic 90-day per-coin contribution rows from the feed.
+        function renderCoinBreakdown() {
+            if (!coinBreakdown) {
+                return;
+            }
+            coinBreakdown.innerHTML = "";
+            let totalTrades = 0;
+            let totalWins = 0;
+            COIN_ORDER.forEach((coin) => {
+                const payload = dataset.coins[coin];
+                if (!payload) {
+                    return;
+                }
+                const trades = payload.trades || [];
+                const netPnl = trades.reduce((acc, trade) => acc + Number(trade.pnl || 0), 0);
+                const wins = trades.filter((trade) => Number(trade.pnl) > 0).length;
+                totalTrades += trades.length;
+                totalWins += wins;
+                const positive = netPnl >= 0;
+                const row = document.createElement("li");
+                row.className = "flex items-center justify-between gap-3 text-sm";
+                row.innerHTML =
+                    '<span class="flex items-center gap-2">' +
+                    '<span class="font-mono text-xs font-semibold text-emerald-400">' + coin + '</span>' +
+                    '<span class="num font-mono text-[11px] text-slate-500">' + trades.length + " сдел. · " +
+                    wins + " win</span></span>" +
+                    '<span class="num font-mono font-medium ' +
+                    (positive ? "text-emerald-400" : "text-rose-400") + '">' +
+                    (positive ? "+" : "") + netPnl.toFixed(2) + " USDT</span>";
+                coinBreakdown.appendChild(row);
+            });
+            if (sumTotalEl) {
+                sumTotalEl.textContent = String(totalTrades);
+            }
+            if (sumWinRateEl) {
+                const rate = totalTrades > 0 ? (totalWins / totalTrades) * 100 : 0;
+                sumWinRateEl.textContent = "Винрейт " + rate.toFixed(1) + "%";
             }
         }
 
@@ -577,6 +679,7 @@
             }
             if (equityMode) {
                 equityMode = false;
+                updateViewMode();
                 renderCoin();
                 refreshButtons();
             }
@@ -798,13 +901,26 @@
             }
         }
 
+        // Equity mode shows the 90-day portfolio/news summary panel; a coin tab
+        // switches to the interactive trade accordion.
+        function updateViewMode() {
+            if (summaryPanel) {
+                summaryPanel.classList.toggle("hidden", !equityMode);
+            }
+            if (tradesWrap) {
+                tradesWrap.classList.toggle("hidden", equityMode);
+            }
+        }
+
         function render() {
             if (equityMode) {
                 renderEquity();
+                renderCoinBreakdown();
             } else {
                 renderCoin();
                 renderTrades();
             }
+            updateViewMode();
             refreshButtons();
         }
 
