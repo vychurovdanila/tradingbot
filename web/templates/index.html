@@ -533,7 +533,7 @@
         <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Калькулятор доходности депозита</h2>
         <p class="mt-2 text-sm text-slate-500">Оценка по OOS-метрикам бэктеста. Не является обещанием доходности.</p>
         <div class="mt-8 grid gap-8 lg:grid-cols-2">
-            <div>
+            <div class="flex flex-col justify-between">
                 <label class="block text-sm font-medium text-slate-300" for="calc-deposit">Депозит, USDT</label>
                 <input id="calc-deposit" type="range" min="100" max="100000" step="100" value="1000"
                        class="mt-4 w-full accent-emerald-400" />
@@ -560,7 +560,7 @@
                     </button>
                     {% endfor %}
                 </div>
-                <button type="button" id="calc-trial-cta" data-open-trial-modal class="mt-6 w-full rounded-xl bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">Попробовать бесплатно</button>
+                <button type="button" id="calc-trial-cta" data-open-trial-modal class="mt-6 w-full rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-5 py-3 text-sm font-semibold text-emerald-300 hover:bg-emerald-400/25 transition-all duration-500 opacity-0 pointer-events-none">Попробовать бесплатно</button>
                 <input id="calc-days" type="hidden" value="60" />
             </div>
             <div class="rounded-2xl border border-white/10 bg-white/[0.02] p-8">
@@ -595,10 +595,10 @@
     <p class="mt-2 text-sm text-slate-500">Начните с бесплатного периода, затем выберите удобный план.</p>
     <div class="mt-8 grid gap-8 lg:grid-cols-3">
         {% for plan in plans %}
-        <div class="card flex h-full flex-col justify-between rounded-2xl p-8 {% if plan.highlight %}border-emerald-400/50 ring-1 ring-emerald-400/30{% elif loop.last %}bg-gradient-to-br from-emerald-500/15 via-slate-900/80 to-slate-950/90 border border-emerald-400/35{% endif %}">
+        <div class="card flex h-full flex-col justify-between rounded-2xl p-8 {% if plan.highlight %}border-emerald-400/50 ring-1 ring-emerald-400/30{% elif loop.last %}bg-[#060911]/90 border border-white/[0.08]{% endif %}">
             <div>
                 <div class="flex items-center justify-between gap-3">
-                    <h3 class="text-lg font-semibold text-slate-100">{{ plan.name }}</h3>
+                    <h3 class="text-lg font-semibold text-slate-100">{% if loop.last %}Annual · <span class="text-emerald-400">-49%</span>{% else %}{{ plan.name }}{% endif %}</h3>
                     {% if plan.highlight %}
                     <span class="inline-flex rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-400">Популярный</span>
                     {% endif %}
@@ -615,7 +615,7 @@
                 </ul>
             </div>
             <a href="{% if session %}/cabinet{% else %}/login/telegram{% endif %}"
-               class="mt-8 block rounded-xl px-4 py-3.5 text-center text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 {% if plan.highlight or loop.last %}bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-300{% else %}border border-white/10 bg-white/5 text-slate-200 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">
+               class="mt-8 block rounded-xl px-4 py-3.5 text-center text-sm font-semibold transition-all duration-200 {% if plan.highlight %}bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 hover:-translate-y-0.5 hover:bg-emerald-300{% elif loop.last %}border border-emerald-400/50 bg-emerald-400/15 text-emerald-300 hover:bg-emerald-400/25{% else %}border border-white/10 bg-white/5 text-slate-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">
                 {{ plan.cta }}
             </a>
         </div>
@@ -1345,12 +1345,6 @@
                     const outcomeClass = pnl >= 0 ? "text-emerald-400" : "text-rose-400";
                     const sideClass = pnl >= 0 ? "text-emerald-400" : "text-rose-400";
                     const key = activeCoin + ":" + idx;
-                    // The very first row carries a pulsing hint so visitors
-                    // immediately discover that every row expands into a breakdown.
-                    const hintPill =
-                        idx === 0
-                            ? '<span class="ml-2 inline-flex animate-pulse items-center rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-300">Нажмите для разбора ▾</span>'
-                            : "";
                     return (
                         '<tr data-trade-key="' + key + '" class="cursor-pointer transition hover:bg-white/[0.03]">' +
                         // 1 · Вход (UTC) — date/time only, with the expand chevron.
@@ -1359,13 +1353,9 @@
                         '<span class="trade-chevron inline-block text-[10px] text-slate-500 transition-transform duration-200">▾</span>' +
                         '<span>' + fmtDate(trade.entry_time) + "</span>" +
                         "</span></td>" +
-                        // 2 · Сторона — LONG/SHORT in outcome colour + compact "Разбор" pill.
+                        // 2 · Сторона — clean LONG/SHORT text in outcome colour.
                         '<td class="px-5 py-4 sm:px-8">' +
-                        '<span class="inline-flex items-center gap-2">' +
-                        '<span class="font-mono text-xs font-medium ' + sideClass + '">' + String(trade.side).toUpperCase() + "</span>" +
-                        '<span class="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-300">Разбор ▾</span>' +
-                        hintPill +
-                        "</span></td>" +
+                        '<span class="font-mono text-xs font-medium ' + sideClass + '">' + String(trade.side).toUpperCase() + "</span></td>" +
                         // 3 · Вход — entry price.
                         '<td class="num px-5 py-4 font-mono text-slate-300 sm:px-8">' +
                         fmtPrice(trade.entry_price) + "</td>" +
@@ -1796,6 +1786,7 @@
             const cta = document.getElementById("calc-trial-cta");
             if (cta) {
                 cta.classList.remove("ring-2", "ring-emerald-300", "scale-[1.02]");
+                cta.classList.add("opacity-0", "pointer-events-none");
             }
         }
 
@@ -1899,6 +1890,7 @@
             later(function () {
                 const cta = document.getElementById("calc-trial-cta");
                 if (cta) {
+                    cta.classList.remove("opacity-0", "pointer-events-none");
                     cta.classList.add("ring-2", "ring-emerald-300", "scale-[1.02]");
                     cta.scrollIntoView({ behavior: "smooth", block: "center" });
                 }
