@@ -1,4 +1,4 @@
-{# Base layout for the botbybit.ru portal. Obsidian emerald/cyan design system. #}
+{# Base layout for the botbybit.ru portal. Obsidian emerald design system. #}
 <!DOCTYPE html>
 <html lang="ru" class="dark overflow-x-hidden">
 <head>
@@ -55,6 +55,7 @@
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
         rel="stylesheet" />
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
     <script>
         tailwind.config = {
             theme: {
@@ -100,10 +101,13 @@
             <a href="/" class="flex items-center gap-2.5">
                 <!-- Borderless краб-логотип (без рамки и фона) -->
                 <svg class="h-8 w-8 shrink-0" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-                    <!-- Панцирь -->
+                    <!-- Панцирь: базовый объём -->
                     <path d="M16 10c-5 0-9 3.4-9 8 0 3.3 2.6 6 6 6h6c3.4 0 6-2.7 6-6 0-4.6-4-8-9-8Z" fill="#10b981" />
-                    <!-- Блик на панцире -->
+                    <!-- Панцирь: светлые геометрические грани -->
                     <path d="M16 10c-3.4 0-6.2 1.6-7.7 4 0 0 3.3 1.6 7.7 1.6s7.7-1.6 7.7-1.6C22.2 11.6 19.4 10 16 10Z" fill="#34d399" />
+                    <path d="M16 15.6 8.6 14.2 10 20.4c1.5 1.5 3.6 2.4 6 2.4V15.6Z" fill="#34d399" opacity="0.55" />
+                    <path d="M16 15.6 23.4 14.2 22 20.4c-1.5 1.5-3.6 2.4-6 2.4V15.6Z" fill="#10b981" opacity="0.65" />
+                    <path d="M16 15.6 16 22.8" stroke="#065f46" stroke-width="0.9" stroke-linecap="round" opacity="0.5" />
                     <!-- Клешни -->
                     <path d="M6.5 12.5 2.6 9.3c-.9-.7-.6-2 .6-2.2l2.4-.4c.5-.1 1 .1 1.3.5l1 1.2" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
                     <path d="M4 6.6l2.6.9" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" />
@@ -127,11 +131,7 @@
             <!-- Desktop navigation -->
             {% set on_landing = not (request.url.path.startswith('/admin') or request.url.path.startswith('/cabinet')) %}
             <div class="hidden items-center gap-1 text-sm sm:gap-2 md:flex">
-                <a href="/news" class="rounded-lg px-3 py-2 text-cyan-400 font-semibold hover:text-cyan-300 transition">Новости · аналитика</a>
-                {% if on_landing %}
-                    <button type="button" id="start-onboarding-tour" title="Повторить интерактивный гид по сервису"
-                            class="rounded-lg border border-white/10 px-3 py-2 text-sm font-medium text-slate-300 transition hover:border-emerald-400/60 hover:text-emerald-400">? Гид</button>
-                {% endif %}
+                <a href="/news" class="rounded-lg px-3 py-2 text-emerald-400 font-semibold hover:text-emerald-300 transition">Новости · аналитика</a>
                 {% if on_landing %}
                     <a href="/#strategy" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Стратегия</a>
                     <a href="/#telemetry" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Телеметрия</a>
@@ -169,7 +169,7 @@
         <!-- Mobile menu panel -->
         <div id="mobile-menu" class="hidden border-t border-white/10 bg-[#070B14]/95 px-4 pb-5 pt-2 backdrop-blur-xl md:hidden">
             <div class="flex flex-col gap-1">
-                <a href="/news" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-semibold text-cyan-400 transition hover:bg-white/5 hover:text-cyan-300">Новости · аналитика</a>
+                <a href="/news" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-semibold text-emerald-400 transition hover:bg-white/5 hover:text-emerald-300">Новости · аналитика</a>
                 {% if on_landing %}
                     <a href="/#strategy" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Стратегия</a>
                     <a href="/#telemetry" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Телеметрия</a>
@@ -197,15 +197,18 @@
 
     <footer class="mt-8 border-t border-white/10 bg-[#070B14]/80">
         <div class="mx-auto max-w-6xl px-4 py-16 sm:px-8">
-            <div class="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-[1.45fr_1fr_1fr_1fr] lg:gap-10">
+            <div class="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1fr] lg:gap-8">
 
                 <!-- Колонка 1: бренд и статус -->
                 <div class="min-w-0">
                     <a href="/" class="flex items-center gap-2.5">
                         <!-- Borderless краб-логотип (без рамки и фона) -->
-                        <svg class="h-8 w-8 shrink-0" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                        <svg class="h-10 w-10 shrink-0" viewBox="0 0 32 32" fill="none" aria-hidden="true">
                             <path d="M16 10c-5 0-9 3.4-9 8 0 3.3 2.6 6 6 6h6c3.4 0 6-2.7 6-6 0-4.6-4-8-9-8Z" fill="#10b981" />
                             <path d="M16 10c-3.4 0-6.2 1.6-7.7 4 0 0 3.3 1.6 7.7 1.6s7.7-1.6 7.7-1.6C22.2 11.6 19.4 10 16 10Z" fill="#34d399" />
+                            <path d="M16 15.6 8.6 14.2 10 20.4c1.5 1.5 3.6 2.4 6 2.4V15.6Z" fill="#34d399" opacity="0.55" />
+                            <path d="M16 15.6 23.4 14.2 22 20.4c-1.5 1.5-3.6 2.4-6 2.4V15.6Z" fill="#10b981" opacity="0.65" />
+                            <path d="M16 15.6 16 22.8" stroke="#065f46" stroke-width="0.9" stroke-linecap="round" opacity="0.5" />
                             <path d="M6.5 12.5 2.6 9.3c-.9-.7-.6-2 .6-2.2l2.4-.4c.5-.1 1 .1 1.3.5l1 1.2" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
                             <path d="M4 6.6l2.6.9" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" />
                             <path d="M25.5 12.5 29.4 9.3c.9-.7.6-2-.6-2.2l-2.4-.4c-.5-.1-1 .1-1.3.5l-1 1.2" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -237,53 +240,53 @@
                 </div>
 
                 <!-- Колонка 2: платформа -->
-                <div class="min-w-0 lg:pl-10">
-                    <h3 class="text-xs font-semibold uppercase tracking-widest text-emerald-400">Платформа</h3>
-                    <ul class="mt-4 flex flex-col gap-2.5 text-sm">
-                        <li><a href="/news" class="text-slate-300 transition hover:text-emerald-400">Аналитика и новости</a></li>
-                        <li><a href="#strategy" class="text-slate-300 transition hover:text-emerald-400">Логика стратегии</a></li>
-                        <li><a href="#telemetry" class="text-slate-300 transition hover:text-emerald-400">90-дневная телеметрия</a></li>
-                        <li><a href="#news-guard" class="text-slate-300 transition hover:text-emerald-400">Защита NewsRiskGuard</a></li>
-                        <li><a href="#calculator" class="text-slate-300 transition hover:text-emerald-400">Калькулятор доходности</a></li>
+                <div class="min-w-0">
+                    <h3 class="text-[13px] font-semibold uppercase tracking-widest whitespace-nowrap text-emerald-400">Платформа</h3>
+                    <ul class="mt-4 flex flex-col gap-2.5">
+                        <li><a href="/news" class="text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">Аналитика и новости</a></li>
+                        <li><a href="#strategy" class="text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">Логика стратегии</a></li>
+                        <li><a href="#telemetry" class="text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">90-дневная телеметрия</a></li>
+                        <li><a href="#news-guard" class="text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">Защита NewsRiskGuard</a></li>
+                        <li><a href="#calculator" class="text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">Калькулятор доходности</a></li>
                     </ul>
                 </div>
 
                 <!-- Колонка 3: доступ и кабинет -->
-                <div class="min-w-0 lg:pl-10">
-                    <h3 class="text-xs font-semibold uppercase tracking-widest text-emerald-400">Доступ и кабинет</h3>
-                    <ul class="mt-4 flex flex-col gap-2.5 text-sm">
-                        <li><a href="#pricing" class="text-slate-300 transition hover:text-emerald-400">Тарифы от 490 ₽/мес</a></li>
-                        <li><a href="/login/telegram" class="text-slate-300 transition hover:text-emerald-400">Вход через Telegram</a></li>
-                        <li><a href="/cabinet" class="text-slate-300 transition hover:text-emerald-400">Личный кабинет подписчика</a></li>
-                        <li><a href="https://t.me/Makefab_bybit_bot" rel="noopener noreferrer" target="_blank" class="text-slate-300 transition hover:text-emerald-400">Telegram-бот</a></li>
+                <div class="min-w-0">
+                    <h3 class="text-[13px] font-semibold uppercase tracking-widest whitespace-nowrap text-emerald-400">Доступ и кабинет</h3>
+                    <ul class="mt-4 flex flex-col gap-2.5">
+                        <li><a href="#pricing" class="text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">Тарифы от 490 ₽/мес</a></li>
+                        <li><a href="/login/telegram" class="text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">Вход через Telegram</a></li>
+                        <li><a href="/cabinet" class="text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">Личный кабинет</a></li>
+                        <li><a href="https://t.me/Makefab_bybit_bot" rel="noopener noreferrer" target="_blank" class="text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">Telegram-бот</a></li>
                     </ul>
                 </div>
 
                 <!-- Колонка 4: документы и регламент -->
-                <div class="min-w-0 lg:pl-10">
-                    <h3 class="text-xs font-semibold uppercase tracking-widest text-emerald-400">Документы и регламент</h3>
-                    <ul class="mt-4 flex flex-col gap-2.5 text-sm">
+                <div class="min-w-0">
+                    <h3 class="text-[13px] font-semibold uppercase tracking-widest whitespace-nowrap text-emerald-400">Документы</h3>
+                    <ul class="mt-4 flex flex-col gap-2.5">
                         <li>
                             <button type="button" data-legal-modal="reglament"
-                                    class="legal-modal-link text-left text-slate-300 transition hover:text-emerald-400">
+                                    class="legal-modal-link text-left text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">
                                 Регламент сервиса
                             </button>
                         </li>
                         <li>
                             <button type="button" data-legal-modal="offer"
-                                    class="legal-modal-link text-left text-slate-300 transition hover:text-emerald-400">
+                                    class="legal-modal-link text-left text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">
                                 Публичная оферта
                             </button>
                         </li>
                         <li>
                             <button type="button" data-legal-modal="privacy"
-                                    class="legal-modal-link text-left text-slate-300 transition hover:text-emerald-400">
+                                    class="legal-modal-link text-left text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">
                                 Политика конфиденциальности
                             </button>
                         </li>
                         <li>
                             <button type="button" data-legal-modal="disclaimer"
-                                    class="legal-modal-link text-left text-slate-300 transition hover:text-emerald-400">
+                                    class="legal-modal-link text-left text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">
                                 Отказ от ответственности
                             </button>
                         </li>
@@ -373,6 +376,14 @@
                 }
             });
         })();
+    </script>
+    <script>
+        // Инициализация Lucide Icons: рендерит все <i data-lucide="..."> в SVG.
+        document.addEventListener("DOMContentLoaded", function () {
+            if (window.lucide && typeof window.lucide.createIcons === "function") {
+                window.lucide.createIcons();
+            }
+        });
     </script>
     <script>
         (function () {
