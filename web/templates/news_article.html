@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}{{ article.title }} — botbybit.ru{% endblock %}
+{% block description %}{{ article.summary_tldr }}{% endblock %}
+{% block og_title %}{{ article.title }} — botbybit.ru{% endblock %}
+{% block og_description %}{{ article.summary_tldr }}{% endblock %}
+
+{% block scripts %}
+<!-- Schema.org Article structured data (for search & AI citation) -->
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": {{ article.title | tojson }},
+    "description": {{ article.summary_tldr | tojson }},
+    "articleSection": {{ article.category | tojson }},
+    "keywords": {{ article.keywords | tojson }},
+    "inLanguage": "ru",
+    "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://botbybit.ru/news/{{ article.slug }}"
+    },
+    "datePublished": {{ article.published_at | tojson }},
+    "dateModified": {{ article.published_at | tojson }},
+    "author": {
+        "@type": "Organization",
+        "name": "botbybit.ru — Alpha-7 v5.2",
+        "url": "https://botbybit.ru/"
+    },
+    "publisher": {
+        "@type": "Organization",
+        "name": "botbybit.ru",
+        "url": "https://botbybit.ru/"
+    }
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<article class="pt-6 sm:pt-10">
+    <nav class="text-xs text-slate-500">
+        <a href="/" class="transition hover:text-emerald-400">Главная</a>
+        <span class="mx-1.5">/</span>
+        <a href="/news" class="transition hover:text-emerald-400">Аналитика</a>
+    </nav>
+
+    <div class="mt-4 flex items-center gap-2">
+        <span class="rounded-full border border-cyan-400/25 bg-cyan-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-cyan-300">{{ article.coin_tag }}</span>
+        <span class="text-[11px] uppercase tracking-wide text-slate-500">{{ article.category }}</span>
+    </div>
+
+    <h1 class="mt-4 text-3xl font-bold leading-tight tracking-tight text-slate-50 sm:text-4xl">{{ article.title }}</h1>
+
+    <!-- TL;DR summary box (top, for AI search citation) -->
+    <div class="card mt-6 rounded-2xl border-emerald-400/25 p-5 sm:p-6">
+        <h2 class="text-sm font-semibold uppercase tracking-wide text-emerald-400">Краткий вывод (TL;DR)</h2>
+        <p class="mt-3 text-sm leading-relaxed text-slate-200 sm:text-base">{{ article.summary_tldr }}</p>
+    </div>
+
+    <!-- Full Russian HTML breakdown -->
+    <div class="card mt-6 rounded-2xl p-6 sm:p-8">
+        <div class="space-y-4 text-sm leading-relaxed text-slate-300 sm:text-base
+                    [&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-slate-50 [&_h2]:first:mt-0
+                    [&_h3]:mt-6 [&_h3]:text-base [&_h3]:font-semibold [&_h3]:text-slate-100
+                    [&_p]:text-slate-300
+                    [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5
+                    [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-5
+                    [&_b]:text-slate-100 [&_a]:text-emerald-400">
+            {{ article.body_html | safe }}
+        </div>
+    </div>
+
+    <!-- High-converting lead block -->
+    <div class="card mt-8 flex flex-col items-start justify-between gap-5 rounded-2xl border-emerald-400/25 p-6 sm:flex-row sm:items-center sm:p-8">
+        <div>
+            <h2 class="text-lg font-semibold text-slate-50 sm:text-xl">Получайте готовые точки входа и защиту от новостей в Telegram</h2>
+            <p class="mt-2 max-w-xl text-sm text-slate-400">
+                Alpha-7 v5.2 присылает вход, стоп и цель по каждой сделке и заранее предупреждает о новостных
+                штормах через NewsRiskGuard. Первые 14 дней бесплатно.
+            </p>
+        </div>
+        <a href="/login/telegram"
+           class="w-full shrink-0 rounded-xl bg-emerald-400 px-6 py-3.5 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300 sm:w-auto">
+            Начать 14 дней бесплатно
+        </a>
+    </div>
+
+    <!-- Related articles -->
+    {% if related %}
+        <section class="mt-12">
+            <h2 class="text-lg font-semibold text-slate-100 sm:text-xl">Связанные материалы</h2>
+            <div class="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3">
+                {% for item in related %}
+                    <a href="/news/{{ item.slug }}"
+                       class="card group flex flex-col rounded-2xl p-5 transition hover:border-emerald-400/40">
+                        <span class="rounded-full border border-cyan-400/25 bg-cyan-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-cyan-300">{{ item.coin_tag }}</span>
+                        <h3 class="mt-3 text-sm font-semibold leading-snug text-slate-100 transition group-hover:text-emerald-400">{{ item.title }}</h3>
+                        <p class="mt-2 flex-1 text-xs leading-relaxed text-slate-400">{{ item.summary_tldr }}</p>
+                    </a>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+</article>
+{% endblock %}

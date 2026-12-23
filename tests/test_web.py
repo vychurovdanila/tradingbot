@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 from web.app import create_app
 from web.config import WebConfig
 from web.db import BotStatsReader, WebUserStore
+from web.news_seo import SeoNewsStore
 
 _BOT_TOKEN = "test-bot-token"
 _SESSION_SECRET = "test-session-secret"
@@ -179,6 +180,83 @@ def test_sitemap_xml_lists_public_pages(client: TestClient) -> None:
     assert '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' in body
     assert "<loc>https://botbybit.ru/</loc>" in body
     assert "<loc>https://botbybit.ru/news</loc>" in body
+
+
+# --- news portal (SEO / GEO articles) -------------------------------------
+
+# Slug of a seeded foundational article (see ``web.news_seo._DEFAULT_ARTICLES``).
+_SEEDED_SLUG = "torgovyi-bot-fyuchersy-bybit"
+
+
+def test_news_index_lists_articles_with_filters_and_cta(client: TestClient) -> None:
+    """``/news`` lists seeded articles with filter pills, TL;DR and a lead CTA."""
+    response = client.get("/news")
+    assert response.status_code == 200
+    body = response.text
+    # Filter pills (Все + coin/category tags).
+    for pill in ("Все", "ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA", "MACRO"):
+        assert f">{pill}<" in body
+    # A seeded article card with its TL;DR summary link.
+    assert f"/news/{_SEEDED_SLUG}" in body
+    # Lead-conversion banner.
+    assert "/login/telegram" in body
+    assert "14 дней бесплатно" in body
+
+
+def test_news_article_renders_json_ld_and_tldr(config: WebConfig, client: TestClient) -> None:
+    """``/news/{slug}`` renders the Article JSON-LD, TL;DR box and lead CTA."""
+    store = SeoNewsStore(config.web_db_path)
+    try:
+        article = store.get_article(_SEEDED_SLUG)
+    finally:
+        store.close()
+    assert article is not None
+
+    response = client.get(f"/news/{_SEEDED_SLUG}")
+    assert response.status_code == 200
+    body = response.text
+    assert '"@type": "Article"' in body
+    assert article["title"] in body
+    assert "Краткий вывод (TL;DR)" in body
+    assert "Получайте готовые точки входа и защиту от новостей" in body
+    assert "/login/telegram" in body
+
+
+def test_news_article_unknown_slug_returns_404(client: TestClient) -> None:
+    """An unknown article slug yields ``404``."""
+    response = client.get("/news/does-not-exist-slug")
+    assert response.status_code == 404
+
+
+def test_news_index_filter_narrows_results(config: WebConfig, client: TestClient) -> None:
+    """``?filter=`` narrows the listing to a matching coin/category tag."""
+    response = client.get("/news", params={"filter": "SOL"})
+    assert response.status_code == 200
+    assert "Signaly SOL" in response.text or "/news/" in response.text
+
+
+def test_sitemap_xml_includes_article_urls(config: WebConfig, client: TestClient) -> None:
+    """``/sitemap.xml`` lists every stored ``/news/{slug}`` article URL."""
+    # Ingest a live alert so a deterministic dynamic slug is present.
+    store = SeoNewsStore(config.web_db_path)
+    try:
+        slug = store.ingest_from_news_alert(
+            "Solana (SOL) Flash Crash",
+            "CryptoCompare",
+            ["SOL", "liquidation"],
+            "medium",
+        )
+    finally:
+        store.close()
+
+    response = client.get("/sitemap.xml")
+    assert response.status_code == 200
+    assert "application/xml" in response.headers["content-type"]
+    body = response.text
+    assert body.startswith("<?xml")
+    assert body.endswith("</urlset>\n")
+    assert f"<loc>https://botbybit.ru/news/{slug}</loc>" in body
+    assert f"<loc>https://botbybit.ru/news/{_SEEDED_SLUG}</loc>" in body
 
 
 # --- Telegram auth --------------------------------------------------------

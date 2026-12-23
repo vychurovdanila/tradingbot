@@ -124,6 +124,7 @@
             <!-- Desktop navigation -->
             {% set on_landing = not (request.url.path.startswith('/admin') or request.url.path.startswith('/cabinet')) %}
             <div class="hidden items-center gap-1 text-sm sm:gap-2 md:flex">
+                <a href="/news" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Аналитика</a>
                 {% if on_landing %}
                     <a href="/#strategy" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Стратегия</a>
                     <a href="/#telemetry" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Телеметрия</a>
@@ -161,6 +162,7 @@
         <!-- Mobile menu panel -->
         <div id="mobile-menu" class="hidden border-t border-white/10 bg-[#070B14]/95 px-4 pb-5 pt-2 backdrop-blur-xl md:hidden">
             <div class="flex flex-col gap-1">
+                <a href="/news" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Аналитика</a>
                 {% if on_landing %}
                     <a href="/#strategy" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Стратегия</a>
                     <a href="/#telemetry" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Телеметрия</a>
@@ -229,6 +231,7 @@
                 <div>
                     <h3 class="text-xs font-semibold uppercase tracking-widest text-emerald-400">Платформа</h3>
                     <ul class="mt-4 flex flex-col gap-2.5 text-sm">
+                        <li><a href="/news" class="text-slate-300 transition hover:text-emerald-400">Аналитика и новости</a></li>
                         <li><a href="#strategy" class="text-slate-300 transition hover:text-emerald-400">Логика стратегии</a></li>
                         <li><a href="#telemetry" class="text-slate-300 transition hover:text-emerald-400">90-дневная телеметрия</a></li>
                         <li><a href="#news-guard" class="text-slate-300 transition hover:text-emerald-400">Защита NewsRiskGuard</a></li>

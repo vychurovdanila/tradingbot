@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Аналитика и новости рынка — botbybit.ru · Alpha-7 v5.2{% endblock %}
+{% block description %}Аналитика фьючерсов Bybit: разборы стратегии Alpha-7 v5.2, защита депозита от новостей ФРС, сигналы по ETH, SOL, DOGE, XRP, ARB, OP, ADA и влияние макро-событий на портфель.{% endblock %}
+{% block og_title %}Аналитика и новости рынка — botbybit.ru{% endblock %}
+{% block og_description %}Готовые точки входа, разборы стратегии и защита от новостных штормов от Alpha-7 v5.2.{% endblock %}
+
+{% block content %}
+<section class="pt-6 sm:pt-10">
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+            <span class="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1.5">
+                <span class="relative flex h-1.5 w-1.5">
+                    <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/70"></span>
+                    <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                </span>
+                <span class="font-mono text-[11px] font-medium text-emerald-300">Live · NewsRiskGuard</span>
+            </span>
+            <h1 class="mt-4 text-3xl font-bold tracking-tight text-slate-50 sm:text-4xl">Аналитика и новости рынка</h1>
+            <p class="mt-3 max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">
+                Разборы стратегии Alpha-7 v5.2, влияние макро-событий на портфель ETH, SOL, DOGE, XRP, ARB, OP, ADA
+                и готовые точки входа. Каждый материал отвечает на вопрос «что это значит для моего депозита».
+            </p>
+        </div>
+    </div>
+
+    <!-- Category & coin filter pills -->
+    <div class="mt-8 flex flex-wrap gap-2">
+        {% for filter in filters %}
+            <a href="/news{% if filter != 'Все' %}?filter={{ filter }}{% endif %}" class="rounded-lg px-3.5 py-2 text-xs font-medium transition {% if filter == active_filter %}border border-emerald-400/60 bg-emerald-400/10 text-emerald-300{% else %}border border-white/10 bg-white/5 text-slate-300 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">{{ filter }}</a>
+        {% endfor %}
+    </div>
+
+    <!-- Lead CTA banner -->
+    <div class="card mt-8 flex flex-col items-start justify-between gap-5 rounded-2xl border-emerald-400/25 p-6 sm:flex-row sm:items-center sm:p-8">
+        <div>
+            <h2 class="text-lg font-semibold text-slate-50 sm:text-xl">Получайте готовые точки входа и защиту от новостей</h2>
+            <p class="mt-2 max-w-xl text-sm text-slate-400">
+                Подключите сигналы Alpha-7 v5.2 в Telegram: вход, стоп и цель по каждой сделке, плюс мгновенные
+                предупреждения NewsRiskGuard перед новостными штормами. Первые 14 дней бесплатно.
+            </p>
+        </div>
+        <a href="/login/telegram"
+           class="w-full shrink-0 rounded-xl bg-emerald-400 px-6 py-3.5 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300 sm:w-auto">
+            Получить 14 дней бесплатно
+        </a>
+    </div>
+
+    <!-- Article grid -->
+    {% if articles %}
+        <div class="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {% for article in articles %}
+                <a href="/news/{{ article.slug }}"
+                   class="card group flex flex-col rounded-2xl p-5 transition hover:border-emerald-400/40 sm:p-6">
+                    <div class="flex items-center gap-2">
+                        <span class="rounded-full border border-cyan-400/25 bg-cyan-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-cyan-300">{{ article.coin_tag }}</span>
+                        <span class="text-[11px] uppercase tracking-wide text-slate-500">{{ article.category }}</span>
+                    </div>
+                    <h2 class="mt-4 text-base font-semibold leading-snug text-slate-100 transition group-hover:text-emerald-400 sm:text-lg">
+                        {{ article.title }}
+                    </h2>
+                    <p class="mt-3 flex-1 text-sm leading-relaxed text-slate-400">
+                        {{ article.summary_tldr }}
+                    </p>
+                    <span class="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
+                        Читать разбор
+                        <svg class="h-3.5 w-3.5 transition group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M5 12h14M13 6l6 6-6 6" />
+                        </svg>
+                    </span>
+                </a>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="card mt-8 rounded-2xl p-8 text-center">
+            <p class="text-sm text-slate-400">По выбранному фильтру статей пока нет. Выберите другой фильтр или откройте все материалы.</p>
+            <a href="/news" class="mt-4 inline-block rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/10">Показать все статьи</a>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

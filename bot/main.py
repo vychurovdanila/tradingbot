@@ -18,6 +18,7 @@ process fails fast when the required secrets are missing.
 from __future__ import annotations
 
 import asyncio
+import os
 import signal
 import sys
 from datetime import UTC, datetime, timedelta
@@ -32,6 +33,7 @@ from bot.app.execution.runner import LiveRunner
 from bot.app.notifications.news_guard import NewsRiskGuard, format_alert_ru
 from bot.app.notifications.telegram import TelegramNotifier
 from bot.app.risk.manager import RiskManager
+from web.news_seo import SeoNewsStore
 
 __all__ = ["main", "seconds_until_next_hour_tick"]
 
@@ -52,6 +54,10 @@ _HOUR_TICK_OFFSET_SECONDS: Final[int] = 5
 
 # Background news-risk poll cadence (seconds); 10 minutes per the task spec.
 _NEWS_POLL_INTERVAL_SECONDS: Final[int] = 600
+
+# Portal SQLite database where live news alerts are published as SEO articles.
+_WEB_DB_PATH_ENV: Final[str] = "WEB_DB_PATH"
+_WEB_DB_PATH_DEFAULT: Final[str] = "/app/data/web/users.db"
 
 
 def configure_logging(config: LiveConfig) -> None:
@@ -117,9 +123,11 @@ async def _news_watcher(news_guard: NewsRiskGuard, notifier: TelegramNotifier) -
     does not immediately re-alert headlines already seen by a previous run. Each
     deduplicated :class:`~bot.app.notifications.news_guard.NewsAlert` is rendered
     to Russian HTML and pushed with action buttons via
-    :meth:`TelegramNotifier.send_news_alert`. Feed errors are logged and never
-    terminate the loop; :class:`asyncio.CancelledError` is re-raised so shutdown
-    works.
+    :meth:`TelegramNotifier.send_news_alert`. Fresh alerts are also ingested into
+    the portal's :class:`web.news_seo.SeoNewsStore` so live market events appear
+    automatically on ``https://botbybit.ru/news``. Feed errors are logged and
+    never terminate the loop; :class:`asyncio.CancelledError` is re-raised so
+    shutdown works.
     """
     logger.info(
         "news watcher: started (interval={}s)", _NEWS_POLL_INTERVAL_SECONDS
@@ -133,8 +141,38 @@ async def _news_watcher(news_guard: NewsRiskGuard, notifier: TelegramNotifier) -
         except Exception as exc:  # noqa: BLE001 - a feed outage must not kill the loop
             logger.exception("news watcher: poll failed: {}", exc)
             continue
+        if alerts:
+            _publish_alerts_to_portal(alerts)
         for alert in alerts:
             await notifier.send_news_alert(format_alert_ru(alert))
+
+
+def _publish_alerts_to_portal(alerts: list[Any]) -> None:
+    """Publish each fresh news alert as an SEO article on the web portal.
+
+    Opens :class:`SeoNewsStore` against the portal SQLite database
+    (:envvar:`WEB_DB_PATH`, default :data:`_WEB_DB_PATH_DEFAULT`) and ingests
+    every alert idempotently, so live market events surface on
+    ``https://botbybit.ru/news``. Any storage failure is logged and swallowed so
+    it can never break the trading bot's news loop.
+    """
+    db_path = os.getenv(_WEB_DB_PATH_ENV, _WEB_DB_PATH_DEFAULT)
+    store: SeoNewsStore | None = None
+    try:
+        store = SeoNewsStore(db_path)
+        for alert in alerts:
+            slug = store.ingest_from_news_alert(
+                alert.title,
+                alert.source,
+                list(alert.matched_tags),
+                alert.severity,
+            )
+            logger.info("news watcher: published article slug={}", slug)
+    except Exception as exc:  # noqa: BLE001 - publishing must not break the bot
+        logger.exception("news watcher: portal publish failed: {}", exc)
+    finally:
+        if store is not None:
+            store.close()
 
 
 def _mode_label(config: LiveConfig) -> tuple[str, str]:

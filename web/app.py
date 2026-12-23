@@ -35,6 +35,7 @@ from web.auth import (
 )
 from web.config import WebConfig
 from web.db import BotStatsReader, WebUserStore
+from web.news_seo import SeoNewsStore
 
 __all__ = ["create_app"]
 
@@ -58,6 +59,22 @@ _TRIAL_DAYS: Final[int] = 14
 
 # Alpha-7 v5.2 validated universe (display labels only).
 _UNIVERSE: Final[tuple[str, ...]] = ("ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA")
+
+# Coin/category filter pills rendered on the ``/news`` listing page.
+_NEWS_FILTERS: Final[tuple[str, ...]] = (
+    "Все",
+    "ETH",
+    "SOL",
+    "DOGE",
+    "XRP",
+    "ARB",
+    "OP",
+    "ADA",
+    "MACRO",
+)
+
+# Maximum number of article URLs embedded in the dynamic sitemap.
+_NEWS_SITEMAP_LIMIT: Final[int] = 200
 
 # Static subscription plans rendered on the landing page.
 _PLANS: Final[tuple[dict[str, Any], ...]] = (
@@ -215,6 +232,26 @@ _SITEMAP_XML: Final[str] = (
 )
 
 
+def _build_sitemap_xml(articles: list[dict[str, Any]]) -> str:
+    """Return the XML sitemap with one ``<url>`` per stored article.
+
+    The static header/footer from :data:`_SITEMAP_XML` bracket the landing and
+    ``/news`` index entries; every article URL is injected as a nested
+    ``<url>`` block so crawlers discover each ``/news/{slug}`` page.
+    """
+    header = _SITEMAP_XML.replace("</urlset>\n", "")
+    article_urls = "".join(
+        "  <url>\n"
+        f"    <loc>{_SITE_URL}/news/{article['slug']}</loc>\n"
+        f"    <lastmod>{article['published_at']}</lastmod>\n"
+        "    <changefreq>daily</changefreq>\n"
+        "    <priority>0.6</priority>\n"
+        "  </url>\n"
+        for article in articles
+    )
+    return f"{header}{article_urls}</urlset>\n"
+
+
 def _parse_subscription(user: dict[str, Any]) -> dict[str, Any]:
     """Return the subscription status derived from ``sub_expires_at``.
 
@@ -289,6 +326,37 @@ def _open_store(request: Request) -> Iterator[WebUserStore]:
         store.close()
 
 
+@contextmanager
+def _open_news_store(request: Request) -> Iterator[SeoNewsStore]:
+    """Yield a :class:`SeoNewsStore` opened in the current worker thread.
+
+    Mirrors :func:`_open_store`: the store owns a single long-lived ``sqlite3``
+    connection bound to its creating thread, so it is opened per request inside
+    the worker thread and closed on exit to respect the ``check_same_thread``
+    guarantee.
+    """
+    store = SeoNewsStore(_get_config(request).web_db_path)
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+def _seed_news_store(db_path: str) -> None:
+    """Seed the foundational SEO/GEO articles exactly once on application start.
+
+    Opens a short-lived :class:`SeoNewsStore` bound to ``db_path`` and calls
+    :meth:`~SeoNewsStore.seed_default_articles`, which is idempotent
+    (``INSERT OR IGNORE`` by slug), so repeated ``create_app`` calls never
+    duplicate rows.
+    """
+    store = SeoNewsStore(db_path)
+    try:
+        store.seed_default_articles()
+    finally:
+        store.close()
+
+
 def _session_payload(request: Request) -> dict[str, Any] | None:
     """Return the decoded session payload, or ``None`` when unauthenticated."""
     cookie = request.cookies.get(_SESSION_COOKIE)
@@ -344,6 +412,7 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
     app = FastAPI(title="botbybit.ru", docs_url=None, redoc_url=None)
     app.state.config = config
     app.state.stats = BotStatsReader(config.bot_db_path)
+    _seed_news_store(config.web_db_path)
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
     if _STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
@@ -366,9 +435,83 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
         return PlainTextResponse(_LLMS_TXT)
 
     @app.get("/sitemap.xml")
-    def sitemap_xml() -> Response:
-        """Serve a valid XML sitemap for the public landing and news pages."""
-        return Response(content=_SITEMAP_XML, media_type="application/xml")
+    def sitemap_xml(request: Request) -> Response:
+        """Serve a valid XML sitemap for the landing, news index and articles.
+
+        Every ``/news/{slug}`` page stored in :class:`SeoNewsStore` is injected
+        dynamically so crawlers and AI search engines discover each article.
+        """
+        with _open_news_store(request) as store:
+            articles = store.list_articles(limit=_NEWS_SITEMAP_LIMIT)
+        return Response(
+            content=_build_sitemap_xml(articles), media_type="application/xml"
+        )
+
+    # --- news portal (SEO / GEO articles) ---------------------------------
+    @app.get("/news", response_class=HTMLResponse)
+    def news_index(request: Request) -> HTMLResponse:
+        """Render the SEO/GEO article index with filters, TL;DR and lead CTA.
+
+        Lists every stored article (newest first) with a ``category`` / ``coin``
+        filter pill row, a TL;DR preview per card and a lead-conversion banner.
+        An optional ``?filter=`` query narrows the list to one coin or category.
+        """
+        active_filter = (request.query_params.get("filter") or "Все").strip() or "Все"
+        with _open_news_store(request) as store:
+            articles = store.list_articles(limit=_NEWS_SITEMAP_LIMIT)
+        if active_filter != "Все":
+            needle = active_filter.upper()
+            articles = [
+                article
+                for article in articles
+                if needle
+                in (
+                    str(article.get("category", "")).upper(),
+                    str(article.get("coin_tag", "")).upper(),
+                )
+            ]
+        return templates.TemplateResponse(
+            request,
+            "news.html",
+            _template_context(
+                request,
+                articles=articles,
+                filters=list(_NEWS_FILTERS),
+                active_filter=active_filter,
+            ),
+        )
+
+    @app.get("/news/{slug}", response_class=HTMLResponse)
+    def news_article(request: Request, slug: str) -> HTMLResponse:
+        """Render a single SEO/GEO article with ``Article`` JSON-LD and lead CTA.
+
+        Raises ``404`` for an unknown slug. Related articles from the same
+        category are shown below the full Russian HTML breakdown together with a
+        high-converting lead block linking to ``/login/telegram``.
+        """
+        with _open_news_store(request) as store:
+            article = store.get_article(slug)
+            if article is None:
+                raise HTTPException(status_code=404, detail="Article not found")
+            candidates = store.list_articles(limit=_NEWS_SITEMAP_LIMIT)
+        related = [
+            item
+            for item in candidates
+            if item["slug"] != article["slug"]
+            and (
+                item.get("category") == article.get("category")
+                or item.get("coin_tag") == article.get("coin_tag")
+            )
+        ][:3]
+        return templates.TemplateResponse(
+            request,
+            "news_article.html",
+            _template_context(
+                request,
+                article=article,
+                related=related,
+            ),
+        )
 
     # --- landing ----------------------------------------------------------
     @app.get("/", response_class=HTMLResponse)
