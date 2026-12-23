@@ -1,6 +1,6 @@
 {# Base layout for the botbybit.ru portal. Obsidian emerald/cyan design system. #}
 <!DOCTYPE html>
-<html lang="ru" class="dark">
+<html lang="ru" class="dark overflow-x-hidden">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -48,39 +48,47 @@
         ::selection { background: rgba(16, 185, 129, 0.30); }
     </style>
 </head>
-<body class="grid-glow min-h-screen flex flex-col text-slate-200 antialiased">
+<body class="grid-glow min-h-screen flex flex-col overflow-x-hidden text-slate-200 antialiased">
     <header class="sticky top-0 z-40 border-b border-white/10 bg-[#070B14]/80 backdrop-blur-xl">
         <nav class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-8">
             <a href="/" class="flex items-center gap-2.5">
-                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400/10 ring-1 ring-emerald-400/25">
-                    <svg class="h-6 w-6" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-                        <!-- Минималистичный краб: панцирь -->
-                        <ellipse cx="16" cy="18" rx="9" ry="7" fill="#10b981" />
-                        <path d="M9 14c0-3.6 3.1-6.5 7-6.5s7 2.9 7 6.5" fill="#34d399" />
-                        <!-- Клешни -->
-                        <path d="M7 12.5 4 9.5m0 0 1.5-2.6M4 9.5l-2.8-.6" stroke="#34d399" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
-                        <path d="M25 12.5 28 9.5m0 0-1.5-2.6M28 9.5l2.8-.6" stroke="#34d399" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
-                        <!-- Глаза на стебельках -->
-                        <path d="M11.5 12.5V9.5M20.5 12.5V9.5" stroke="#34d399" stroke-width="1.7" stroke-linecap="round" />
-                        <circle cx="11.5" cy="8" r="1.6" fill="#0f172a" />
-                        <circle cx="20.5" cy="8" r="1.6" fill="#0f172a" />
-                        <!-- Лапки -->
-                        <path d="M8.5 21l-3.5 2M8.5 23.5l-2.8 2.6M23.5 21l3.5 2M23.5 23.5l2.8 2.6" stroke="#10b981" stroke-width="1.6" stroke-linecap="round" />
-                        <!-- Улыбка -->
-                        <path d="M13 20c1 1.6 5 1.6 6 0" stroke="#0f172a" stroke-width="1.3" stroke-linecap="round" opacity="0.55" />
-                    </svg>
-                </span>
+                <!-- Borderless краб-логотип (без рамки и фона) -->
+                <svg class="h-8 w-8 shrink-0" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                    <!-- Панцирь -->
+                    <path d="M16 10c-5 0-9 3.4-9 8 0 3.3 2.6 6 6 6h6c3.4 0 6-2.7 6-6 0-4.6-4-8-9-8Z" fill="#10b981" />
+                    <!-- Блик на панцире -->
+                    <path d="M16 10c-3.4 0-6.2 1.6-7.7 4 0 0 3.3 1.6 7.7 1.6s7.7-1.6 7.7-1.6C22.2 11.6 19.4 10 16 10Z" fill="#34d399" />
+                    <!-- Клешни -->
+                    <path d="M6.5 12.5 2.6 9.3c-.9-.7-.6-2 .6-2.2l2.4-.4c.5-.1 1 .1 1.3.5l1 1.2" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="M4 6.6l2.6.9" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" />
+                    <path d="M25.5 12.5 29.4 9.3c.9-.7.6-2-.6-2.2l-2.4-.4c-.5-.1-1 .1-1.3.5l-1 1.2" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="M28 6.6l-2.6.9" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" />
+                    <!-- Глаза на стебельках -->
+                    <path d="M12 12v-3M20 12v-3" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" />
+                    <circle cx="12" cy="7.4" r="1.7" fill="#ecfdf5" />
+                    <circle cx="20" cy="7.4" r="1.7" fill="#ecfdf5" />
+                    <circle cx="12" cy="7.6" r="0.8" fill="#065f46" />
+                    <circle cx="20" cy="7.6" r="0.8" fill="#065f46" />
+                    <!-- Лапки -->
+                    <path d="M8.5 20.5 5 22.4M9 23l-2.4 2.2M23.5 20.5 27 22.4M23 23l2.4 2.2"
+                          stroke="#34d399" stroke-width="1.7" stroke-linecap="round" />
+                </svg>
                 <span class="text-lg font-semibold tracking-tight text-slate-50">
                     botbybit<span class="text-emerald-400">.ru</span>
                 </span>
             </a>
 
             <!-- Desktop navigation -->
+            {% set on_landing = not (request.url.path.startswith('/admin') or request.url.path.startswith('/cabinet')) %}
             <div class="hidden items-center gap-1 text-sm sm:gap-2 md:flex">
-                <a href="/#strategy" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Стратегия</a>
-                <a href="/#telemetry" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Телеметрия</a>
-                <a href="/#calculator" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Калькулятор</a>
-                <a href="/#pricing" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Тарифы</a>
+                {% if on_landing %}
+                    <a href="/#strategy" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Стратегия</a>
+                    <a href="/#telemetry" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Телеметрия</a>
+                    <a href="/#calculator" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Калькулятор</a>
+                    <a href="/#pricing" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">Тарифы</a>
+                {% else %}
+                    <a href="/" class="rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:text-emerald-400">На главную</a>
+                {% endif %}
                 {% if session %}
                     <a href="/cabinet" class="rounded-lg px-3 py-2 font-medium text-slate-200 transition hover:text-emerald-400">Кабинет</a>
                     {% if is_admin %}
@@ -110,10 +118,14 @@
         <!-- Mobile menu panel -->
         <div id="mobile-menu" class="hidden border-t border-white/10 bg-[#070B14]/95 px-4 pb-5 pt-2 backdrop-blur-xl md:hidden">
             <div class="flex flex-col gap-1">
-                <a href="/#strategy" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Стратегия</a>
-                <a href="/#telemetry" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Телеметрия</a>
-                <a href="/#calculator" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Калькулятор</a>
-                <a href="/#pricing" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Тарифы</a>
+                {% if on_landing %}
+                    <a href="/#strategy" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Стратегия</a>
+                    <a href="/#telemetry" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Телеметрия</a>
+                    <a href="/#calculator" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Калькулятор</a>
+                    <a href="/#pricing" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">Тарифы</a>
+                {% else %}
+                    <a href="/" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-emerald-400">На главную</a>
+                {% endif %}
                 {% if session %}
                     <a href="/cabinet" class="mobile-nav-link rounded-lg px-3 py-3 text-sm font-medium text-slate-200 transition hover:bg-white/5 hover:text-emerald-400">Кабинет</a>
                     {% if is_admin %}
@@ -127,7 +139,7 @@
         </div>
     </header>
 
-    <main class="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-16 sm:px-8 sm:pt-8 sm:pb-24">
+    <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-8 sm:py-8">
         {% block content %}{% endblock %}
     </main>
 
@@ -138,24 +150,22 @@
                 <!-- Колонка 1: бренд и статус -->
                 <div>
                     <a href="/" class="flex items-center gap-2.5">
-                        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400/10 ring-1 ring-emerald-400/25">
-                            <svg class="h-6 w-6" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-                                <!-- Минималистичный краб: панцирь -->
-                                <ellipse cx="16" cy="18" rx="9" ry="7" fill="#10b981" />
-                                <path d="M9 14c0-3.6 3.1-6.5 7-6.5s7 2.9 7 6.5" fill="#34d399" />
-                                <!-- Клешни -->
-                                <path d="M7 12.5 4 9.5m0 0 1.5-2.6M4 9.5l-2.8-.6" stroke="#34d399" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
-                                <path d="M25 12.5 28 9.5m0 0-1.5-2.6M28 9.5l2.8-.6" stroke="#34d399" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
-                                <!-- Глаза на стебельках -->
-                                <path d="M11.5 12.5V9.5M20.5 12.5V9.5" stroke="#34d399" stroke-width="1.7" stroke-linecap="round" />
-                                <circle cx="11.5" cy="8" r="1.6" fill="#0f172a" />
-                                <circle cx="20.5" cy="8" r="1.6" fill="#0f172a" />
-                                <!-- Лапки -->
-                                <path d="M8.5 21l-3.5 2M8.5 23.5l-2.8 2.6M23.5 21l3.5 2M23.5 23.5l2.8 2.6" stroke="#10b981" stroke-width="1.6" stroke-linecap="round" />
-                                <!-- Улыбка -->
-                                <path d="M13 20c1 1.6 5 1.6 6 0" stroke="#0f172a" stroke-width="1.3" stroke-linecap="round" opacity="0.55" />
-                            </svg>
-                        </span>
+                        <!-- Borderless краб-логотип (без рамки и фона) -->
+                        <svg class="h-8 w-8 shrink-0" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                            <path d="M16 10c-5 0-9 3.4-9 8 0 3.3 2.6 6 6 6h6c3.4 0 6-2.7 6-6 0-4.6-4-8-9-8Z" fill="#10b981" />
+                            <path d="M16 10c-3.4 0-6.2 1.6-7.7 4 0 0 3.3 1.6 7.7 1.6s7.7-1.6 7.7-1.6C22.2 11.6 19.4 10 16 10Z" fill="#34d399" />
+                            <path d="M6.5 12.5 2.6 9.3c-.9-.7-.6-2 .6-2.2l2.4-.4c.5-.1 1 .1 1.3.5l1 1.2" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                            <path d="M4 6.6l2.6.9" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" />
+                            <path d="M25.5 12.5 29.4 9.3c.9-.7.6-2-.6-2.2l-2.4-.4c-.5-.1-1 .1-1.3.5l-1 1.2" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                            <path d="M28 6.6l-2.6.9" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" />
+                            <path d="M12 12v-3M20 12v-3" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" />
+                            <circle cx="12" cy="7.4" r="1.7" fill="#ecfdf5" />
+                            <circle cx="20" cy="7.4" r="1.7" fill="#ecfdf5" />
+                            <circle cx="12" cy="7.6" r="0.8" fill="#065f46" />
+                            <circle cx="20" cy="7.6" r="0.8" fill="#065f46" />
+                            <path d="M8.5 20.5 5 22.4M9 23l-2.4 2.2M23.5 20.5 27 22.4M23 23l2.4 2.2"
+                                  stroke="#34d399" stroke-width="1.7" stroke-linecap="round" />
+                        </svg>
                         <span class="text-lg font-semibold tracking-tight text-slate-50">
                             botbybit<span class="text-emerald-400">.ru</span>
                         </span>
@@ -174,7 +184,7 @@
 
                 <!-- Колонка 2: платформа -->
                 <div>
-                    <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400">Платформа</h3>
+                    <h3 class="text-xs font-semibold uppercase tracking-widest text-emerald-400">Платформа</h3>
                     <ul class="mt-4 flex flex-col gap-2.5 text-sm">
                         <li><a href="#strategy" class="text-slate-300 transition hover:text-emerald-400">Логика стратегии</a></li>
                         <li><a href="#telemetry" class="text-slate-300 transition hover:text-emerald-400">90-дневная телеметрия</a></li>
@@ -185,7 +195,7 @@
 
                 <!-- Колонка 3: доступ и кабинет -->
                 <div>
-                    <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400">Доступ и кабинет</h3>
+                    <h3 class="text-xs font-semibold uppercase tracking-widest text-emerald-400">Доступ и кабинет</h3>
                     <ul class="mt-4 flex flex-col gap-2.5 text-sm">
                         <li><a href="#pricing" class="text-slate-300 transition hover:text-emerald-400">Тарифы от 490 ₽/мес</a></li>
                         <li><a href="/login/telegram" class="text-slate-300 transition hover:text-emerald-400">Вход через Telegram</a></li>
@@ -194,30 +204,69 @@
                     </ul>
                 </div>
 
-                <!-- Колонка 4: риски и регламент -->
+                <!-- Колонка 4: документы и регламент -->
                 <div>
-                    <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400">Риски и регламент</h3>
+                    <h3 class="text-xs font-semibold uppercase tracking-widest text-emerald-400">Документы и регламент</h3>
                     <p class="mt-4 text-xs leading-relaxed text-slate-400">
                         Система торгует маржинальными деривативами USDT-Perpetual на Bybit с использованием
                         кредитного плеча. Такие инструменты предполагают риск частичной или полной потери
                         депозита и не подходят неподготовленным участникам рынка.
                     </p>
-                    <p class="mt-3 text-xs leading-relaxed text-slate-400">
-                        Архитектура non-custodial: сервис не принимает и не хранит средства — они остаются
-                        на вашем счёте Bybit под вашим контролем.
-                    </p>
+                    <ul class="mt-4 flex flex-col gap-2.5 text-sm">
+                        <li>
+                            <button type="button" data-legal-modal="offer"
+                                    class="legal-modal-link text-left text-slate-300 transition hover:text-emerald-400">
+                                Публичная оферта
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" data-legal-modal="privacy"
+                                    class="legal-modal-link text-left text-slate-300 transition hover:text-emerald-400">
+                                Политика конфиденциальности
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" data-legal-modal="disclaimer"
+                                    class="legal-modal-link text-left text-slate-300 transition hover:text-emerald-400">
+                                Отказ от ответственности
+                            </button>
+                        </li>
+                    </ul>
                     <p class="mt-5 text-xs text-slate-500">© 2026 botbybit.ru</p>
                 </div>
             </div>
 
             <div class="mt-12 border-t border-white/10 pt-6">
-                <p class="text-xs leading-relaxed text-slate-600">
+                <p class="text-xs leading-relaxed text-slate-500">
+                    botbybit.ru — информационно-аналитическая SaaS-платформа. Сервис не осуществляет брокерскую
+                    деятельность, доверительное управление или торговлю от имени клиентов, не имеет доступа к вашим
+                    средствам на Bybit и не несёт ответственности за финансовые результаты и торговые решения
+                    пользователей.
+                </p>
+                <p class="mt-4 text-xs leading-relaxed text-slate-600">
                     Приведённые метрики — результат бэктеста и не гарантируют будущую доходность.
                     Материалы сайта носят информационный характер и не являются инвестиционной рекомендацией.
                 </p>
             </div>
         </div>
     </footer>
+
+    <!-- Юридические модальные окна (тёмное стекло) -->
+    <div id="legal-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-hidden="true">
+        <div class="legal-modal-backdrop absolute inset-0 bg-slate-950/80 backdrop-blur-sm" data-legal-close></div>
+        <div class="legal-modal-panel relative z-10 flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B1220]/95 shadow-2xl shadow-black/50 backdrop-blur-xl">
+            <div class="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-6">
+                <h2 id="legal-modal-title" class="text-base font-semibold text-emerald-400 sm:text-lg"></h2>
+                <button type="button" data-legal-close aria-label="Закрыть"
+                        class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-300 transition hover:bg-white/10">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 6l12 12M18 6L6 18" />
+                    </svg>
+                </button>
+            </div>
+            <div id="legal-modal-body" class="flex-1 space-y-3 overflow-y-auto px-5 py-5 text-sm leading-relaxed text-slate-300 sm:px-6"></div>
+        </div>
+    </div>
     <script>
         (function () {
             const toggle = document.getElementById("nav-toggle");
@@ -247,6 +296,99 @@
                 link.addEventListener("click", function () {
                     setOpen(false);
                 });
+            });
+        })();
+    </script>
+    <script>
+        (function () {
+            const modal = document.getElementById("legal-modal");
+            const titleEl = document.getElementById("legal-modal-title");
+            const bodyEl = document.getElementById("legal-modal-body");
+            if (!modal || !titleEl || !bodyEl) {
+                return;
+            }
+
+            // Полные тексты документов на русском языке.
+            const LEGAL_DOCS = {
+                offer: {
+                    title: "Публичная оферта",
+                    paragraphs: [
+                        "Настоящий документ является публичной офертой botbybit.ru (далее — «Сервис») и определяет условия предоставления доступа к информационно-аналитической SaaS-платформе.",
+                        "1. Предмет. Сервис предоставляет платный доступ к информационно-аналитическим материалам: сигналам алгоритмической системы Alpha-7 v5.2, телеметрии, калькулятору риска и сопутствующим инструментам. Сервис не является брокером, дилером, доверительным управляющим или инвестиционным советником.",
+                        "2. Отсутствие доступа к средствам. Архитектура Сервиса является non-custodial: Сервис не принимает, не хранит и не распоряжается денежными средствами пользователя. Все сделки пользователь совершает самостоятельно на своей бирже Bybit.",
+                        "3. Акцепт. Оплата подписки или активация пробного доступа означает полное и безоговорочное принятие условий настоящей оферты.",
+                        "4. Стоимость. Актуальные тарифы публикуются на странице тарифов. Оплата производится за период подписки; по окончании периода доступ автоматически не продлевается без новой оплаты.",
+                        "5. Изменения. Сервис вправе изменять условия оферты; актуальная редакция всегда доступна на данной странице.",
+                    ],
+                },
+                privacy: {
+                    title: "Политика конфиденциальности",
+                    paragraphs: [
+                        "Настоящая Политика описывает, какие данные botbybit.ru собирает, как их использует и защищает.",
+                        "1. Какие данные собираются. При входе через Telegram Сервис получает идентификатор Telegram, имя пользователя и отображаемое имя, предоставляемые Telegram. Также хранятся параметры риска и депозита, которые пользователь указывает добровольно.",
+                        "2. Цели обработки. Данные используются исключительно для аутентификации, управления подпиской и корректного расчёта размера позиции.",
+                        "3. Средства на биржах. Сервис не запрашивает и не хранит API-ключи с правом на вывод средств, а также не получает доступ к балансу или средствам пользователя на Bybit.",
+                        "4. Передача третьим лицам. Персональные данные не продаются и не передаются третьим лицам, кроме случаев, предусмотренных законом.",
+                        "5. Хранение и удаление. Данные хранятся в защищённой базе; пользователь вправе запросить удаление своих данных, направив обращение через официальный Telegram-бот.",
+                        "6. Cookies. Сервис использует техническую сессионную cookie, необходимую для работы авторизованного кабинета.",
+                    ],
+                },
+                disclaimer: {
+                    title: "Отказ от ответственности",
+                    paragraphs: [
+                        "botbybit.ru — информационно-аналитическая SaaS-платформа. Сервис предоставляет аналитические материалы и инструменты, но не осуществляет торговлю от имени клиентов.",
+                        "1. Не является инвестиционной рекомендацией. Все материалы, сигналы, метрики и расчёты носят исключительно информационный характер и не являются индивидуальной инвестиционной рекомендацией.",
+                        "2. Риски деривативов. Торговля маржинальными бессрочными фьючерсами USDT-Perpetual сопряжена с высоким риском, вплоть до полной потери депозита. Кредитное плечо многократно увеличивает как прибыль, так и убытки.",
+                        "3. Прошлые результаты. Приведённые метрики являются результатом бэктеста и исторических данных и не гарантируют будущую доходность.",
+                        "4. Ответственность пользователя. Пользователь самостоятельно принимает инвестиционные решения и несёт полную ответственность за их финансовые последствия.",
+                        "5. Ограничение ответственности. Сервис не несёт ответственности за убытки, возникшие в результате торговых решений пользователя или сбоев биржи Bybit.",
+                    ],
+                },
+            };
+
+            function renderDoc(key) {
+                const doc = LEGAL_DOCS[key];
+                if (!doc) {
+                    return;
+                }
+                titleEl.textContent = doc.title;
+                bodyEl.replaceChildren();
+                doc.paragraphs.forEach(function (text) {
+                    const p = document.createElement("p");
+                    p.textContent = text;
+                    bodyEl.appendChild(p);
+                });
+            }
+
+            function openModal(key) {
+                renderDoc(key);
+                modal.classList.remove("hidden");
+                modal.classList.add("flex");
+                modal.setAttribute("aria-hidden", "false");
+                document.body.style.overflow = "hidden";
+            }
+
+            function closeModal() {
+                modal.classList.add("hidden");
+                modal.classList.remove("flex");
+                modal.setAttribute("aria-hidden", "true");
+                document.body.style.overflow = "";
+            }
+
+            document.querySelectorAll("[data-legal-modal]").forEach(function (trigger) {
+                trigger.addEventListener("click", function () {
+                    openModal(trigger.getAttribute("data-legal-modal"));
+                });
+            });
+
+            modal.querySelectorAll("[data-legal-close]").forEach(function (el) {
+                el.addEventListener("click", closeModal);
+            });
+
+            document.addEventListener("keydown", function (event) {
+                if (event.key === "Escape" && !modal.classList.contains("hidden")) {
+                    closeModal();
+                }
             });
         })();
     </script>

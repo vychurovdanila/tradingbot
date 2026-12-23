@@ -6,7 +6,7 @@
 {% block content %}
 <div class="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
     <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl lg:text-4xl">Админ-терминал</h1>
+        <h1 class="text-xl font-semibold tracking-tight text-slate-50 sm:text-3xl lg:text-4xl">Админ-терминал</h1>
         <p class="mt-2 text-sm text-slate-500">Полная телеметрия бота и управление подписками.</p>
     </div>
     <span class="num inline-flex items-center gap-2 self-start rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-1.5 font-mono text-xs font-medium text-emerald-400">
@@ -23,21 +23,21 @@
 <section class="mt-8 sm:mt-10">
     <h2 class="text-lg font-semibold text-slate-100">Телеметрия</h2>
     <div class="mt-8 grid grid-cols-2 gap-4 sm:gap-8 lg:grid-cols-4">
-        <div class="card rounded-2xl p-5 sm:p-8">
+        <div class="card rounded-2xl p-4 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Эквити</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">{{ fmt(summary.equity) }} <span class="text-sm text-slate-500">USDT</span></p>
+            <p class="num mt-2 font-mono text-lg font-semibold text-slate-100 sm:text-2xl">{{ fmt(summary.equity) }} <span class="text-sm text-slate-500">USDT</span></p>
         </div>
-        <div class="card rounded-2xl p-5 sm:p-8">
+        <div class="card rounded-2xl p-4 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Чистый PnL</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold {% if summary.net_pnl >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">{{ fmt(summary.net_pnl) }} <span class="text-sm text-slate-500">USDT</span></p>
+            <p class="num mt-2 font-mono text-lg font-semibold sm:text-2xl {% if summary.net_pnl >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">{{ fmt(summary.net_pnl) }} <span class="text-sm text-slate-500">USDT</span></p>
         </div>
-        <div class="card rounded-2xl p-5 sm:p-8">
+        <div class="card rounded-2xl p-4 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Win rate</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">{{ "%.1f"|format(summary.win_rate * 100) }}%</p>
+            <p class="num mt-2 font-mono text-lg font-semibold text-slate-100 sm:text-2xl">{{ "%.1f"|format(summary.win_rate * 100) }}%</p>
         </div>
-        <div class="card rounded-2xl p-5 sm:p-8">
+        <div class="card rounded-2xl p-4 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Profit factor</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">{{ fmt(summary.profit_factor) }}</p>
+            <p class="num mt-2 font-mono text-lg font-semibold text-slate-100 sm:text-2xl">{{ fmt(summary.profit_factor) }}</p>
         </div>
     </div>
 </section>
@@ -49,7 +49,7 @@
             <h2 class="text-sm font-semibold text-slate-200">Открытые позиции</h2>
             <span class="num font-mono text-xs text-slate-500">{{ open_positions|length }} шт.</span>
         </div>
-        <div class="overflow-x-auto">
+        <div class="w-full overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
@@ -83,13 +83,13 @@
 </section>
 
 <!-- Closed trades & news -->
-<div class="mt-8 grid gap-8 sm:mt-10 lg:grid-cols-3">
+<div class="mt-8 grid gap-4 sm:mt-10 sm:gap-8 lg:grid-cols-3">
     <div class="card rounded-2xl lg:col-span-2">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
             <h2 class="text-sm font-semibold text-slate-200">Последние закрытые сделки</h2>
             <span class="num font-mono text-xs text-slate-500">Всего: {{ summary.total_trades }}</span>
         </div>
-        <div class="overflow-x-auto">
+        <div class="w-full overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
@@ -171,7 +171,7 @@
             </div>
         </form>
 
-        <div class="overflow-x-auto">
+        <div class="w-full overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">

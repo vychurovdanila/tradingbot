@@ -6,12 +6,12 @@
 {% block content %}
 <div class="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
     <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl lg:text-4xl">Личный кабинет</h1>
+        <h1 class="text-xl font-semibold tracking-tight text-slate-50 sm:text-3xl lg:text-4xl">Личный кабинет</h1>
         <p class="mt-2 text-sm text-slate-500">
             Привет, {{ user.first_name or user.username or "трейдер" }}. Управляйте подпиской и параметрами риска.
         </p>
     </div>
-    <div class="rounded-2xl px-6 py-4 {% if subscription.active %}border border-emerald-400/40 bg-emerald-400/10{% else %}border border-rose-400/40 bg-rose-400/10{% endif %}">
+    <div class="rounded-2xl px-4 py-3 sm:px-6 sm:py-4 {% if subscription.active %}border border-emerald-400/40 bg-emerald-400/10{% else %}border border-rose-400/40 bg-rose-400/10{% endif %}">
         <p class="text-xs uppercase tracking-wide text-slate-400">Подписка</p>
         {% if subscription.active %}
             <p class="mt-1 text-sm font-semibold text-emerald-400">Активна</p>
@@ -30,7 +30,7 @@
 <!-- Trial -->
 {% if trial_available %}
 <section class="mt-8 sm:mt-10">
-    <div class="card rounded-2xl p-5 sm:p-8">
+    <div class="card rounded-2xl p-4 sm:p-8">
         <h2 class="text-lg font-semibold text-slate-100">Бесплатный пробный период</h2>
         <p class="mt-2 text-sm text-slate-400">Активируйте 14 дней (2 недели) полного доступа к сигналам бота без оплаты.</p>
         <form method="post" action="/cabinet/trial" class="mt-6">
@@ -42,9 +42,9 @@
 </section>
 {% endif %}
 
-<div class="mt-8 grid gap-8 sm:mt-10 lg:grid-cols-3">
+<div class="mt-6 grid gap-4 sm:mt-10 sm:gap-8 lg:grid-cols-3">
     <!-- Settings -->
-    <div class="card rounded-2xl p-5 sm:p-8 lg:col-span-1">
+    <div class="card rounded-2xl p-4 sm:p-8 lg:col-span-1">
         <h2 class="text-lg font-semibold text-slate-100">Параметры</h2>
         <p class="mt-2 text-sm text-slate-400">Размер позиции рассчитывается под ваш депозит и риск.</p>
         <form method="post" action="/cabinet/settings" class="mt-6 space-y-5">
@@ -67,13 +67,13 @@
     </div>
 
     <!-- Signals -->
-    <div class="space-y-8 lg:col-span-2">
+    <div class="space-y-4 sm:space-y-8 lg:col-span-2">
         <div class="card rounded-2xl">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
                 <h2 class="text-sm font-semibold text-slate-200">Открытые позиции (live)</h2>
                 <span class="num font-mono text-xs text-slate-500">{{ open_positions|length }} шт.</span>
             </div>
-            <div class="overflow-x-auto">
+            <div class="w-full overflow-x-auto">
                 <table class="min-w-full text-left text-sm">
                     <thead class="text-xs uppercase tracking-wide text-slate-500">
                         <tr class="border-b border-white/10">
@@ -116,7 +116,7 @@
         </div>
 
         <!-- Live position size calculator -->
-        <div class="card rounded-2xl p-5 sm:p-8">
+        <div class="card rounded-2xl p-4 sm:p-8">
             <h2 class="text-sm font-semibold text-slate-200">Калькулятор размера позиции</h2>
             <p class="mt-2 text-sm text-slate-400">Мгновенный расчёт сайза по вашему депозиту, риску и расстоянию до стопа.</p>
             <div class="mt-6 grid gap-6 sm:grid-cols-3">
@@ -139,7 +139,7 @@
             <div class="mt-6 rounded-2xl border border-white/10 bg-white/[0.02] p-6">
                 <div class="flex items-center justify-between">
                     <span class="text-sm text-slate-400">Рекомендуемый размер позиции</span>
-                    <span id="pos-size" class="num font-mono text-2xl font-semibold text-emerald-400">—</span>
+                    <span id="pos-size" class="num font-mono text-lg font-semibold text-emerald-400 sm:text-2xl">—</span>
                 </div>
                 <div class="mt-3 flex items-center justify-between">
                     <span class="text-sm text-slate-400">Риск в USDT</span>
@@ -158,7 +158,7 @@
             <h2 class="text-sm font-semibold text-slate-200">История закрытых сделок</h2>
             <span class="num font-mono text-xs text-slate-500">Всего: {{ summary.total_trades }}</span>
         </div>
-        <div class="overflow-x-auto">
+        <div class="w-full overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
