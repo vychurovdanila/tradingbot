@@ -412,6 +412,10 @@
         let equitySeries = null;
         let activeCoin = COIN_ORDER[0];
         let equityMode = false;
+        // Key (<coin>:<index>) of the currently expanded trade detail row.
+        let openTradeKey = null;
+        // Temporary entry/exit price levels pinned to the candle series.
+        let tradePriceLines = [];
 
         const fmtPrice = (value) => {
             const abs = Math.abs(value);
@@ -527,9 +531,64 @@
             return markers.sort((a, b) => a.time - b.time);
         }
 
+        function clearTradePriceLines() {
+            if (!candleSeries) {
+                tradePriceLines = [];
+                return;
+            }
+            tradePriceLines.forEach((line) => {
+                try {
+                    candleSeries.removePriceLine(line);
+                } catch (err) {
+                    // The level was already detached from the series.
+                }
+            });
+            tradePriceLines = [];
+        }
+
+        // Sync the chart with a clicked trade: leave Equity mode, frame the
+        // move (12 four-hour bars of padding per side) and pin temporary
+        // entry/exit levels until another trade or coin is selected.
+        function zoomToTrade(trade) {
+            if (!dataset || !trade) {
+                return;
+            }
+            if (equityMode) {
+                equityMode = false;
+                renderCoin();
+                refreshButtons();
+            }
+            if (!chart || !candleSeries) {
+                return;
+            }
+            clearTradePriceLines();
+            const from = trade.entry_time - 12 * 14400;
+            const to = trade.exit_time + 12 * 14400;
+            chart.timeScale().setVisibleRange({ from: from, to: to });
+            const entryLine = candleSeries.createPriceLine({
+                price: Number(trade.entry_price),
+                color: "#22d3ee",
+                lineWidth: 1,
+                lineStyle: LightweightCharts.LineStyle.Dashed,
+                axisLabelVisible: true,
+                title: "Вход",
+            });
+            const exitColor = Number(trade.pnl) >= 0 ? UP_COLOR : DOWN_COLOR;
+            const exitLine = candleSeries.createPriceLine({
+                price: Number(trade.exit_price),
+                color: exitColor,
+                lineWidth: 1,
+                lineStyle: LightweightCharts.LineStyle.Dashed,
+                axisLabelVisible: true,
+                title: "Выход",
+            });
+            tradePriceLines = [entryLine, exitLine];
+        }
+
         function renderCoin() {
             const coin = dataset.coins[activeCoin];
             ensureSeries();
+            clearTradePriceLines();
             equitySeries.applyOptions({ visible: false });
             candleSeries.applyOptions({ visible: true });
             candleSeries.setData(
@@ -550,30 +609,108 @@
             }
         }
 
+        // Build the accordion body for one trade: metric pills, the two
+        // candle-backed narratives and the chart-sync action button.
+        function tradeDetailHtml(trade) {
+            const squeeze = trade.squeeze_hours ?? 8;
+            const volRatio = trade.vol_ratio ?? 1.5;
+            const hold = trade.hold_hours ?? 12;
+            const mfe = trade.mfe_pct ?? 0;
+            const entryStory = trade.entry_story || "—";
+            const exitStory = trade.exit_story || "—";
+            const pill = (label) =>
+                '<span class="inline-flex items-center rounded-full border border-white/10 ' +
+                'bg-white/5 px-3 py-1 font-mono text-[11px] font-medium text-slate-300">' +
+                label + "</span>";
+            const narrative = (accent, title, text) =>
+                '<div class="rounded-xl border border-white/10 bg-white/[0.02] p-4">' +
+                '<div class="mb-2 flex items-center gap-2 text-xs font-semibold uppercase ' +
+                'tracking-wide ' + accent + '">' +
+                '<span class="h-1.5 w-1.5 rounded-full ' + accent.replace("text-", "bg-") + '"></span>' +
+                title + "</div>" +
+                '<p class="text-sm leading-relaxed text-slate-300">' + text + "</p></div>";
+            return (
+                '<div class="grid gap-5 px-5 py-5 sm:px-8">' +
+                '<div class="flex flex-wrap gap-2">' +
+                pill("Сжатие: " + squeeze + " ч.") +
+                pill("Объём: " + volRatio + "×") +
+                pill("Удержание: " + hold + " ч.") +
+                pill("Макс. ход: +" + mfe + "%") +
+                "</div>" +
+                '<div class="grid gap-4 md:grid-cols-2">' +
+                narrative("text-emerald-400", "Основание входа", entryStory) +
+                narrative("text-cyan-300", "Сопровождение и выход", exitStory) +
+                "</div>" +
+                '<div><button type="button" class="trade-zoom rounded-lg border ' +
+                'border-cyan-400/40 bg-cyan-400/10 px-3.5 py-2 text-xs font-medium ' +
+                'text-cyan-300 transition hover:border-cyan-400 hover:text-cyan-200">' +
+                "Показать на графике ↑</button></div></div>"
+            );
+        }
+
+        function closeTradeDetail() {
+            if (!tradesBody || openTradeKey === null) {
+                openTradeKey = null;
+                return;
+            }
+            const detail = tradesBody.querySelector('[data-detail-key="' + openTradeKey + '"]');
+            const row = tradesBody.querySelector('[data-trade-key="' + openTradeKey + '"]');
+            if (detail) {
+                detail.classList.add("hidden");
+            }
+            if (row) {
+                const chevron = row.querySelector(".trade-chevron");
+                if (chevron) {
+                    chevron.style.transform = "";
+                }
+            }
+            openTradeKey = null;
+        }
+
+        function openTradeDetail(key) {
+            const detail = tradesBody.querySelector('[data-detail-key="' + key + '"]');
+            const row = tradesBody.querySelector('[data-trade-key="' + key + '"]');
+            if (!detail) {
+                return;
+            }
+            openTradeKey = key;
+            detail.classList.remove("hidden");
+            if (row) {
+                const chevron = row.querySelector(".trade-chevron");
+                if (chevron) {
+                    chevron.style.transform = "rotate(180deg)";
+                }
+            }
+        }
+
         function renderTrades() {
             if (!tradesBody) {
                 return;
             }
+            openTradeKey = null;
             const trades = (dataset.coins[activeCoin] || {}).trades || [];
             if (trades.length === 0) {
                 tradesBody.innerHTML =
-                    '<tr><td colspan="6" class="px-5 py-10 text-center text-sm text-slate-500 sm:px-8">' +
+                    '<tr><td colspan="5" class="px-5 py-10 text-center text-sm text-slate-500 sm:px-8">' +
                     "Нет сделок за период.</td></tr>";
                 return;
             }
             tradesBody.innerHTML = trades
-                .map((trade) => {
-                    // Color the side label and the PnL cell by the trade outcome
-                    // (win vs. loss), never by LONG/SHORT direction, and keep the
-                    // rest of the row neutral.
+                .map((trade, idx) => {
+                    // PnL colours the outcome; direction colours the side badge.
                     const pnl = Number(trade.pnl);
                     const outcomeClass = pnl >= 0 ? "text-emerald-400" : "text-rose-400";
+                    const isLong = String(trade.side).toUpperCase() === "LONG";
+                    const sideClass = isLong ? "text-emerald-400" : "text-rose-400";
+                    const key = activeCoin + ":" + idx;
                     return (
-                        '<tr class="transition hover:bg-white/[0.03]">' +
+                        '<tr data-trade-key="' + key + '" class="cursor-pointer transition hover:bg-white/[0.03]">' +
                         '<td class="num px-5 py-4 font-mono text-xs text-slate-400 sm:px-8">' +
-                        fmtDate(trade.entry_time) + "</td>" +
-                        '<td class="px-5 py-4 font-mono text-xs font-medium ' + outcomeClass + ' sm:px-8">' +
-                        String(trade.side).toUpperCase() + "</td>" +
+                        '<span class="inline-flex items-center gap-2">' +
+                        '<span class="trade-chevron inline-block text-[10px] text-slate-500 transition-transform duration-200">▾</span>' +
+                        '<span>' + fmtDate(trade.entry_time) + "</span>" +
+                        '<span class="font-medium ' + sideClass + '">' + String(trade.side).toUpperCase() + "</span>" +
+                        "</span></td>" +
                         '<td class="num px-5 py-4 font-mono text-slate-300 sm:px-8">' +
                         fmtPrice(trade.entry_price) + "</td>" +
                         '<td class="num px-5 py-4 font-mono text-slate-300 sm:px-8">' +
@@ -582,10 +719,38 @@
                         (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + "</td>" +
                         '<td class="num px-5 py-4 font-mono text-xs text-slate-500 sm:px-8">' +
                         (trade.reason || "—") + "</td>" +
-                        "</tr>"
+                        "</tr>" +
+                        '<tr data-detail-key="' + key + '" class="trade-detail hidden">' +
+                        '<td colspan="5" class="bg-white/[0.02] p-0">' +
+                        tradeDetailHtml(trade) + "</td></tr>"
                     );
                 })
                 .join("");
+
+            tradesBody.querySelectorAll("[data-trade-key]").forEach((row) => {
+                row.addEventListener("click", function () {
+                    const key = row.dataset.tradeKey;
+                    const trade = trades[Number(key.split(":")[1])];
+                    const wasOpen = openTradeKey === key;
+                    closeTradeDetail();
+                    if (!wasOpen) {
+                        openTradeDetail(key);
+                        zoomToTrade(trade);
+                    }
+                });
+            });
+            tradesBody.querySelectorAll(".trade-zoom").forEach((btn) => {
+                btn.addEventListener("click", function (event) {
+                    event.stopPropagation();
+                    const key = btn.closest("[data-detail-key]").dataset.detailKey;
+                    const trade = trades[Number(key.split(":")[1])];
+                    const chartEl = document.getElementById("tv-chart");
+                    if (chartEl) {
+                        chartEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }
+                    zoomToTrade(trade);
+                });
+            });
         }
 
         function refreshButtons() {
