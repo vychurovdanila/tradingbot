@@ -484,3 +484,88 @@ def test_atr_stop_uses_prior_bar_atr(monkeypatch) -> None:
     assert trade.exit_reason == "SL"
     assert trade.exit_price == 99.2  # floor from the prior-bar ATR of 0.0
 
+
+def _v51_indicator_frame(
+    n: int = 90,
+    *,
+    atr: float = 1.0,
+    ema400: float = 97.0,
+    adx_14: float = 30.0,
+    breakout_body: float = 2.0,
+    breakout_volume: float = 2.0,
+) -> pd.DataFrame:
+    """Build a 1H frame carrying every v5.1 indicator column for the real signals.
+
+    The frame mirrors the ``test_signals`` ``signal_frame`` fixture: a squeeze
+    releases on bar ``40`` with a volume-backed breakout above the upper band in
+    a rising macro trend, and the v5.1 ``F_ULTIMATE`` impulse / asymmetric LONG
+    macro filters are parameterised so a test can weaken exactly one leg.
+    """
+    frame = bars_1h(n, o=100.0, h=100.0, low=100.0, c=100.0)
+    frame["bb_upper"] = 101.0
+    frame["bb_lower"] = 99.0
+    frame["ema20"] = 101.5
+    frame["ema50"] = 100.0
+    frame["ema200"] = np.linspace(96.0, 98.0, n)
+    frame["ema400"] = ema400
+    frame["adx_14"] = adx_14
+    frame["atr_1h"] = atr
+    frame["squeeze_on"] = False
+    frame["vol_breakout"] = False
+    frame["oi_buildup"] = True
+    frame["open_interest"] = 100.0
+    frame["funding_rate"] = 0.0
+    # Breakout bar at index 40 (signal fires on bar 41, executed at bar 42).
+    frame.loc[40, "close"] = 102.0
+    frame.loc[40, "open"] = 102.0 - breakout_body
+    frame.loc[40, "volume"] = breakout_volume
+    frame.loc[40, "vol_breakout"] = True
+    frame.loc[40, "squeeze_on"] = True
+    frame.loc[40, "open_interest"] = 110.0
+    # The entry bar (42) retraces to the 0.20 * ATR pullback limit (99.8) so a
+    # valid signal actually fills; weak-breakout frames emit no signal at all.
+    frame.loc[42, "low"] = 99.8
+    return frame
+
+
+def _run_with_real_signals(monkeypatch, frame: pd.DataFrame):
+    """Run the engine with the *real* v5.1 signal logic (only indicators stubbed)."""
+    monkeypatch.setattr(engine, "compute_indicators", lambda df_5m, df_15m: frame.copy())
+    return run_backtest({"BTC": pair(frame)}, cfg())
+
+
+def test_real_signals_execute_valid_impulse_breakout(monkeypatch) -> None:
+    # A valid v5.1 breakout (decisive body + volume surge + trending LONG regime)
+    # flows through the real ``generate_signals`` and opens exactly one trade.
+    frame = _v51_indicator_frame()
+    result = _run_with_real_signals(monkeypatch, frame)
+    assert result.total_trades == 1
+    assert result.trades[0].side == "LONG"
+
+
+def test_real_signals_reject_weak_body_breakout(monkeypatch) -> None:
+    # A doji-like breakout bar (no body) fails the v5.1 impulse filter, so the
+    # real signal engine emits nothing and the engine opens no trades.
+    frame = _v51_indicator_frame(breakout_body=0.0)
+    result = _run_with_real_signals(monkeypatch, frame)
+    assert result.total_trades == 0
+    assert result.final_equity == pytest.approx(result.initial_deposit)
+
+
+def test_real_signals_reject_low_volume_breakout(monkeypatch) -> None:
+    # A low-volume breakout bar (volume <= 1.35 * SMA(20)) fails the impulse
+    # filter and is rejected by the real signal engine.
+    frame = _v51_indicator_frame(breakout_volume=1.0)
+    result = _run_with_real_signals(monkeypatch, frame)
+    assert result.total_trades == 0
+
+
+def test_real_signals_reject_bear_regime_long(monkeypatch) -> None:
+    # A LONG whose close sits below the slow EMA(400) (or whose ADX(14) regime is
+    # non-trending) fails the v5.1 asymmetric macro confirmation and is rejected.
+    below_ema400 = _v51_indicator_frame(ema400=103.0)
+    assert _run_with_real_signals(monkeypatch, below_ema400).total_trades == 0
+
+    weak_trend = _v51_indicator_frame(adx_14=5.0)
+    assert _run_with_real_signals(monkeypatch, weak_trend).total_trades == 0
+

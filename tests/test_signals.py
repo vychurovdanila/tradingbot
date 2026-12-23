@@ -17,6 +17,10 @@ from bot.backtest.signals import (
     EMA_SLOW,
     FUNDING_LONG_MAX,
     FUNDING_SHORT_MIN,
+    IMPULSE_BODY_ATR_MULT,
+    IMPULSE_VOL_MULT,
+    LONG_ADX_MIN,
+    MACRO_EMA_PERIOD,
     PULLBACK_ATR_MULT,
     SQUEEZE_MIN_PERIODS,
     VOL_BREAKOUT_MULT,
@@ -205,9 +209,12 @@ def test_volume_breakout_flag() -> None:
 
 
 def signal_frame() -> pd.DataFrame:
-    # Strategy v5.0 layout: all bar conditions live on shift(1) and the signal
+    # Strategy v5.1 layout: all bar conditions live on shift(1) and the signal
     # fires on the following bar (executed at that bar's open). Open interest
-    # rises on the breakout bar so the v5.0 ``oi_up`` confirmation passes.
+    # rises on the breakout bar so the v5.0 ``oi_up`` confirmation passes, and
+    # the breakout bar carries a decisive body + volume spike plus a trending
+    # macro regime so the v5.1 ``F_ULTIMATE`` impulse and asymmetric LONG macro
+    # filters pass.
     n = 60
     frame = flat_5m(n)
     frame["close"] = 100.0
@@ -217,6 +224,12 @@ def signal_frame() -> pd.DataFrame:
     frame["ema50"] = 100.0
     # Macro uptrend (v4.5): EMA(200) below the close *and* rising over 24 bars.
     frame["ema200"] = np.linspace(96.0, 98.0, n)
+    # v5.1 asymmetric LONG macro filter: EMA(400) below the close and ADX(14)
+    # above the trend-strength floor.
+    frame["ema400"] = 97.0
+    frame["adx_14"] = 30.0
+    # v5.1 impulse filter: a flat ATR(14) of 1.0 makes the body threshold 0.55.
+    frame["atr_1h"] = 1.0
     frame["squeeze_on"] = False
     frame["vol_breakout"] = False
     frame["oi_buildup"] = True
@@ -226,13 +239,17 @@ def signal_frame() -> pd.DataFrame:
     frame["open_interest"] = 100.0
     frame["funding_rate"] = 0.0
     # Breakout bar at index 40: close above the upper band + volume expansion,
-    # the prior bar (index 39) was compressed, and OI ticks up.
+    # the prior bar (index 39) was compressed, and OI ticks up. The bar body
+    # (|close - open| = 2.0) clears 0.55 * ATR and its volume (2.0) clears
+    # 1.35 * SMA(20) so the v5.1 impulse filter passes.
     frame.loc[40, ["close", "bb_upper", "bb_lower", "vol_breakout"]] = [
         102.0,
         101.0,
         99.0,
         True,
     ]
+    frame.loc[40, "open"] = 100.0
+    frame.loc[40, "volume"] = 2.0
     frame.loc[40, "squeeze_on"] = True
     frame.loc[40, "open_interest"] = 110.0
     return frame
@@ -279,6 +296,14 @@ def test_no_lookahead_signal_uses_prior_bar_only() -> None:
         (signal_frame, 40, "ema200", 96.5),
         # v5.0: flat open interest on the signal bar suppresses the LONG.
         (signal_frame, 40, "open_interest", 100.0),
+        # v5.1 impulse: a doji-like breakout bar (no body) is rejected.
+        (signal_frame, 40, "open", 102.0),
+        # v5.1 impulse: a low-volume breakout bar is rejected.
+        (signal_frame, 40, "volume", 1.0),
+        # v5.1 asymmetric LONG macro: a close below EMA(400) is rejected.
+        (signal_frame, 40, "ema400", 103.0),
+        # v5.1 asymmetric LONG macro: a non-trending ADX regime is rejected.
+        (signal_frame, 40, "adx_14", LONG_ADX_MIN - 1.0),
         (short_frame, 40, "squeeze_on", False),  # prior bar must be compressed
         (short_frame, 40, "close", 99.5),  # needs a close below the lower band
         (short_frame, 40, "vol_breakout", False),  # needs the volume breakout
@@ -290,6 +315,10 @@ def test_no_lookahead_signal_uses_prior_bar_only() -> None:
         (short_frame, 40, "ema200", 101.5),
         # v5.0: flat open interest on the signal bar suppresses the SHORT.
         (short_frame, 40, "open_interest", 100.0),
+        # v5.1 impulse: a doji-like breakout bar (no body) is rejected.
+        (short_frame, 40, "open", 97.0),
+        # v5.1 impulse: a low-volume breakout bar is rejected.
+        (short_frame, 40, "volume", 1.0),
     ],
 )
 def test_filters_suppress_signal(
@@ -353,6 +382,64 @@ def test_oi_up_filter_confirms_rising_open_interest() -> None:
     assert generate_signals(shifted).iloc[41] == 1
 
 
+def test_impulse_filter_rejects_weak_body_and_low_volume() -> None:
+    # v5.1 ``F_ULTIMATE``: the closed breakout bar must show both a volume surge
+    # (> 1.35 * SMA(20)) and a decisive body (|close - open| > 0.55 * ATR).
+    assert IMPULSE_VOL_MULT == pytest.approx(1.35)
+    assert IMPULSE_BODY_ATR_MULT == pytest.approx(0.55)
+    assert generate_signals(signal_frame()).iloc[41] == 1
+    assert generate_signals(short_frame()).iloc[41] == -1
+
+    # A doji-like breakout bar (open == close -> zero body) is rejected.
+    weak_body = signal_frame()
+    weak_body.loc[40, "open"] = 102.0
+    assert generate_signals(weak_body).iloc[41] == 0
+
+    # A body exactly at the threshold (0.55 * ATR = 0.55) is not enough (strict >).
+    at_threshold = signal_frame()
+    at_threshold.loc[40, "open"] = 102.0 - IMPULSE_BODY_ATR_MULT * 1.0
+    assert generate_signals(at_threshold).iloc[41] == 0
+
+    # A low-volume breakout bar (volume <= 1.35 * SMA(20)) is rejected.
+    low_volume = signal_frame()
+    low_volume.loc[40, "volume"] = IMPULSE_VOL_MULT * 1.0  # == threshold, strict >
+    assert generate_signals(low_volume).iloc[41] == 0
+
+    # The SHORT side is gated by the same impulse filter.
+    weak_short = short_frame()
+    weak_short.loc[40, "open"] = 97.0
+    assert generate_signals(weak_short).iloc[41] == 0
+
+
+def test_long_macro_filter_is_asymmetric() -> None:
+    # v5.1: only LONG entries require Close > EMA(400) and ADX(14) >= 22.0.
+    assert MACRO_EMA_PERIOD == 400
+    assert LONG_ADX_MIN == pytest.approx(22.0)
+    assert generate_signals(signal_frame()).iloc[41] == 1
+
+    # A close below EMA(400) suppresses the LONG.
+    below_ema400 = signal_frame()
+    below_ema400.loc[40, "ema400"] = 103.0
+    assert generate_signals(below_ema400).iloc[41] == 0
+
+    # A non-trending ADX regime (below the floor) suppresses the LONG.
+    weak_trend = signal_frame()
+    weak_trend.loc[40, "adx_14"] = LONG_ADX_MIN - 1.0
+    assert generate_signals(weak_trend).iloc[41] == 0
+
+    # ADX exactly at the floor passes (>= comparison).
+    at_floor = signal_frame()
+    at_floor.loc[40, "adx_14"] = LONG_ADX_MIN
+    assert generate_signals(at_floor).iloc[41] == 1
+
+    # The gate is asymmetric: a SHORT fires even when the close sits above the
+    # EMA(400) and the ADX regime is weak, since neither leg applies to SHORT.
+    bear_regime = short_frame()
+    bear_regime.loc[40, "ema400"] = 90.0  # close (97) still above EMA(400)
+    bear_regime.loc[40, "adx_14"] = 5.0  # non-trending
+    assert generate_signals(bear_regime).iloc[41] == -1
+
+
 def test_signals_flat_without_breakout_dtype_and_index() -> None:
     frame = signal_frame()
     frame.loc[40, "close"] = 100.5  # no breakout -> stays flat everywhere
@@ -370,6 +457,9 @@ def test_compute_indicators_end_to_end_runs_on_1h_frame() -> None:
     for column in (
         "ema20",
         "ema50",
+        "ema200",
+        "ema400",
+        "adx_14",
         "bb_upper",
         "bb_width",
         "squeeze_on",
@@ -381,6 +471,7 @@ def test_compute_indicators_end_to_end_runs_on_1h_frame() -> None:
     assert signals.dtype == np.int8
     assert len(signals) == len(out)
     assert not out["atr_1h"].isna().all()
+    assert not out["adx_14"].isna().all()
 
 
 

@@ -1,9 +1,9 @@
-# Strategy v5.0 — 1H Volatility Squeeze Breakout with OI-Confirmed Pullback Limit Entry
+# Strategy v5.1 — 1H Volatility Squeeze Breakout with Impulse (`F_ULTIMATE`) & Asymmetric Macro Filters
 
-Formal specification for the Strategy v5.0 engine on **Bybit USDT Linear Perpetuals**.
+Formal specification for the Strategy v5.1 engine on **Bybit USDT Linear Perpetuals**.
 
 - Status: Final (production parameters validated)
-- Version: `5.0`
+- Version: `5.1`
 - Market type: USDT-margined linear perpetual futures (Bybit)
 - Trading mode: Multi-hour trend-continuation after a volatility-squeeze breakout, entered on a `0.20 * ATR` pullback limit order and managed by an ATR trailing stop
 - Timezone reference: **UTC** for every timestamp, reset, and daily boundary
@@ -25,8 +25,8 @@ The strategy trades a fixed whitelist of the four most liquid USDT linear perpet
   optimization: the four symbols below deliver the best risk-adjusted return as a basket,
   so `BTC/USDT:USDT` was dropped in favour of the higher-beta `DOGE/USDT:USDT`.
 - Symbols are rendered in ccxt unified format (`BASE/QUOTE:SETTLE`).
-- No other instruments are eligible; the universe is static for v5.0.
-- All symbols share one identical parameter set (no per-symbol tuning in v5.0).
+- No other instruments are eligible; the universe is static for v5.1.
+- All symbols share one identical parameter set (no per-symbol tuning in v5.1).
 
 ---
 
@@ -114,7 +114,42 @@ vol_breakout = (Volume > 1.8 * SMA(Volume, 20))
 
 - `SMA(Volume, 20)` is the simple moving average of the 20 preceding closed `1H` bars.
 
-### 3.5 Open-interest confirmation (v5.0)
+### 3.5 Impulse filter — `F_ULTIMATE` (v5.1)
+
+- Tightens breakout quality: the closed signal bar must show **both** a volume surge and a
+  decisive candle body, so only high-conviction breakouts are traded.
+
+```
+impulse_ok = (Volume > 1.35 * SMA(Volume, 20))
+           & (|Close - Open| > 0.55 * atr_1h)
+```
+
+- `IMPULSE_VOL_MULT = 1.35` — the volume surge must exceed `1.35x` its `20`-bar simple moving
+  average (a stricter, independent gate on top of `vol_breakout`).
+- `IMPULSE_BODY_ATR_MULT = 0.55` — the candle body (`|Close - Open|`) must be wider than
+  `0.55 * atr_1h`, rejecting doji-like / indecisive breakout bars.
+- Both legs are evaluated on the already-closed signal bar (`shift(1)`); the filter applies to
+  **every** entry (LONG and SHORT).
+
+### 3.6 Asymmetric macro confirmation (v5.1, LONG only)
+
+- An extra regime gate that applies **only** to `LONG` entries, requiring the close to sit above
+  a slow `EMA(400)` while `ADX(14)` confirms a trending regime.
+
+```
+ema400      = EMA(Close, span=400)   # on 1H closes
+adx_14      = Wilder_ADX(period=14)  # on 1H candles
+long_macro_ok = (Close > ema400) & (adx_14 >= 22.0)
+```
+
+- `MACRO_EMA_PERIOD = 400` — the slow macro EMA that the `LONG` close must exceed.
+- `LONG_ADX_MIN = 22.0` — the Wilder `ADX(14)` trend-strength floor; below it the market is
+  considered non-trending and `LONG` entries are suppressed.
+- The gate is **asymmetric**: `SHORT` entries are unaffected and keep the v4.5 `EMA(200)` macro
+  slope filter only.
+- Both legs are evaluated on the already-closed signal bar (`shift(1)`).
+
+### 3.7 Open-interest confirmation (v5.0)
 
 - Confirms that open interest is building rather than unwinding on the closed signal bar.
 
@@ -126,12 +161,12 @@ oi_buildup = (OI > SMA(OI, window=24, min_periods=5))
   `24`-bar simple moving average (`min_periods=5`).
 - When `open_interest` is unavailable the flag defaults to `True` (neutral).
 
-### 3.6 Funding rate
+### 3.8 Funding rate
 
 - Latest funding rate at decision time, as a signed fraction
   (e.g. `0.0001` = `0.01%`).
 
-### 3.7 ATR(14) on `1H`
+### 3.9 ATR(14) on `1H`
 
 - Wilder's ATR with period `14` on `1H` candles; drives both the stop and the target.
 
@@ -149,8 +184,11 @@ atr_1h = Wilder_EMA(TR, period=14)
 A signal is evaluated on a **single closed `1H` bar** (`T`, the most recently closed bar). That
 bar must **release a volatility squeeze** — a close beyond the Bollinger band with a volume
 breakout, in the direction of the `EMA(20)/EMA(50)` trend — while open interest builds up and
-funding stays non-adverse. The signal is emitted at bar `T` and the entry is a resting limit
-order placed a `0.20 * ATR` pullback behind bar `T`'s close (see §4.3).
+funding stays non-adverse. In v5.1 the breakout must additionally pass the `F_ULTIMATE` impulse
+filter (volume surge **and** decisive candle body), and `LONG` entries must satisfy the
+asymmetric macro confirmation (`Close > EMA(400)` and `ADX(14) >= 22.0`). The signal is emitted
+at bar `T` and the entry is a resting limit order placed a `0.20 * ATR` pullback behind bar `T`'s
+close (see §4.3).
 
 ### 4.1 LONG (uptrend squeeze breakout)
 
@@ -161,8 +199,10 @@ order placed a `0.20 * ATR` pullback behind bar `T`'s close (see §4.3).
 | 3 | Trend (`T`): `EMA20 > EMA50` |
 | 4 | Macro (`T`): `Close > EMA200` and `EMA200 > EMA200_slope` (rising `24`-bar slope) |
 | 5 | Volume (`T`): `vol_breakout == True` |
-| 6 | Flow (`T`): `oi_buildup == True` (`OI`-confirmed) |
-| 7 | Funding (`T`): `Funding Rate <= 0.0003` (`+0.03%`) |
+| 6 | Impulse (`T`): `impulse_ok == True` (`Volume > 1.35 * SMA(20)` **and** `|Close - Open| > 0.55 * atr_1h`) |
+| 7 | Macro (`T`, v5.1): `Close > EMA(400)` and `ADX(14) >= 22.0` |
+| 8 | Flow (`T`): `oi_buildup == True` (`OI`-confirmed) |
+| 9 | Funding (`T`): `Funding Rate <= 0.0003` (`+0.03%`) |
 
 ### 4.2 SHORT (downtrend squeeze breakout)
 
@@ -173,14 +213,18 @@ order placed a `0.20 * ATR` pullback behind bar `T`'s close (see §4.3).
 | 3 | Trend (`T`): `EMA20 < EMA50` |
 | 4 | Macro (`T`): `Close < EMA200` and `EMA200 < EMA200_slope` (falling `24`-bar slope) |
 | 5 | Volume (`T`): `vol_breakout == True` |
-| 6 | Flow (`T`): `oi_buildup == True` (`OI`-confirmed) |
-| 7 | Funding (`T`): `Funding Rate >= -0.0003` (`-0.03%`) |
+| 6 | Impulse (`T`): `impulse_ok == True` (`Volume > 1.35 * SMA(20)` **and** `|Close - Open| > 0.55 * atr_1h`) |
+| 7 | Flow (`T`): `oi_buildup == True` (`OI`-confirmed) |
+| 8 | Funding (`T`): `Funding Rate >= -0.0003` (`-0.03%`) |
 
 - Rationale: a compressed range (low band width) that releases with a volume-backed break in
   the direction of the prevailing trend and the rising/falling `EMA(200)` macro slope,
-  confirmed by rising open interest and non-adverse funding, marks a continuation entry.
+  confirmed by rising open interest and non-adverse funding, marks a continuation entry. The
+  v5.1 `F_ULTIMATE` impulse filter rejects weak-body / low-volume breakouts, and the asymmetric
+  macro gate keeps `LONG` entries out of non-trending regimes (`ADX(14) < 22.0`) and below the
+  slow `EMA(400)`.
 
-### 4.3 Entry execution — `0.20 * ATR` pullback limit (v5.0)
+### 4.3 Entry execution — `0.20 * ATR` pullback limit (v5.1)
 
 - The entry is a resting **limit** order placed a pullback *behind* the signal bar `T`'s close,
   so the fill is provided at a Maker fee instead of paying the taker fee on a market entry:
@@ -305,23 +349,32 @@ On each `1H` bar the exits are evaluated in a fixed, worst-case order:
 - Defaults: `pairs = [ETH/USDT:USDT, SOL/USDT:USDT, DOGE/USDT:USDT, XRP/USDT:USDT]` (Alpha-4 portfolio),
   `initial_deposit=1000.0`, `risk_per_trade=0.0175`, `max_leverage=3.0`,
   `daily_stop_pct=0.0525`, `max_open_positions=2`, `fee_slippage_per_side=0.00055`.
-- The HTML report is written to `data/reports/backtest_v5_0.html` by default.
+- The HTML report is written to `data/reports/backtest_v5_1.html` by default.
 
-### 6.1 Verified OOS performance (60d)
+### 6.1 Verified performance
 
-- Out-of-sample window: **60 days**, Alpha-4 basket, production parameters
-  (stop `2.5 * ATR`, `TP1` `4.5 * ATR`).
+**In-sample window (180d)** — Alpha-4 basket, production parameters (stop `2.5 * ATR`,
+`TP1` `4.5 * ATR`):
 
 | Metric | Value |
 |--------|-------|
-| Net return (60d) | `+20.50%` |
-| Win rate | `66.7%` |
-| Profit factor | `2.97` |
-| Max drawdown | `3.9%` |
+| Net return (180d) | `+15.05%` |
+| Win rate | `55.9%` |
+| Profit factor | `1.55` |
+| Max drawdown | `13.2%` |
+
+**Out-of-sample window (60d)** — Alpha-4 basket, production parameters:
+
+| Metric | Value |
+|--------|-------|
+| Net return (60d) | `+25.40%` |
+| Win rate | `76.9%` |
+| Profit factor | `5.55` |
+| Max drawdown | `2.6%` |
 
 ---
 
-## 7. Non-Goals (v5.0)
+## 7. Non-Goals (v5.1)
 
 - No shorting of assets outside the §1 universe.
 - No multi-timeframe parameter sweeps / per-symbol tuning.
