@@ -357,25 +357,6 @@
                 });
             });
         })();
-
-        // Кнопка «? Гид» в шапке: запускает интерактивный тур (модалка на лендинге).
-        (function () {
-            const guideBtn = document.getElementById("start-onboarding-tour");
-            if (!guideBtn) {
-                return;
-            }
-            guideBtn.addEventListener("click", function () {
-                const openTrial = document.getElementById("open-trial-modal");
-                if (openTrial) {
-                    openTrial.click();
-                    return;
-                }
-                const trialModal = document.getElementById("trial-modal");
-                if (trialModal) {
-                    trialModal.classList.remove("hidden");
-                }
-            });
-        })();
     </script>
     <script>
         // Инициализация Lucide Icons: рендерит все <i data-lucide="..."> в SVG.
