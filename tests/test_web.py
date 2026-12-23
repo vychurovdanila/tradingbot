@@ -126,7 +126,7 @@ def test_static_history_json_is_served(client: TestClient) -> None:
     assert response.status_code == 200
     payload = response.json()
     assert "equity_curve" in payload
-    assert set(payload["coins"]) == {"ETH", "SOL", "DOGE", "XRP"}
+    assert set(payload["coins"]) == {"ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA"}
 
 
 # --- Telegram auth --------------------------------------------------------

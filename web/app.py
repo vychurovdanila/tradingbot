@@ -56,8 +56,8 @@ _LANDING_TRADE_LIMIT: Final[int] = 10
 # Free-trial length in days offered once per subscriber.
 _TRIAL_DAYS: Final[int] = 7
 
-# Alpha-4 v5.0 validated universe (display labels only).
-_UNIVERSE: Final[tuple[str, ...]] = ("ETH", "SOL", "DOGE", "XRP")
+# Alpha-7 v5.2 validated universe (display labels only).
+_UNIVERSE: Final[tuple[str, ...]] = ("ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA")
 
 # Static subscription plans rendered on the landing page.
 _PLANS: Final[tuple[dict[str, Any], ...]] = (
