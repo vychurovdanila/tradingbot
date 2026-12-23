@@ -15,6 +15,7 @@ bot database is absent.
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -75,6 +76,22 @@ _NEWS_FILTERS: Final[tuple[str, ...]] = (
 
 # Maximum number of article URLs embedded in the dynamic sitemap.
 _NEWS_SITEMAP_LIMIT: Final[int] = 200
+
+# Number of recent published articles shown in the admin news log.
+_ADMIN_NEWS_LIMIT: Final[int] = 11
+
+# Portal SQLite table where the admin terminal queues bot control commands.
+_BOT_COMMANDS_TABLE: Final[str] = "bot_commands"
+
+# Whitelisted control actions accepted by ``POST /admin/bot-control``.
+_BOT_CONTROL_ACTIONS: Final[frozenset[str]] = frozenset({"pause_2h", "resume", "kill_all"})
+
+# Human-readable Russian labels per control action (used for the flash banner).
+_BOT_CONTROL_LABELS: Final[dict[str, str]] = {
+    "pause_2h": "Пауза торговли на 2 часа",
+    "resume": "Торговля возобновлена",
+    "kill_all": "Команда: закрыть все позиции",
+}
 
 # Static subscription plans rendered on the landing page.
 _PLANS: Final[tuple[dict[str, Any], ...]] = (
@@ -355,6 +372,54 @@ def _seed_news_store(db_path: str) -> None:
         store.seed_default_articles()
     finally:
         store.close()
+
+
+def _open_bot_commands(db_path: str) -> sqlite3.Connection:
+    """Open (creating the table) the ``bot_commands`` queue in ``db_path``.
+
+    The queue is shared with the live bot's Telegram controller, which drains
+    pending rows and honours them (pause / resume / kill). The schema is created
+    idempotently so either side can initialise it first.
+    """
+    conn = sqlite3.connect(db_path, timeout=5.0)
+    conn.execute(
+        f"CREATE TABLE IF NOT EXISTS {_BOT_COMMANDS_TABLE} ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "action TEXT NOT NULL, "
+        "status TEXT NOT NULL DEFAULT 'pending', "
+        "created_at TEXT NOT NULL, "
+        "handled_at TEXT)"
+    )
+    conn.commit()
+    return conn
+
+
+def _enqueue_bot_command(db_path: str, action: str) -> None:
+    """Append a pending ``action`` row to the ``bot_commands`` queue."""
+    conn = _open_bot_commands(db_path)
+    try:
+        conn.execute(
+            f"INSERT INTO {_BOT_COMMANDS_TABLE} (action, status, created_at) "
+            "VALUES (?, 'pending', ?)",
+            (action, datetime.now(UTC).isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _latest_bot_command(db_path: str) -> dict[str, Any] | None:
+    """Return the most recent control command, or ``None`` when the queue is empty."""
+    conn = _open_bot_commands(db_path)
+    try:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            f"SELECT action, status, created_at, handled_at FROM {_BOT_COMMANDS_TABLE} "
+            "ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        return dict(row) if row is not None else None
+    finally:
+        conn.close()
 
 
 def _session_payload(request: Request) -> dict[str, Any] | None:
@@ -708,6 +773,9 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
         stats = _get_stats(request)
         with _open_store(request) as store:
             users = store.list_users()
+        with _open_news_store(request) as news_store:
+            recent_articles = news_store.list_articles(limit=_ADMIN_NEWS_LIMIT)
+        bot_command = _latest_bot_command(cfg.web_db_path)
         return templates.TemplateResponse(
             request,
             "admin.html",
@@ -718,10 +786,30 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                 open_positions=stats.get_open_positions(),
                 closed_trades=stats.get_closed_trades(),
                 recent_news=stats.get_recent_news(),
+                recent_articles=recent_articles,
+                bot_command=bot_command,
                 users=users,
                 message=request.query_params.get("message"),
             ),
         )
+
+    @app.post("/admin/bot-control")
+    def admin_bot_control(request: Request, action: str = Form(...)) -> RedirectResponse:
+        """Queue a live bot control command from the admin terminal.
+
+        Accepts a whitelisted ``action`` (``pause_2h`` / ``resume`` /
+        ``kill_all``), writes a pending row into the ``bot_commands`` queue and
+        redirects back to ``/admin`` with a confirmation flash banner. The live
+        bot drains and honours the command on its next poll.
+        """
+        _require_admin(request)
+        if action not in _BOT_CONTROL_ACTIONS:
+            raise HTTPException(status_code=400, detail="Unknown bot control action")
+        cfg = _get_config(request)
+        _enqueue_bot_command(cfg.web_db_path, action)
+        label = _BOT_CONTROL_LABELS.get(action, action)
+        message = quote_plus(f"Команда отправлена боту: {label}")
+        return RedirectResponse(url=f"/admin?message={message}", status_code=302)
 
     @app.post("/admin/grant")
     def admin_grant(

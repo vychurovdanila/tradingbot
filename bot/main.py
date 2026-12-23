@@ -30,7 +30,7 @@ from loguru import logger
 from bot.app.core.live_config import LiveConfig
 from bot.app.exchange.bybit_gateway import BybitGateway
 from bot.app.execution.runner import LiveRunner
-from bot.app.notifications.news_guard import NewsRiskGuard, format_alert_ru
+from bot.app.notifications.news_guard import NewsAlert, NewsRiskGuard
 from bot.app.notifications.telegram import TelegramNotifier
 from bot.app.risk.manager import RiskManager
 from web.news_seo import SeoNewsStore
@@ -58,6 +58,9 @@ _NEWS_POLL_INTERVAL_SECONDS: Final[int] = 600
 # Portal SQLite database where live news alerts are published as SEO articles.
 _WEB_DB_PATH_ENV: Final[str] = "WEB_DB_PATH"
 _WEB_DB_PATH_DEFAULT: Final[str] = "/app/data/web/users.db"
+
+# Public portal origin used to build ``/news/{slug}`` links in Telegram alerts.
+_WEB_SITE_URL_DEFAULT: Final[str] = "https://botbybit.ru"
 
 
 def configure_logging(config: LiveConfig) -> None:
@@ -116,18 +119,55 @@ async def _hourly_scheduler(runner: LiveRunner) -> None:
             logger.exception("scheduler: hourly cycle failed: {}", exc)
 
 
+def _site_url() -> str:
+    """Return the public portal origin (``WEB_SITE_URL`` or botbybit.ru)."""
+    return os.getenv("WEB_SITE_URL", _WEB_SITE_URL_DEFAULT).rstrip("/")
+
+
+def _format_news_alert_ru(alert: NewsAlert) -> str:
+    """Render ``alert`` as a clean Russian HTML block for Telegram.
+
+    Uses bullet points, an explicit affected-coins line and a short risk
+    context so the operator can triage the headline at a glance. Macro alerts
+    (``severity == "high"``) carry a stronger risk note than crypto headlines.
+    """
+    is_macro = alert.severity == "high"
+    header = "🚨 МАКРО-СОБЫТИЕ" if is_macro else "⚡ НОВОСТЬ РЫНКА"
+    coins = ", ".join(alert.matched_tags) if alert.matched_tags else "—"
+    if is_macro:
+        risk = (
+            "Риск: повышенная волатильность на макро-выходе — входы "
+            "приостановлены до стабилизации."
+        )
+    else:
+        risk = (
+            "Риск: точечная реакция по затронутым монетам — следим за "
+            "подтверждением на закрытой 1H-свече."
+        )
+    lines = [
+        f"<b>{header}</b>",
+        f"• <b>{alert.title}</b>",
+        f"• Источник: {alert.source}",
+        f"• Затронуты: {coins}",
+        f"• {risk}",
+    ]
+    if alert.url:
+        lines.append(f'• <a href="{alert.url}">Первоисточник</a>')
+    return "\n".join(lines)
+
+
 async def _news_watcher(news_guard: NewsRiskGuard, notifier: TelegramNotifier) -> None:
     """Poll the news guard every :data:`_NEWS_POLL_INTERVAL_SECONDS` and alert.
 
     The first poll runs after one interval (not on startup) so a fresh deploy
     does not immediately re-alert headlines already seen by a previous run. Each
-    deduplicated :class:`~bot.app.notifications.news_guard.NewsAlert` is rendered
-    to Russian HTML and pushed with action buttons via
-    :meth:`TelegramNotifier.send_news_alert`. Fresh alerts are also ingested into
-    the portal's :class:`web.news_seo.SeoNewsStore` so live market events appear
-    automatically on ``https://botbybit.ru/news``. Feed errors are logged and
-    never terminate the loop; :class:`asyncio.CancelledError` is re-raised so
-    shutdown works.
+    deduplicated :class:`~bot.app.notifications.news_guard.NewsAlert` is published
+    to the portal's :class:`web.news_seo.SeoNewsStore` first to obtain its slug,
+    then rendered to clean Russian HTML and pushed with action buttons plus a
+    direct link to ``/news/{slug}`` and the ``/admin`` control panel via
+    :meth:`TelegramNotifier.send_news_alert`. Feed errors are logged and never
+    terminate the loop; :class:`asyncio.CancelledError` is re-raised so shutdown
+    works.
     """
     logger.info(
         "news watcher: started (interval={}s)", _NEWS_POLL_INTERVAL_SECONDS
@@ -141,22 +181,29 @@ async def _news_watcher(news_guard: NewsRiskGuard, notifier: TelegramNotifier) -
         except Exception as exc:  # noqa: BLE001 - a feed outage must not kill the loop
             logger.exception("news watcher: poll failed: {}", exc)
             continue
-        if alerts:
-            _publish_alerts_to_portal(alerts)
+        slugs = _publish_alerts_to_portal(alerts) if alerts else {}
+        base = _site_url()
         for alert in alerts:
-            await notifier.send_news_alert(format_alert_ru(alert))
+            slug = slugs.get(alert.alert_id)
+            article_url = f"{base}/news/{slug}" if slug else None
+            await notifier.send_news_alert(
+                _format_news_alert_ru(alert), article_url=article_url
+            )
 
 
-def _publish_alerts_to_portal(alerts: list[Any]) -> None:
+def _publish_alerts_to_portal(alerts: list[NewsAlert]) -> dict[str, str]:
     """Publish each fresh news alert as an SEO article on the web portal.
 
     Opens :class:`SeoNewsStore` against the portal SQLite database
     (:envvar:`WEB_DB_PATH`, default :data:`_WEB_DB_PATH_DEFAULT`) and ingests
     every alert idempotently, so live market events surface on
-    ``https://botbybit.ru/news``. Any storage failure is logged and swallowed so
-    it can never break the trading bot's news loop.
+    ``https://botbybit.ru/news``. Returns a ``{alert_id: slug}`` map so the
+    caller can link the Telegram alert to the published ``/news/{slug}`` page.
+    Any storage failure is logged and swallowed so it can never break the
+    trading bot's news loop.
     """
     db_path = os.getenv(_WEB_DB_PATH_ENV, _WEB_DB_PATH_DEFAULT)
+    slugs: dict[str, str] = {}
     store: SeoNewsStore | None = None
     try:
         store = SeoNewsStore(db_path)
@@ -167,12 +214,14 @@ def _publish_alerts_to_portal(alerts: list[Any]) -> None:
                 list(alert.matched_tags),
                 alert.severity,
             )
+            slugs[alert.alert_id] = slug
             logger.info("news watcher: published article slug={}", slug)
     except Exception as exc:  # noqa: BLE001 - publishing must not break the bot
         logger.exception("news watcher: portal publish failed: {}", exc)
     finally:
         if store is not None:
             store.close()
+    return slugs
 
 
 def _mode_label(config: LiveConfig) -> tuple[str, str]:

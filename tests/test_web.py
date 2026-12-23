@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -529,6 +530,62 @@ def test_admin_grant_forbidden_for_non_admin(client: TestClient) -> None:
     response = client.post(
         "/admin/grant",
         data={"telegram_id": str(_USER_ID), "days": "30"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 403
+
+
+def test_admin_news_log_links_published_articles(client: TestClient) -> None:
+    """The admin news log renders clickable ``/news/{slug}`` article links."""
+    _auth_cookie(client, _ADMIN_ID)
+    response = client.get("/admin")
+    assert response.status_code == 200
+    assert "Пульт управления ботом" in response.text
+    # Seeded articles are rendered as links to their public pages.
+    assert 'href="/news/' in response.text
+    assert 'target="_blank"' in response.text
+
+
+def test_admin_bot_control_enqueues_and_confirms(
+    config: WebConfig, client: TestClient
+) -> None:
+    """``POST /admin/bot-control`` queues the command for the admin."""
+    _auth_cookie(client, _ADMIN_ID)
+    response = client.post(
+        "/admin/bot-control",
+        data={"action": "pause_2h"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 302
+    assert "/admin?message=" in response.headers["location"]
+
+    conn = sqlite3.connect(config.web_db_path)
+    try:
+        rows = conn.execute(
+            "SELECT action, status FROM bot_commands ORDER BY id DESC LIMIT 1"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert rows == [("pause_2h", "pending")]
+
+
+def test_admin_bot_control_rejects_unknown_action(client: TestClient) -> None:
+    """``POST /admin/bot-control`` rejects an action outside the whitelist."""
+    _auth_cookie(client, _ADMIN_ID)
+    response = client.post(
+        "/admin/bot-control",
+        data={"action": "rm_rf"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 400
+
+
+def test_admin_bot_control_forbidden_for_non_admin(client: TestClient) -> None:
+    """``POST /admin/bot-control`` is closed to non-admins with ``403``."""
+    _auth_cookie(client, _USER_ID)
+    response = client.post(
+        "/admin/bot-control",
+        data={"action": "kill_all"},
         follow_redirects=False,
     )
     assert response.status_code == 403

@@ -24,7 +24,9 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sqlite3
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
 import aiohttp
@@ -77,6 +79,16 @@ _NEWS_ACTION_KEYBOARD: Final[list[list[dict[str, str]]]] = [
         {"text": "✅ Игнорировать", "callback_data": "news_ignore"},
     ],
 ]
+
+# Public admin terminal URL referenced by the news alert keyboard.
+_DEFAULT_ADMIN_URL: Final[str] = "https://botbybit.ru/admin"
+
+# Portal database (shared with the web application) where the admin terminal
+# writes control commands polled by :meth:`TelegramNotifier.poll_commands`.
+_BOT_COMMANDS_TABLE: Final[str] = "bot_commands"
+
+# Hours the ``pause_2h`` web command suspends trading for.
+_PAUSE_WEB_COMMAND_HOURS: Final[float] = 2.0
 
 
 class TelegramNotifier:
@@ -180,13 +192,29 @@ class TelegramNotifier:
             },
         )
 
-    async def send_news_alert(self, text: str) -> None:
+    async def send_news_alert(
+        self,
+        text: str,
+        article_url: str | None = None,
+        admin_url: str = _DEFAULT_ADMIN_URL,
+    ) -> None:
         """Send a Russian news-risk alert with inline action buttons.
 
         Attaches :data:`_NEWS_ACTION_KEYBOARD` so the admin can pause, kill all
         or ignore the alert with a single tap (handled in
-        :meth:`poll_commands`). Never raises: failures are only logged.
+        :meth:`poll_commands`). When ``article_url`` is provided an extra row
+        links to the published ``/news/{slug}`` breakdown and to the ``/admin``
+        control panel; without it the keyboard is unchanged. Never raises:
+        failures are only logged.
         """
+        keyboard = [list(row) for row in _NEWS_ACTION_KEYBOARD]
+        if article_url:
+            keyboard.append(
+                [
+                    {"text": "📖 Читать разбор на сайте", "url": article_url},
+                    {"text": "🎛 Управление в кабинете", "url": admin_url},
+                ]
+            )
         if self.config.dry_run:
             logger.info(
                 "DRY_RUN telegram news alert to admin {}: {}",
@@ -201,7 +229,7 @@ class TelegramNotifier:
                 "text": text,
                 "parse_mode": "HTML",
                 "disable_web_page_preview": True,
-                "reply_markup": {"inline_keyboard": _NEWS_ACTION_KEYBOARD},
+                "reply_markup": {"inline_keyboard": keyboard},
             },
         )
 
@@ -331,6 +359,81 @@ class TelegramNotifier:
 
         await self._send_login_button(chat_id, token)
 
+    # --- web admin controls (botbybit.ru/admin) ---------------------------
+    def _drain_web_commands(self) -> list[tuple[int, str]]:
+        """Return pending ``bot_commands`` rows written by the admin terminal.
+
+        The ``/admin`` page stores one row per button press (``pause_2h``,
+        ``resume``, ``kill_all``). Each pending row is returned as
+        ``(row_id, action)`` and marked ``handled`` in the same transaction so a
+        command is honoured exactly once. Missing tables or databases are
+        treated as "no commands" and never raise.
+        """
+        db_path = self._web_db_path()
+        conn: sqlite3.Connection | None = None
+        try:
+            conn = sqlite3.connect(db_path, timeout=5.0)
+            conn.execute(
+                f"CREATE TABLE IF NOT EXISTS {_BOT_COMMANDS_TABLE} ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "action TEXT NOT NULL, "
+                "status TEXT NOT NULL DEFAULT 'pending', "
+                "created_at TEXT NOT NULL, "
+                "handled_at TEXT)"
+            )
+            cursor = conn.execute(
+                f"SELECT id, action FROM {_BOT_COMMANDS_TABLE} "
+                "WHERE status = 'pending' ORDER BY id ASC"
+            )
+            rows = [(int(row[0]), str(row[1])) for row in cursor.fetchall()]
+            if rows:
+                handled_at = datetime.now(UTC).isoformat()
+                conn.executemany(
+                    f"UPDATE {_BOT_COMMANDS_TABLE} SET status = 'handled', "
+                    "handled_at = ? WHERE id = ?",
+                    [(handled_at, row_id) for row_id, _ in rows],
+                )
+            conn.commit()
+            return rows
+        except (sqlite3.Error, OSError) as exc:
+            logger.warning("telegram: web command poll failed: {}", exc)
+            return []
+        finally:
+            if conn is not None:
+                conn.close()
+
+    async def _apply_web_command(
+        self,
+        action: str,
+        risk_manager: RiskManager,
+        on_kill: Callable[[], Awaitable[None]],
+        runner: LiveRunner | None,
+    ) -> None:
+        """Honour one ``/admin`` control command and confirm in Telegram."""
+        if action == "pause_2h":
+            resume_at = datetime.now(UTC) + timedelta(hours=_PAUSE_WEB_COMMAND_HOURS)
+            if runner is not None:
+                resume_at = await runner.pause_for_hours(_PAUSE_WEB_COMMAND_HOURS)
+            risk_manager.paused = True
+            await self.send_message(
+                "⏸ <b>Пауза 2ч из кабинета botbybit.ru.</b>\n"
+                f"Авто-возобновление: {resume_at:%Y-%m-%d %H:%M} UTC"
+            )
+        elif action == "resume":
+            risk_manager.paused = False
+            await self.send_message("▶️ <b>Торговля возобновлена из кабинета.</b>")
+        elif action == "kill_all":
+            risk_manager.killed = True
+            if runner is not None:
+                await runner.kill_all()
+            else:
+                await on_kill()
+            await self.send_message(
+                "🚨 <b>Команда из кабинета: закрываю все позиции.</b>"
+            )
+        else:
+            logger.warning("telegram: unknown web command {!r}", action)
+
     # --- command polling --------------------------------------------------
     async def poll_commands(
         self,
@@ -363,6 +466,10 @@ class TelegramNotifier:
         )
         while True:
             try:
+                for _row_id, action in self._drain_web_commands():
+                    await self._apply_web_command(
+                        action, risk_manager, on_kill, runner
+                    )
                 updates = await self._fetch_updates()
                 if updates is None:
                     await asyncio.sleep(_POLL_BACKOFF_SECONDS)
