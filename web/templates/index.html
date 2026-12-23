@@ -129,9 +129,7 @@
             и строгой дисциплиной риска. Портфель: <span class="font-mono text-slate-200">ETH, SOL, DOGE, XRP, ARB, OP, ADA</span>.
         </p>
         <div class="mt-8 flex flex-wrap items-center gap-3">
-            <a href="/login/telegram" class="rounded-xl bg-emerald-400 px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
-                Войти через Telegram
-            </a>
+            <button type="button" id="open-trial-modal" class="rounded-xl bg-emerald-400 px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">Попробовать бесплатно</button>
             <a href="#strategy" class="rounded-xl border border-white/10 bg-white/5 px-6 py-3.5 text-sm font-semibold text-slate-200 transition hover:border-emerald-400/60 hover:text-emerald-400">
                 Как работает стратегия
             </a>
@@ -1126,6 +1124,76 @@
             btn.addEventListener("click", () => selectHorizon(Number(btn.dataset.days)))
         );
         selectHorizon(60);
+    })();
+</script>
+
+<!-- Trial onboarding modal: 4-step guide, opens from the Hero "Попробовать бесплатно" CTA -->
+<div id="trial-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+    <div class="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/10 bg-slate-900/95 p-6 shadow-2xl shadow-black/50 sm:p-8">
+        <button type="button" id="close-trial-modal" aria-label="Закрыть" class="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-lg text-slate-400 transition hover:border-emerald-400/60 hover:text-emerald-400">✕</button>
+
+        <div class="pr-10">
+            <h3 class="text-xl font-semibold text-slate-100 sm:text-2xl">Как начать работу с botbybit.ru за 2 минуты</h3>
+            <p class="mt-2 text-sm text-slate-400">Короткий путь от входа до первых сигналов — без паролей, карт и передачи средств.</p>
+        </div>
+
+        <ol class="mt-6 space-y-4">
+            <li class="rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
+                <p class="text-sm font-semibold text-emerald-400">Шаг 1 · Вход в 1 клик через Telegram</p>
+                <p class="mt-2 text-sm leading-relaxed text-slate-300">Нажмите кнопку ниже — бот <span class="font-mono text-slate-200">@Makefab_bybit_bot</span> мгновенно создаст ваш личный кабинет без паролей и почты.</p>
+            </li>
+            <li class="rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
+                <p class="text-sm font-semibold text-emerald-400">Шаг 2 · 14 дней полного доступа бесплатно</p>
+                <p class="mt-2 text-sm leading-relaxed text-slate-300">Активируйте пробный период в кабинете без привязки банковской карты.</p>
+            </li>
+            <li class="rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
+                <p class="text-sm font-semibold text-emerald-400">Шаг 3 · Ваши средства остаются на вашем Bybit</p>
+                <p class="mt-2 text-sm leading-relaxed text-slate-300">Сервис работает в формате некастодиальных сигналов — мы не запрашиваем API-ключи на вывод и не берём деньги в управление.</p>
+            </li>
+            <li class="rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
+                <p class="text-sm font-semibold text-emerald-400">Шаг 4 · Сигналы и авто-расчёт объёма</p>
+                <p class="mt-2 text-sm leading-relaxed text-slate-300">Получайте карточки входа (<span class="font-mono text-slate-200">ETH</span>, <span class="font-mono text-slate-200">SOL</span>, <span class="font-mono text-slate-200">DOGE</span>, <span class="font-mono text-slate-200">XRP</span>, <span class="font-mono text-slate-200">ARB</span>, <span class="font-mono text-slate-200">OP</span>, <span class="font-mono text-slate-200">ADA</span>) с ценой лимитки, Stop-Loss и TP1, а калькулятор кабинета сам посчитает точный лот под ваш депозит.</p>
+            </li>
+        </ol>
+
+        <div class="mt-6 flex flex-col items-center gap-3">
+            <a href="/login/telegram" class="w-full rounded-xl bg-emerald-400 px-6 py-3.5 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">Войти через Telegram и активировать 14 дней</a>
+            <p class="text-xs text-slate-500">Закрывается по Esc или клику вне окна</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const modal = document.getElementById("trial-modal");
+        const openBtn = document.getElementById("open-trial-modal");
+        const closeBtn = document.getElementById("close-trial-modal");
+        if (!modal || !openBtn) {
+            return;
+        }
+
+        function openModal() {
+            modal.classList.remove("hidden");
+        }
+
+        function closeModal() {
+            modal.classList.add("hidden");
+        }
+
+        openBtn.addEventListener("click", openModal);
+        if (closeBtn) {
+            closeBtn.addEventListener("click", closeModal);
+        }
+        modal.addEventListener("click", (event) => {
+            if (event.target === modal) {
+                closeModal();
+            }
+        });
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && !modal.classList.contains("hidden")) {
+                closeModal();
+            }
+        });
     })();
 </script>
 {% endblock %}
