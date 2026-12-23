@@ -18,7 +18,7 @@
         <button
             type="button"
             id="tv-equity-toggle"
-            class="rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:border-emerald-400/60 hover:text-emerald-400">
+            class="rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">
             Кривая эквити (90д)
         </button>
     </div>
@@ -127,8 +127,9 @@
             и строгой дисциплиной риска. Портфель: <span class="font-mono text-emerald-400 font-medium">ETH, SOL, DOGE, XRP, ARB, OP, ADA</span>.
         </p>
         <div class="mt-8 flex flex-wrap items-center gap-3">
-            <button type="button" id="open-trial-modal" class="rounded-xl bg-emerald-400 px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">Попробовать бесплатно</button>
-            <a href="#strategy" class="rounded-xl border border-white/10 bg-white/5 px-6 py-3.5 text-sm font-semibold text-slate-200 transition hover:border-emerald-400/60 hover:text-emerald-400">
+            <button type="button" id="open-trial-modal" class="rounded-xl bg-emerald-400 px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">Попробовать бесплатно</button>
+            <button type="button" id="start-onboarding-tour" class="rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-6 py-3.5 text-sm font-semibold text-cyan-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-400 hover:text-cyan-200">Быстрый тур по сайту</button>
+            <a href="#strategy" class="rounded-xl border border-white/10 bg-white/5 px-6 py-3.5 text-sm font-semibold text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">
                 Как работает стратегия
             </a>
         </div>
@@ -161,12 +162,12 @@
         <div class="mt-6 flex flex-wrap gap-2 border-t border-white/10 pt-6">
             {% for symbol in universe %}
             <button type="button" data-jump-coin="{{ symbol }}"
-                    class="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 font-mono text-xs font-medium text-slate-300 transition hover:border-emerald-400/60 hover:text-emerald-400">
+                    class="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">
                 <span class="text-emerald-400">{{ symbol }}</span>/USDT
             </button>
             {% endfor %}
             <button type="button" data-jump-equity="1"
-                    class="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5 font-mono text-xs font-medium text-emerald-400 transition hover:border-emerald-400/60">
+                    class="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5 font-mono text-xs font-medium text-emerald-400 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60">
                 Кривая эквити
             </button>
         </div>
@@ -395,7 +396,7 @@
                 <div class="mt-4 flex flex-wrap gap-2" id="calc-deposit-chips">
                     {% for chip in [100, 1000, 10000, 100000] %}
                     <button type="button" data-deposit="{{ chip }}"
-                            class="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-300 transition hover:border-emerald-400/60 hover:text-emerald-400 sm:px-4 sm:py-2 sm:text-sm{% if chip == 1000 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
+                            class="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400 sm:px-4 sm:py-2 sm:text-sm{% if chip == 1000 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
                         {{ "{:,}".format(chip).replace(",", " ") }}$
                     </button>
                     {% endfor %}
@@ -405,7 +406,7 @@
                 <div class="mt-4 flex flex-wrap gap-2" id="calc-days-group">
                     {% for horizon, label in [(30, "30"), (60, "60"), (90, "90"), (180, "180"), (365, "1 год")] %}
                     <button type="button" data-days="{{ horizon }}"
-                            class="calc-day rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-300 transition hover:border-emerald-400/60 hover:text-emerald-400 sm:px-4 sm:py-2 sm:text-sm{% if horizon == 60 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
+                            class="calc-day rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400 sm:px-4 sm:py-2 sm:text-sm{% if horizon == 60 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
                         {{ label }}
                     </button>
                     {% endfor %}
@@ -597,7 +598,7 @@
                 </ul>
             </div>
             <a href="{% if session %}/cabinet{% else %}/login/telegram{% endif %}"
-               class="mt-8 block rounded-xl px-4 py-3.5 text-center text-sm font-semibold transition {% if plan.highlight %}bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-300{% else %}border border-white/10 bg-white/5 text-slate-200 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">
+               class="mt-8 block rounded-xl px-4 py-3.5 text-center text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 {% if plan.highlight %}bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-300{% else %}border border-white/10 bg-white/5 text-slate-200 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">
                 {{ plan.cta }}
             </a>
         </div>
@@ -937,6 +938,11 @@
                 title + "</div>" +
                 '<p class="text-sm leading-relaxed text-slate-300">' + text + "</p></div>";
             return (
+                // Sticky viewport-width wrapper keeps the expanded breakdown fully
+                // visible on mobile: the card is pinned to the left edge and sized
+                // to 100vw minus the page padding, so the explanation never forces
+                // a horizontal swipe inside the trade table.
+                '<div class="sticky left-0 w-[calc(100vw-2.5rem)] max-w-full whitespace-normal py-2">' +
                 '<div class="grid gap-5 px-5 py-5 sm:px-8">' +
                 '<div class="flex flex-wrap gap-2">' +
                 pill("Сжатие: " + squeeze + " ч.") +
@@ -950,8 +956,8 @@
                 "</div>" +
                 '<div><button type="button" class="trade-zoom rounded-lg border ' +
                 'border-cyan-400/40 bg-cyan-400/10 px-3.5 py-2 text-xs font-medium ' +
-                'text-cyan-300 transition hover:border-cyan-400 hover:text-cyan-200">' +
-                "Показать на графике ↑</button></div></div>"
+                'text-cyan-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-400 hover:text-cyan-200">' +
+                "Показать на графике ↑</button></div></div></div>"
             );
         }
 
@@ -1011,6 +1017,12 @@
                     const outcomeClass = pnl >= 0 ? "text-emerald-400" : "text-rose-400";
                     const sideClass = pnl >= 0 ? "text-emerald-400" : "text-rose-400";
                     const key = activeCoin + ":" + idx;
+                    // The very first row carries a pulsing hint so visitors
+                    // immediately discover that every row expands into a breakdown.
+                    const hintPill =
+                        idx === 0
+                            ? '<span class="ml-2 inline-flex animate-pulse items-center rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 font-mono text-[10px] font-medium text-cyan-300">Нажмите для разбора ▾</span>'
+                            : "";
                     return (
                         '<tr data-trade-key="' + key + '" class="cursor-pointer transition hover:bg-white/[0.03]">' +
                         '<td class="num px-5 py-4 font-mono text-xs text-slate-400 sm:px-8">' +
@@ -1018,6 +1030,7 @@
                         '<span class="trade-chevron inline-block text-[10px] text-slate-500 transition-transform duration-200">▾</span>' +
                         '<span>' + fmtDate(trade.entry_time) + "</span>" +
                         '<span class="font-medium ' + sideClass + '">' + String(trade.side).toUpperCase() + "</span>" +
+                        hintPill +
                         "</span></td>" +
                         '<td class="num px-5 py-4 font-mono text-slate-300 sm:px-8">' +
                         fmtPrice(trade.entry_price) + "</td>" +
@@ -1137,7 +1150,7 @@
                 btn.type = "button";
                 btn.dataset.coin = coin;
                 btn.className =
-                    "rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 font-mono text-xs font-medium text-slate-300 transition hover:border-emerald-400/60 hover:text-emerald-400";
+                    "rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400";
                 btn.textContent = coin;
                 btn.addEventListener("click", function () {
                     activeCoin = coin;
@@ -1313,7 +1326,7 @@
         </ol>
 
         <div class="mt-6 flex flex-col items-center gap-3">
-            <a href="/login/telegram" class="w-full rounded-xl bg-emerald-400 px-6 py-3.5 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">Войти через Telegram и активировать 14 дней</a>
+            <a href="/login/telegram" class="w-full rounded-xl bg-emerald-400 px-6 py-3.5 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">Войти через Telegram и активировать 14 дней</a>
             <p class="text-xs text-slate-500">Закрывается по Esc или клику вне окна</p>
         </div>
     </div>
@@ -1350,6 +1363,123 @@
                 closeModal();
             }
         });
+    })();
+</script>
+
+<!-- Interactive 3-step onboarding coachmark tour (bottom-right, bottom-center on mobile) -->
+<div id="onboarding-popover" class="hidden fixed inset-x-4 bottom-4 z-40 mx-auto w-auto max-w-sm rounded-2xl border border-white/10 bg-slate-900/95 p-5 shadow-2xl shadow-black/60 backdrop-blur-md sm:inset-x-auto sm:right-6 sm:bottom-6 sm:mx-0">
+    <div class="flex items-start justify-between gap-3">
+        <span id="onboarding-step-counter" class="num inline-flex items-center rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-cyan-300">1 / 3</span>
+        <button type="button" id="onboarding-close-x" aria-label="Закрыть" class="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-sm text-slate-400 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">✕</button>
+    </div>
+    <h3 id="onboarding-title" class="mt-4 text-base font-semibold text-slate-100">«Переключайте монеты и Кривую эквити»</h3>
+    <p id="onboarding-body" class="mt-2 text-sm leading-relaxed text-slate-300">нажимайте на <span class="font-mono text-emerald-400">ETH</span>, <span class="font-mono text-emerald-400">SOL</span>, <span class="font-mono text-emerald-400">DOGE</span>, <span class="font-mono text-emerald-400">XRP</span>, <span class="font-mono text-emerald-400">ARB</span>, <span class="font-mono text-emerald-400">OP</span>, <span class="font-mono text-emerald-400">ADA</span>, чтобы увидеть реальные точки входа и выхода бота на 4H-свечах.</p>
+    <div class="mt-5 flex items-center justify-between gap-3">
+        <button type="button" id="onboarding-close" class="rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">Понятно</button>
+        <button type="button" id="onboarding-next" class="rounded-lg bg-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">Далее →</button>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const popover = document.getElementById("onboarding-popover");
+        if (!popover) {
+            return;
+        }
+        const counterEl = document.getElementById("onboarding-step-counter");
+        const titleEl = document.getElementById("onboarding-title");
+        const bodyEl = document.getElementById("onboarding-body");
+        const nextBtn = document.getElementById("onboarding-next");
+        const closeBtn = document.getElementById("onboarding-close");
+        const closeXBtn = document.getElementById("onboarding-close-x");
+        const trigger = document.getElementById("start-onboarding-tour");
+        const STORAGE_KEY = "botbybit_tour_done";
+        const HIGHLIGHT_CLASSES = ["ring-2", "ring-cyan-400/60", "ring-offset-2", "ring-offset-slate-950", "rounded-2xl", "transition-all", "duration-300"];
+
+        // Each step highlights one landmark and explains how to use it.
+        const STEPS = [
+            {
+                target: "tv-coins",
+                title: "«Переключайте монеты и Кривую эквити»",
+                body: "нажимайте на ETH, SOL, DOGE, XRP, ARB, OP, ADA, чтобы увидеть реальные точки входа и выхода бота на 4H-свечах.",
+            },
+            {
+                target: "tv-trades",
+                title: "«Раскрывайте разбор каждой сделки»",
+                body: "кликните по любой строке в таблице, чтобы прочитать логику пробоя, объём и сопровождение стопа.",
+            },
+            {
+                target: "calculator",
+                title: "«Рассчитайте свой доход и заберите 14 дней»",
+                body: "выберите депозит в калькуляторе и активируйте 2 недели бесплатного доступа через Telegram.",
+            },
+        ];
+
+        let stepIndex = 0;
+
+        function clearHighlight() {
+            document.querySelectorAll("[data-onboarding-target]").forEach((el) => {
+                el.classList.remove(...HIGHLIGHT_CLASSES);
+                el.removeAttribute("data-onboarding-target");
+            });
+        }
+
+        function renderStep() {
+            const step = STEPS[stepIndex];
+            counterEl.textContent = stepIndex + 1 + " / " + STEPS.length;
+            titleEl.textContent = step.title;
+            bodyEl.textContent = step.body;
+            nextBtn.textContent = stepIndex === STEPS.length - 1 ? "Готово ✓" : "Далее →";
+            // Highlight the active landmark so the coachmark visibly connects to it.
+            clearHighlight();
+            const target = document.getElementById(step.target);
+            if (target) {
+                target.setAttribute("data-onboarding-target", "1");
+                target.classList.add(...HIGHLIGHT_CLASSES);
+            }
+        }
+
+        function openTour() {
+            stepIndex = 0;
+            renderStep();
+            popover.classList.remove("hidden");
+        }
+
+        function closeTour() {
+            popover.classList.add("hidden");
+            clearHighlight();
+            try {
+                localStorage.setItem(STORAGE_KEY, "1");
+            } catch (err) {
+                // Storage can be unavailable (private mode); the tour simply re-shows.
+            }
+        }
+
+        nextBtn.addEventListener("click", () => {
+            if (stepIndex < STEPS.length - 1) {
+                stepIndex += 1;
+                renderStep();
+            } else {
+                closeTour();
+            }
+        });
+
+        closeBtn.addEventListener("click", closeTour);
+        closeXBtn.addEventListener("click", closeTour);
+        if (trigger) {
+            trigger.addEventListener("click", openTour);
+        }
+
+        // Auto-show once for first-time visitors only.
+        let tourDone = null;
+        try {
+            tourDone = localStorage.getItem(STORAGE_KEY);
+        } catch (err) {
+            tourDone = null;
+        }
+        if (!tourDone) {
+            window.setTimeout(openTour, 1500);
+        }
     })();
 </script>
 {% endblock %}
