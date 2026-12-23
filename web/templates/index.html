@@ -6,7 +6,7 @@
 <div class="card mt-8 rounded-2xl">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
         <div>
-            <h3 class="text-sm font-semibold text-slate-200">Verified Trades · 180 дней (4H)</h3>
+            <h3 class="text-sm font-semibold text-slate-200">Verified Trades · 90 дней (4H)</h3>
             <p class="mt-1 text-xs text-slate-500">Реальный вход/выход бота на 4H-свечах с маркерами LONG / SHORT.</p>
         </div>
         <span class="num inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 font-mono text-xs font-medium text-cyan-300">
@@ -21,7 +21,7 @@
             type="button"
             id="tv-equity-toggle"
             class="rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:border-emerald-400/60 hover:text-emerald-400">
-            Кривая эквити (180д)
+            Кривая эквити (90д)
         </button>
     </div>
 
@@ -297,10 +297,10 @@
 
                 <label class="mt-8 block text-sm font-medium text-slate-300">Горизонт, дней</label>
                 <div class="mt-4 flex flex-wrap gap-2" id="calc-days-group">
-                    {% for horizon in [30, 60, 90, 180] %}
+                    {% for horizon, label in [(30, "30"), (60, "60"), (90, "90"), (180, "180"), (365, "365 (1 год)")] %}
                     <button type="button" data-days="{{ horizon }}"
                             class="calc-day rounded-lg border border-white/10 bg-white/5 px-4 py-2 font-mono text-sm font-medium text-slate-300 transition hover:border-emerald-400/60 hover:text-emerald-400{% if horizon == 60 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
-                        {{ horizon }}
+                        {{ label }}
                     </button>
                     {% endfor %}
                 </div>
@@ -658,14 +658,14 @@
         const compoundEl = document.getElementById("calc-compound");
         const dayButtons = Array.from(document.querySelectorAll(".calc-day"));
 
-        // Out-of-sample reference: +37.46% over 60 days, Max DD 1.8%.
-        const OOS_RETURN = 0.3746;
+        // Out-of-sample reference: +43.45% over 60 days (Alpha-7 v5.2, Risk 2.0% / Pos 3), Max DD 2.1%.
+        const OOS_RETURN = 0.4345;
         const OOS_DAYS = 60;
-        const OOS_DRAWDOWN = 0.018;
+        const OOS_DRAWDOWN = 0.021;
         // Trades per day (~22 closed trades per 60 days) and per-trade growth factor:
         // the horizon return is spread across the closed trades and reinvested after each one.
         const TRADES_PER_DAY = 22 / 60;
-        const PER_TRADE_FACTOR = Math.pow(1 + 0.3746, 1 / 22);
+        const PER_TRADE_FACTOR = Math.pow(1 + OOS_RETURN, 1 / 22);
 
         const fmtUsd = (value) =>
             Math.round(value).toLocaleString("ru-RU") + " USDT";
