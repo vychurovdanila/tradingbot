@@ -438,6 +438,139 @@
 </section>
 
 
+<!-- FAQ -->
+<section id="faq" class="py-16 sm:py-24">
+    <p class="text-xs font-medium uppercase tracking-widest text-cyan-400">FAQ · ЧАСТЫЕ ВОПРОСЫ</p>
+    <h2 class="mt-3 text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Вопросы и ответы по Alpha-7 v5.2</h2>
+    <p class="mt-2 max-w-2xl text-sm text-slate-500">
+        Коротко о том, как работает алгоритмическая торговля на Bybit, насколько безопасен некастодиальный формат,
+        как NewsRiskGuard защищает во время FOMC и CPI, какой депозит нужен и как получить 14-дневный доступ.
+    </p>
+
+    <div class="mt-8 grid gap-3">
+        <details class="card group rounded-2xl p-5 sm:p-6">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+                Как работает Alpha-7 v5.2 на Bybit?
+                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                </svg>
+            </summary>
+            <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                Alpha-7 v5.2 — это алгоритмическая система для фьючерсов Bybit USDT-Perpetual. Она ищет сжатие волатильности
+                на часовом (1H) таймфрейме и открывает позицию на подтверждённом пробое, дополнительно проверяя сигнал по
+                динамике открытого интереса (Open Interest). Работает по 7 ликвидным монетам — ETH, SOL, DOGE, XRP, ARB, OP, ADA —
+                и сопровождает каждую сделку по чётким правилам входа, стопа и тейка.
+            </p>
+        </details>
+
+        <details class="card group rounded-2xl p-5 sm:p-6">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+                Безопасно ли это? Нужно ли давать API-ключи на вывод средств?
+                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                </svg>
+            </summary>
+            <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                Модель полностью некастодиальная: сервис не хранит и не распоряжается вашими средствами. API-ключи с правом
+                вывода средств <span class="text-slate-200">не требуются и не запрашиваются</span> — вы самостоятельно
+                подключаете ключи с ограниченными правами либо исполняете сигналы вручную. Ваш капитал остаётся на вашем
+                счёте Bybit под вашим контролем.
+            </p>
+        </details>
+
+        <details class="card group rounded-2xl p-5 sm:p-6">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+                Как NewsRiskGuard защищает капитал во время FOMC и CPI?
+                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                </svg>
+            </summary>
+            <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                NewsRiskGuard отслеживает календарь макро-событий и новостной фон. Вокруг заседаний FOMC, публикаций CPI и
+                других высоковолатильных событий модуль приостанавливает открытие новых позиций и ужесточает сопровождение
+                уже открытых, чтобы не попасть под резкие импульсы. Это снижает риск заноса по стопам.
+            </p>
+        </details>
+
+        <details class="card group rounded-2xl p-5 sm:p-6">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+                Какой минимальный депозит рекомендуется?
+                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                </svg>
+            </summary>
+            <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                Для комфортной работы с учётом риска на сделку и комиссий биржи рекомендуемый стартовый депозит — от 1 000 USDT.
+                В личном кабинете есть калькулятор размера позиции: он рассчитывает объём сделки под ваш депозит и допустимый
+                риск, помогая соблюдать риск-менеджмент.
+            </p>
+        </details>
+
+        <details class="card group rounded-2xl p-5 sm:p-6">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+                Есть ли бесплатный пробный период?
+                <svg class="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.14l3.71-3.91a.75.75 0 111.08 1.04l-4.25 4.48a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                </svg>
+            </summary>
+            <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                Да. Новым пользователям доступен 14-дневный бесплатный период с полным доступом к live-сигналам Alpha-7,
+                мониторингу портфеля и калькулятору позиции. Активировать триал можно один раз в личном кабинете.
+            </p>
+        </details>
+    </div>
+</section>
+
+<!-- FAQPage structured data -->
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+        {
+            "@type": "Question",
+            "name": "Как работает Alpha-7 v5.2 на Bybit?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Alpha-7 v5.2 — алгоритмическая система для фьючерсов Bybit USDT-Perpetual. Она ищет сжатие волатильности на часовом (1H) таймфрейме и открывает позицию на подтверждённом пробое, дополнительно проверяя сигнал по динамике открытого интереса (Open Interest). Работает по 7 ликвидным монетам — ETH, SOL, DOGE, XRP, ARB, OP, ADA."
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "Безопасно ли это? Нужно ли давать API-ключи на вывод средств?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Модель полностью некастодиальная: сервис не хранит и не распоряжается вашими средствами. API-ключи с правом вывода средств не требуются и не запрашиваются — вы самостоятельно подключаете ключи с ограниченными правами либо исполняете сигналы вручную. Ваш капитал остаётся на вашем счёте Bybit под вашим контролем."
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "Как NewsRiskGuard защищает капитал во время FOMC и CPI?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "NewsRiskGuard отслеживает календарь макро-событий и новостной фон. Вокруг заседаний FOMC, публикаций CPI и других высоковолатильных событий модуль приостанавливает открытие новых позиций и ужесточает сопровождение уже открытых, чтобы не попасть под резкие импульсы."
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "Какой минимальный депозит рекомендуется?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Для комфортной работы с учётом риска на сделку и комиссий биржи рекомендуемый стартовый депозит — от 1 000 USDT. В личном кабинете есть калькулятор размера позиции под ваш депозит и допустимый риск."
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "Есть ли бесплатный пробный период?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Да. Новым пользователям доступен 14-дневный бесплатный период с полным доступом к live-сигналам Alpha-7, мониторингу портфеля и калькулятору позиции. Активировать триал можно один раз в личном кабинете."
+            }
+        }
+    ]
+}
+</script>
+
 <!-- Pricing -->
 <section id="pricing" class="py-20 sm:py-28">
     <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Тарифы подписки</h2>

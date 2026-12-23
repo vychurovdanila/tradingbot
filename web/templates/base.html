@@ -6,6 +6,49 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}botbybit.ru — Alpha-7 v5.2{% endblock %}</title>
     <meta name="description" content="{% block description %}Торговый бот Alpha-7 v5.2 для Bybit: ETH, SOL, DOGE, XRP, ARB, OP, ADA. Мониторинг, сигналы и управление.{% endblock %}" />
+    <link rel="canonical" href="https://botbybit.ru{{ request.url.path }}" />
+    <!-- OpenGraph -->
+    <meta property="og:title" content="{% block og_title %}botbybit.ru — Alpha-7 v5.2{% endblock %}" />
+    <meta property="og:description" content="{% block og_description %}Торговый бот Alpha-7 v5.2 для Bybit: ETH, SOL, DOGE, XRP, ARB, OP, ADA. Мониторинг, сигналы и управление.{% endblock %}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://botbybit.ru{{ request.url.path }}" />
+    <meta property="og:site_name" content="botbybit.ru" />
+    <!-- SoftwareApplication structured data -->
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "botbybit.ru — Alpha-7 v5.2",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Web",
+        "description": "Alpha-7 v5.2 — некастодиальные торговые сигналы для фьючерсов Bybit USDT-Perpetual: ETH, SOL, DOGE, XRP, ARB, OP, ADA. Стратегия 1H Volatility Squeeze Breakout, подтверждение по Open Interest и защита NewsRiskGuard от новостных штормов.",
+        "url": "https://botbybit.ru/",
+        "inLanguage": "ru",
+        "offers": [
+            {
+                "@type": "Offer",
+                "name": "Free Trial",
+                "price": "0",
+                "priceCurrency": "RUB",
+                "description": "14 дней бесплатного доступа"
+            },
+            {
+                "@type": "Offer",
+                "name": "Monthly",
+                "price": "490",
+                "priceCurrency": "RUB",
+                "description": "Месячная подписка на сигналы Alpha-7 v5.2"
+            },
+            {
+                "@type": "Offer",
+                "name": "Annual",
+                "price": "2990",
+                "priceCurrency": "RUB",
+                "description": "Годовая подписка (около 249 ₽/мес, скидка 49%)"
+            }
+        ]
+    }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

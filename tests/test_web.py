@@ -130,6 +130,57 @@ def test_static_history_json_is_served(client: TestClient) -> None:
     assert set(payload["coins"]) == {"ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA"}
 
 
+# --- SEO / GEO machine-readable endpoints ---------------------------------
+
+
+def test_robots_txt_allows_crawlers_and_blocks_private_areas(client: TestClient) -> None:
+    """``/robots.txt`` allows public crawlers, blocks private paths and lists sitemap."""
+    response = client.get("/robots.txt")
+    assert response.status_code == 200
+    body = response.text
+    for agent in (
+        "User-agent: *",
+        "User-agent: Yandex",
+        "User-agent: Googlebot",
+        "User-agent: GPTBot",
+        "User-agent: OAI-SearchBot",
+        "User-agent: PerplexityBot",
+        "User-agent: ClaudeBot",
+    ):
+        assert agent in body
+    assert "Allow: /news" in body
+    for private in ("Disallow: /admin", "Disallow: /cabinet", "Disallow: /auth", "Disallow: /login"):
+        assert private in body
+    assert "Sitemap: https://botbybit.ru/sitemap.xml" in body
+
+
+def test_llms_txt_exposes_ai_friendly_summary(client: TestClient) -> None:
+    """``/llms.txt`` summarises the product, universe, model and pricing."""
+    response = client.get("/llms.txt")
+    assert response.status_code == 200
+    body = response.text
+    assert "botbybit.ru" in body
+    assert "Alpha-7 v5.2" in body
+    assert "NewsRiskGuard" in body
+    for coin in ("ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA"):
+        assert coin in body
+    assert "490 RUB" in body
+    assert "2990 RUB" in body
+    assert "14 days" in body
+
+
+def test_sitemap_xml_lists_public_pages(client: TestClient) -> None:
+    """``/sitemap.xml`` returns valid XML listing the landing and news pages."""
+    response = client.get("/sitemap.xml")
+    assert response.status_code == 200
+    assert "application/xml" in response.headers["content-type"]
+    body = response.text
+    assert body.startswith("<?xml")
+    assert '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' in body
+    assert "<loc>https://botbybit.ru/</loc>" in body
+    assert "<loc>https://botbybit.ru/news</loc>" in body
+
+
 # --- Telegram auth --------------------------------------------------------
 
 

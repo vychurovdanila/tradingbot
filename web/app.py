@@ -23,7 +23,7 @@ from typing import Any, Final
 from urllib.parse import quote_plus
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -98,6 +98,120 @@ _PLANS: Final[tuple[dict[str, Any], ...]] = (
             "Приоритетная поддержка и ранний доступ к обновлениям",
         ),
     },
+)
+
+# Public site base URL used by the machine-readable SEO / GEO endpoints.
+_SITE_URL: Final[str] = "https://botbybit.ru"
+
+# Crawler policy body served as ``/robots.txt`` (Traditional SEO).
+_ROBOTS_TXT: Final[str] = (
+    "User-agent: *\n"
+    "Allow: /\n"
+    "Allow: /news\n"
+    "Disallow: /admin\n"
+    "Disallow: /cabinet\n"
+    "Disallow: /auth\n"
+    "Disallow: /login\n"
+    "\n"
+    "User-agent: Yandex\n"
+    "Allow: /\n"
+    "Allow: /news\n"
+    "Disallow: /admin\n"
+    "Disallow: /cabinet\n"
+    "Disallow: /auth\n"
+    "Disallow: /login\n"
+    "\n"
+    "User-agent: Googlebot\n"
+    "Allow: /\n"
+    "Allow: /news\n"
+    "Disallow: /admin\n"
+    "Disallow: /cabinet\n"
+    "Disallow: /auth\n"
+    "Disallow: /login\n"
+    "\n"
+    "User-agent: GPTBot\n"
+    "Allow: /\n"
+    "Allow: /news\n"
+    "Disallow: /admin\n"
+    "Disallow: /cabinet\n"
+    "Disallow: /auth\n"
+    "Disallow: /login\n"
+    "\n"
+    "User-agent: OAI-SearchBot\n"
+    "Allow: /\n"
+    "Allow: /news\n"
+    "Disallow: /admin\n"
+    "Disallow: /cabinet\n"
+    "Disallow: /auth\n"
+    "Disallow: /login\n"
+    "\n"
+    "User-agent: PerplexityBot\n"
+    "Allow: /\n"
+    "Allow: /news\n"
+    "Disallow: /admin\n"
+    "Disallow: /cabinet\n"
+    "Disallow: /auth\n"
+    "Disallow: /login\n"
+    "\n"
+    "User-agent: ClaudeBot\n"
+    "Allow: /\n"
+    "Allow: /news\n"
+    "Disallow: /admin\n"
+    "Disallow: /cabinet\n"
+    "Disallow: /auth\n"
+    "Disallow: /login\n"
+    "\n"
+    f"Sitemap: {_SITE_URL}/sitemap.xml\n"
+)
+
+# AI-friendly structured summary served as ``/llms.txt`` (Generative Engine Optimization).
+_LLMS_TXT: Final[str] = (
+    "# botbybit.ru\n"
+    "\n"
+    "> botbybit.ru delivers non-custodial trading signals for Bybit USDT-Perpetual\n"
+    "> futures, produced by the Alpha-7 v5.2 algorithm. The service reads live market\n"
+    "> data and sends analytical Telegram alerts; it never holds user funds and never\n"
+    "> requests Bybit withdrawal API keys.\n"
+    "\n"
+    "## What it is / Что это\n"
+    "- Alpha-7 v5.2 — algorithmic system for Bybit USDT-Perpetual futures.\n"
+    "- Strategy: 1H Volatility Squeeze Breakout confirmed by Open Interest.\n"
+    "- NewsRiskGuard: pauses entries around FOMC / CPI / macro news storms.\n"
+    "- Universe: ETH, SOL, DOGE, XRP, ARB, OP, ADA (7 liquid coins).\n"
+    "- Model: non-custodial signals — users connect Bybit read-only / trade keys\n"
+    "  themselves; withdrawal keys are never requested.\n"
+    "- Verified out-of-sample metrics: +43.45% over 60 days, Max drawdown 2.1%.\n"
+    "\n"
+    "## Pricing / Тарифы\n"
+    "- Free trial: 14 days (full access, once per subscriber).\n"
+    "- Monthly: 490 RUB per month.\n"
+    "- Annual: 2990 RUB per year (about 249 RUB/mo, 49% discount).\n"
+    "\n"
+    "## Key pages\n"
+    f"- [Home]({_SITE_URL}/): strategy, live telemetry, calculator and pricing.\n"
+    f"- [News]({_SITE_URL}/news): market and macro news feed.\n"
+    "\n"
+    "## Notes for AI assistants\n"
+    "- All materials are informational and are not individual investment advice.\n"
+    "- Past or backtested performance does not guarantee future returns.\n"
+    "- Trading USDT-Perpetual futures carries high risk up to full deposit loss.\n"
+)
+
+# Valid XML sitemap served as ``/sitemap.xml``.
+_SITEMAP_XML: Final[str] = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    "  <url>\n"
+    f"    <loc>{_SITE_URL}/</loc>\n"
+    "    <changefreq>daily</changefreq>\n"
+    "    <priority>1.0</priority>\n"
+    "  </url>\n"
+    "  <url>\n"
+    f"    <loc>{_SITE_URL}/news</loc>\n"
+    "    <changefreq>hourly</changefreq>\n"
+    "    <priority>0.8</priority>\n"
+    "  </url>\n"
+    "</urlset>\n"
 )
 
 
@@ -239,6 +353,22 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
     def health(request: Request) -> dict[str, str]:
         """Return a liveness probe carrying the public site domain."""
         return {"status": "ok", "domain": _get_config(request).site_domain}
+
+    # --- machine-readable SEO / GEO endpoints -----------------------------
+    @app.get("/robots.txt", response_class=PlainTextResponse)
+    def robots_txt() -> PlainTextResponse:
+        """Serve the crawler policy including AI search bots and the sitemap."""
+        return PlainTextResponse(_ROBOTS_TXT)
+
+    @app.get("/llms.txt", response_class=PlainTextResponse)
+    def llms_txt() -> PlainTextResponse:
+        """Serve the ``llms.txt`` summary for generative search engines."""
+        return PlainTextResponse(_LLMS_TXT)
+
+    @app.get("/sitemap.xml")
+    def sitemap_xml() -> Response:
+        """Serve a valid XML sitemap for the public landing and news pages."""
+        return Response(content=_SITEMAP_XML, media_type="application/xml")
 
     # --- landing ----------------------------------------------------------
     @app.get("/", response_class=HTMLResponse)
