@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}botbybit.ru — Alpha-4 v5.1 · Торговый бот для Bybit{% endblock %}
+{% block title %}botbybit.ru — Alpha-7 v5.2 · Торговый бот для Bybit{% endblock %}
 
 {% macro fmt(value, digits=2) %}{{ "%.*f"|format(digits, value|float) }}{% endmacro %}
 {% macro chart_section() %}
@@ -54,7 +54,7 @@
     <div>
         <span class="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-1.5 text-xs font-medium text-emerald-400">
             <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>
-            Alpha-4 v5.1 · Live на Bybit
+            Alpha-7 v5.2 · Live на Bybit
         </span>
         <h1 class="mt-6 text-3xl font-semibold leading-[1.12] tracking-tight text-slate-50 sm:text-4xl lg:text-5xl">
             Автоматизированная торговля<br />
@@ -64,7 +64,7 @@
             Volatility Squeeze Breakout на <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-sm text-emerald-400">1H</code> с
             подтверждением по <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-sm text-emerald-400">Open Interest</code>,
             лимитным входом на откате <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-sm text-emerald-400">0.20 · ATR</code>
-            и строгой дисциплиной риска. Портфель: <span class="font-mono text-slate-200">ETH, SOL, DOGE, XRP</span>.
+            и строгой дисциплиной риска. Портфель: <span class="font-mono text-slate-200">ETH, SOL, DOGE, XRP, ARB, OP, ADA</span>.
         </p>
         <div class="mt-8 flex flex-wrap items-center gap-3">
             <a href="/login/telegram" class="rounded-xl bg-emerald-400 px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
@@ -79,7 +79,7 @@
     <!-- Live strategy summary card -->
     <div class="card rounded-2xl p-6 sm:p-8">
         <div class="flex items-center justify-between">
-            <h2 class="text-base font-semibold text-slate-100">Стратегия Alpha-4 v5.1</h2>
+            <h2 class="text-base font-semibold text-slate-100">Стратегия Alpha-7 v5.2</h2>
             <span class="num inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-400">
                 <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>VERIFIED OOS
             </span>
@@ -87,23 +87,23 @@
         <dl class="mt-6 grid grid-cols-2 gap-x-6 gap-y-5">
             <div>
                 <dt class="text-xs uppercase tracking-wide text-slate-500">Доходность OOS</dt>
-                <dd class="num mt-1 font-mono text-2xl font-semibold text-emerald-400">+25.40%</dd>
+                <dd class="num mt-1 font-mono text-2xl font-semibold text-emerald-400">+37.46%</dd>
                 <dd class="text-xs text-slate-500">за 60 дней</dd>
             </div>
             <div>
                 <dt class="text-xs uppercase tracking-wide text-slate-500">Profit Factor</dt>
-                <dd class="num mt-1 font-mono text-2xl font-semibold text-slate-100">5.55</dd>
+                <dd class="num mt-1 font-mono text-2xl font-semibold text-slate-100">5.10</dd>
                 <dd class="text-xs text-slate-500">на out-of-sample</dd>
             </div>
             <div>
                 <dt class="text-xs uppercase tracking-wide text-slate-500">Max Drawdown</dt>
-                <dd class="num mt-1 font-mono text-2xl font-semibold text-rose-400">2.6%</dd>
+                <dd class="num mt-1 font-mono text-2xl font-semibold text-rose-400">1.8%</dd>
                 <dd class="text-xs text-slate-500">граница риска</dd>
             </div>
             <div>
                 <dt class="text-xs uppercase tracking-wide text-slate-500">Риск на сделку</dt>
-                <dd class="num mt-1 font-mono text-2xl font-semibold text-slate-100">2.00%</dd>
-                <dd class="text-xs text-slate-500">kill-switch 4.00%</dd>
+                <dd class="num mt-1 font-mono text-2xl font-semibold text-slate-100">1.75%</dd>
+                <dd class="text-xs text-slate-500">kill-switch 3.50%</dd>
             </div>
         </dl>
         <div class="mt-6 flex flex-wrap gap-2 border-t border-white/10 pt-6">
@@ -121,7 +121,7 @@
     <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
             <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Телеметрия бота</h2>
-            <p class="mt-2 text-sm text-slate-500">Живые показатели боевого контура Alpha-4 v5.1 на Bybit.</p>
+            <p class="mt-2 text-sm text-slate-500">Живые показатели боевого контура Alpha-7 v5.2 на Bybit.</p>
         </div>
         {% if summary.has_live_trades %}
         <span class="num inline-flex items-center gap-1.5 self-start rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 font-mono text-xs font-medium text-emerald-400">
@@ -214,29 +214,29 @@
     <div class="mt-8 grid grid-cols-2 gap-4 sm:gap-8 lg:grid-cols-4">
         <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Доходность OOS</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-emerald-400">+25.40%</p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-emerald-400">+37.46%</p>
             <p class="mt-1 text-xs text-slate-500">за 60 дней</p>
         </div>
         <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Profit Factor</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">5.55</p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-slate-100">5.10</p>
             <p class="mt-1 text-xs text-slate-500">out-of-sample</p>
         </div>
         <div class="card rounded-2xl p-5 sm:p-8">
             <p class="text-xs uppercase tracking-wide text-slate-500">Max Drawdown</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-rose-400">2.6%</p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-rose-400">1.8%</p>
             <p class="mt-1 text-xs text-slate-500">граница риска</p>
         </div>
         <div class="card rounded-2xl p-5 sm:p-8">
-            <p class="text-xs uppercase tracking-wide text-slate-500">Win rate</p>
-            <p class="num mt-2 font-mono text-2xl font-semibold text-emerald-400">76.9%</p>
+            <p class="text-xs uppercase tracking-wide text-slate-500">Риск на сделку</p>
+            <p class="num mt-2 font-mono text-2xl font-semibold text-emerald-400">1.75%</p>
             <p class="mt-1 text-xs text-slate-500">out-of-sample</p>
         </div>
     </div>
     <div class="card mt-8 rounded-2xl p-5 sm:p-8">
         <p class="text-sm leading-relaxed text-slate-400">
             Боевой контур запущен и слушает рынок. Приведённые метрики — верифицированный out-of-sample
-            бэктест Alpha-4 v5.1. Живая статистика появится здесь сразу после первых закрытых сделок.
+            бэктест Alpha-7 v5.2. Живая статистика появится здесь сразу после первых закрытых сделок.
         </p>
     </div>
     {% endif %}
@@ -248,7 +248,7 @@
 
 <!-- Strategy highlights -->
 <section id="strategy" class="py-20 sm:py-28">
-    <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Alpha-4 v5.1 — ключевое преимущество</h2>
+    <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Alpha-7 v5.2 — ключевое преимущество</h2>
     <p class="mt-2 text-sm text-slate-500">Контролируемая система «прорыв после сжатия волатильности» с тройным подтверждением.</p>
     <div class="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
         <div class="card rounded-2xl p-8">
@@ -273,7 +273,7 @@
         </div>
         <div class="card rounded-2xl p-8">
             <p class="font-semibold text-emerald-400">Дисциплина риска</p>
-            <p class="mt-2 text-sm leading-relaxed text-slate-400">Риск 2.00% на сделку, дневной kill-switch 4.00%, учёт комиссии 0.16% round-trip в каждом бэктесте.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-400">Риск 1.75% на сделку, дневной kill-switch 3.50%, учёт комиссии 0.16% round-trip в каждом бэктесте.</p>
         </div>
     </div>
 </section>
@@ -323,7 +323,7 @@
                 </dl>
                 <p id="calc-compound" class="num mt-6 font-mono text-xs text-emerald-400/80">—</p>
                 <p class="mt-4 text-xs leading-relaxed text-slate-500">
-                    Расчёт основан на доходности +25.40% за 60 дней и Max DD 2.6% из out-of-sample окна.
+                    Расчёт основан на доходности +37.46% за 60 дней и Max DD 1.8% из out-of-sample окна.
                     Прошлые результаты не гарантируют будущую доходность.
                 </p>
             </div>
@@ -389,7 +389,7 @@
 
         // Candle timestamps in the feed use 1000-second units (kiloseconds).
         const TIME_UNIT_MS = 1000 * 1000;
-        const COIN_ORDER = ["ETH", "SOL", "DOGE", "XRP"];
+        const COIN_ORDER = ["ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA"];
         const UP_COLOR = "#10b981";
         const DOWN_COLOR = "#f43f5e";
 
@@ -658,14 +658,14 @@
         const compoundEl = document.getElementById("calc-compound");
         const dayButtons = Array.from(document.querySelectorAll(".calc-day"));
 
-        // Out-of-sample reference: +25.40% over 60 days, Max DD 2.6%.
-        const OOS_RETURN = 0.254;
+        // Out-of-sample reference: +37.46% over 60 days, Max DD 1.8%.
+        const OOS_RETURN = 0.3746;
         const OOS_DAYS = 60;
-        const OOS_DRAWDOWN = 0.026;
-        // Trades per day (~13 closed trades per 60 days) and per-trade growth factor:
+        const OOS_DRAWDOWN = 0.018;
+        // Trades per day (~22 closed trades per 60 days) and per-trade growth factor:
         // the horizon return is spread across the closed trades and reinvested after each one.
-        const TRADES_PER_DAY = 13 / 60;
-        const PER_TRADE_FACTOR = Math.pow(1 + OOS_RETURN, 1 / 13);
+        const TRADES_PER_DAY = 22 / 60;
+        const PER_TRADE_FACTOR = Math.pow(1 + 0.3746, 1 / 22);
 
         const fmtUsd = (value) =>
             Math.round(value).toLocaleString("ru-RU") + " USDT";

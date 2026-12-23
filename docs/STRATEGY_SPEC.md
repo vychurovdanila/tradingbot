@@ -1,9 +1,9 @@
-# Strategy v5.1 — 1H Volatility Squeeze Breakout with Impulse (`F_ULTIMATE`) & Asymmetric Macro Filters
+# Strategy v5.2 — 1H Volatility Squeeze Breakout with Impulse (`F_ULTIMATE`) & Asymmetric Macro Filters
 
-Formal specification for the Strategy v5.1 engine on **Bybit USDT Linear Perpetuals**.
+Formal specification for the Strategy v5.2 engine on **Bybit USDT Linear Perpetuals**.
 
 - Status: Final (production parameters validated)
-- Version: `5.1`
+- Version: `5.2`
 - Market type: USDT-margined linear perpetual futures (Bybit)
 - Trading mode: Multi-hour trend-continuation after a volatility-squeeze breakout, entered on a `0.20 * ATR` pullback limit order and managed by an ATR trailing stop
 - Timezone reference: **UTC** for every timestamp, reset, and daily boundary
@@ -12,7 +12,7 @@ Formal specification for the Strategy v5.1 engine on **Bybit USDT Linear Perpetu
 
 ## 1. Universe
 
-The strategy trades a fixed whitelist of the four most liquid USDT linear perpetuals:
+The strategy trades a fixed whitelist of the seven most liquid USDT linear perpetuals:
 
 | # | Symbol (ccxt) | Notes |
 |---|---------------|-------|
@@ -20,13 +20,17 @@ The strategy trades a fixed whitelist of the four most liquid USDT linear perpet
 | 2 | `SOL/USDT:USDT` | High-beta alt |
 | 3 | `DOGE/USDT:USDT` | High-beta alt |
 | 4 | `XRP/USDT:USDT` | High-beta alt |
+| 5 | `ARB/USDT:USDT` | L2 / high-beta alt |
+| 6 | `OP/USDT:USDT` | L2 / high-beta alt |
+| 7 | `ADA/USDT:USDT` | High-beta alt |
 
-- The universe is the **Alpha-4 portfolio** selected by the validation-stage portfolio
-  optimization: the four symbols below deliver the best risk-adjusted return as a basket,
-  so `BTC/USDT:USDT` was dropped in favour of the higher-beta `DOGE/USDT:USDT`.
+- The universe is the **Alpha-7 portfolio** selected by the validation-stage portfolio
+  optimization: the seven symbols below deliver the best risk-adjusted return as a basket,
+  so `BTC/USDT:USDT` was dropped in favour of the higher-beta `DOGE/USDT:USDT` and the
+  L2 names `ARB` / `OP` were added alongside `ADA`.
 - Symbols are rendered in ccxt unified format (`BASE/QUOTE:SETTLE`).
-- No other instruments are eligible; the universe is static for v5.1.
-- All symbols share one identical parameter set (no per-symbol tuning in v5.1).
+- No other instruments are eligible; the universe is static for v5.2.
+- All symbols share one identical parameter set (no per-symbol tuning in v5.2).
 
 ---
 
@@ -253,10 +257,10 @@ limit_entry = round_price(close_T - side_sign * 0.20 * atr_1h)
 |-----------|-------|
 | Risk per trade | `1.75%` of current equity (`$17.50` on `$1,000`) |
 | Max leverage | `3.0x` |
-| Max concurrent positions | `2` |
-| Daily UTC kill-switch | `-5.25%` of session-start equity |
+| Max concurrent positions | `3` |
+| Daily UTC kill-switch | `-3.50%` of session-start equity |
 
-- **Kill-switch**: if realized + unrealized intraday P&L reaches `-5.25%` of the equity at
+- **Kill-switch**: if realized + unrealized intraday P&L reaches `-3.50%` of the equity at
   `00:00 UTC`, all positions are closed at market and no new entries are taken until the
   next `00:00 UTC` reset.
 
@@ -273,7 +277,7 @@ size_usd           = min(equity * risk_per_trade / effective_stop_pct, equity * 
 qty                = size_usd / limit_entry
 ```
 
-- Only **`2`** positions may be open concurrently; a third signal is skipped.
+- Only **`3`** positions may be open concurrently; a fourth signal is skipped.
 
 ### 5.3 Stop-Loss
 
@@ -346,31 +350,31 @@ On each `1H` bar the exits are evaluated in a fixed, worst-case order:
 
 - Backtest configuration is defined by `bot/app/core/backtest_config.py`
   (`BacktestConfig`) and loaded from environment / `.env` (UTF-8).
-- Defaults: `pairs = [ETH/USDT:USDT, SOL/USDT:USDT, DOGE/USDT:USDT, XRP/USDT:USDT]` (Alpha-4 portfolio),
+- Defaults: `pairs = [ETH/USDT:USDT, SOL/USDT:USDT, DOGE/USDT:USDT, XRP/USDT:USDT, ARB/USDT:USDT, OP/USDT:USDT, ADA/USDT:USDT]` (Alpha-7 portfolio),
   `initial_deposit=1000.0`, `risk_per_trade=0.0175`, `max_leverage=3.0`,
-  `daily_stop_pct=0.0525`, `max_open_positions=2`, `fee_slippage_per_side=0.00055`.
-- The HTML report is written to `data/reports/backtest_v5_1.html` by default.
+  `daily_stop_pct=0.035`, `max_open_positions=3`, `fee_slippage_per_side=0.00055`.
+- The HTML report is written to `data/reports/backtest_v5_2.html` by default.
 
 ### 6.1 Verified performance
 
-**In-sample window (180d)** — Alpha-4 basket, production parameters (stop `2.5 * ATR`,
+**In-sample window (180d)** — Alpha-7 basket, production parameters (stop `2.5 * ATR`,
 `TP1` `4.5 * ATR`):
 
 | Metric | Value |
 |--------|-------|
-| Net return (180d) | `+15.05%` |
-| Win rate | `55.9%` |
-| Profit factor | `1.55` |
-| Max drawdown | `13.2%` |
+| Net return (180d) | `+30.86%` |
+| Profit factor | `1.83` |
+| Max drawdown | `12.3%` |
+| Closed trades | `56` |
 
-**Out-of-sample window (60d)** — Alpha-4 basket, production parameters:
+**Out-of-sample window (60d)** — Alpha-7 basket, production parameters:
 
 | Metric | Value |
 |--------|-------|
-| Net return (60d) | `+25.40%` |
-| Win rate | `76.9%` |
-| Profit factor | `5.55` |
-| Max drawdown | `2.6%` |
+| Net return (60d) | `+37.46%` |
+| Profit factor | `5.10` |
+| Max drawdown | `1.8%` |
+| Closed trades | `22` |
 
 ---
 

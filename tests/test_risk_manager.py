@@ -100,7 +100,7 @@ def test_utc_day_rollover_resets_baseline_and_rearms_kill_switch() -> None:
 
 
 def test_daily_drawdown_at_threshold_trips_kill_switch() -> None:
-    manager = RiskManager(_make_config())  # daily_stop_pct == 0.0525
+    manager = RiskManager(_make_config(daily_stop_pct=0.0525))
     manager.update_equity(10_000.0, _utc(2026, 1, 1, 8))
     # Exactly -5.25% must trip the switch (<= comparison).
     manager.update_equity(9_475.0, _utc(2026, 1, 1, 9))
@@ -113,7 +113,7 @@ def test_daily_drawdown_at_threshold_trips_kill_switch() -> None:
 
 
 def test_drawdown_above_threshold_keeps_trading() -> None:
-    manager = RiskManager(_make_config())
+    manager = RiskManager(_make_config(daily_stop_pct=0.0525))
     manager.update_equity(10_000.0, _utc(2026, 1, 1, 8))
     # -3.0% stays inside the 5.25% budget.
     manager.update_equity(9_700.0, _utc(2026, 1, 1, 9))
@@ -127,10 +127,10 @@ def test_drawdown_above_threshold_keeps_trading() -> None:
 
 
 def test_can_open_trade_blocks_at_max_open_positions() -> None:
-    manager = RiskManager(_make_config())  # max_open_positions == 2
-    allowed, reason = manager.can_open_trade(open_positions_count=2)
+    manager = RiskManager(_make_config())  # max_open_positions == 3
+    allowed, reason = manager.can_open_trade(open_positions_count=3)
     assert allowed is False
-    assert "2" in reason
+    assert "3" in reason
 
 
 def test_can_open_trade_allows_below_max_open_positions() -> None:

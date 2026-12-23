@@ -103,7 +103,7 @@ def test_landing_renders_public_page(client: TestClient) -> None:
     body = response.text
     assert "/login/telegram" in body
     assert "Войти через Telegram" in body
-    assert "Alpha-4 v5.0" in body
+    assert "Alpha-7 v5.2" in body
     assert "Калькулятор доходности депозита" in body
     assert "Тарифы подписки" in body
     # The embedded Telegram Login Widget was removed from the landing page.

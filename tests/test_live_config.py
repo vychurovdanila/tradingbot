@@ -59,11 +59,14 @@ def test_default_trading_parameters(live_defaults: LiveConfig) -> None:
         "SOL/USDT:USDT",
         "DOGE/USDT:USDT",
         "XRP/USDT:USDT",
+        "ARB/USDT:USDT",
+        "OP/USDT:USDT",
+        "ADA/USDT:USDT",
     ]
     assert live_defaults.risk_per_trade == 0.0175
     assert live_defaults.max_leverage == 3.0
-    assert live_defaults.daily_stop_pct == 0.0525
-    assert live_defaults.max_open_positions == 2
+    assert live_defaults.daily_stop_pct == 0.035
+    assert live_defaults.max_open_positions == 3
     assert live_defaults.fee_slippage_per_side == 0.00055
     assert live_defaults.db_path == "data/live/tradingbot.sqlite3"
     assert live_defaults.log_dir == "logs"

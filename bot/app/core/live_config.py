@@ -69,9 +69,12 @@ class LiveConfig(BaseSettings):
             "SOL/USDT:USDT",
             "DOGE/USDT:USDT",
             "XRP/USDT:USDT",
+            "ARB/USDT:USDT",
+            "OP/USDT:USDT",
+            "ADA/USDT:USDT",
         ],
         min_length=1,
-        description="Alpha-4 validated USDT linear perpetual portfolio traded in v5.0.",
+        description="Alpha-7 validated USDT linear perpetual portfolio traded in v5.2.",
     )
     risk_per_trade: float = Field(
         default=0.0175,
@@ -86,13 +89,13 @@ class LiveConfig(BaseSettings):
         description="Maximum allowed leverage (hard cap 10.0x).",
     )
     daily_stop_pct: float = Field(
-        default=0.0525,
+        default=0.035,
         gt=0.0,
         le=1.0,
-        description="Daily UTC kill-switch drawdown threshold (0.0525 == 5.25%).",
+        description="Daily UTC kill-switch drawdown threshold (0.035 == 3.50%).",
     )
     max_open_positions: int = Field(
-        default=2,
+        default=3,
         ge=1,
         le=10,
         description="Maximum number of concurrently open positions.",

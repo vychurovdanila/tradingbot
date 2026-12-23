@@ -33,9 +33,12 @@ class BacktestConfig(BaseSettings):
             "SOL/USDT:USDT",
             "DOGE/USDT:USDT",
             "XRP/USDT:USDT",
+            "ARB/USDT:USDT",
+            "OP/USDT:USDT",
+            "ADA/USDT:USDT",
         ],
         min_length=1,
-        description="Alpha-4 validated USDT linear perpetual portfolio traded in v5.0.",
+        description="Alpha-7 validated USDT linear perpetual portfolio traded in v5.2.",
     )
     initial_deposit: float = Field(
         default=1000.0,
@@ -57,13 +60,13 @@ class BacktestConfig(BaseSettings):
 
     # --- Portfolio & risk limits -----------------------------------------
     daily_stop_pct: float = Field(
-        default=0.0525,
+        default=0.035,
         gt=0.0,
         le=1.0,
-        description="Daily UTC kill-switch drawdown threshold (0.0525 == 5.25%).",
+        description="Daily UTC kill-switch drawdown threshold (0.035 == 3.50%).",
     )
     max_open_positions: int = Field(
-        default=2,
+        default=3,
         ge=1,
         le=10,
         description="Maximum number of concurrently open positions.",

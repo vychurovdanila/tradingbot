@@ -27,12 +27,15 @@ def test_default_values(defaults: BacktestConfig) -> None:
         "SOL/USDT:USDT",
         "DOGE/USDT:USDT",
         "XRP/USDT:USDT",
+        "ARB/USDT:USDT",
+        "OP/USDT:USDT",
+        "ADA/USDT:USDT",
     ]
     assert defaults.initial_deposit == 1000.0
     assert defaults.risk_per_trade == 0.0175
     assert defaults.max_leverage == 3.0
-    assert defaults.daily_stop_pct == 0.0525
-    assert defaults.max_open_positions == 2
+    assert defaults.daily_stop_pct == 0.035
+    assert defaults.max_open_positions == 3
     assert defaults.fee_slippage_per_side == 0.00055
     assert defaults.data_dir == "data/raw"
     assert defaults.reports_dir == "data/reports"
