@@ -321,7 +321,8 @@
                         <dd id="calc-dd" class="num font-mono text-xl font-semibold text-rose-400">—</dd>
                     </div>
                 </dl>
-                <p class="mt-8 text-xs leading-relaxed text-slate-500">
+                <p id="calc-compound" class="num mt-6 font-mono text-xs text-emerald-400/80">—</p>
+                <p class="mt-4 text-xs leading-relaxed text-slate-500">
                     Расчёт основан на доходности +17.50% за 60 дней и Max DD 3.9% из out-of-sample окна.
                     Прошлые результаты не гарантируют будущую доходность.
                 </p>
@@ -646,12 +647,17 @@
         const profitEl = document.getElementById("calc-profit");
         const finalEl = document.getElementById("calc-final");
         const ddEl = document.getElementById("calc-dd");
+        const compoundEl = document.getElementById("calc-compound");
         const dayButtons = Array.from(document.querySelectorAll(".calc-day"));
 
         // Out-of-sample reference: +17.50% over 60 days, Max DD 3.9%.
         const OOS_RETURN = 0.1750;
         const OOS_DAYS = 60;
         const OOS_DRAWDOWN = 0.039;
+        // Trades per day (~15 closed trades per 60 days) and per-trade growth factor:
+        // the horizon return is spread across the closed trades and reinvested after each one.
+        const TRADES_PER_DAY = 15 / 60;
+        const PER_TRADE_FACTOR = Math.pow(1 + OOS_RETURN, 1 / 15);
 
         const fmtUsd = (value) =>
             Math.round(value).toLocaleString("ru-RU") + " USDT";
@@ -659,13 +665,20 @@
         function recalc() {
             const dep = Number(deposit.value);
             const horizon = Number(days.value);
-            const growth = OOS_RETURN * (horizon / OOS_DAYS);
-            const profit = dep * growth;
+            const tradesCount = Math.round(horizon * TRADES_PER_DAY);
+            const finalEquity = dep * Math.pow(PER_TRADE_FACTOR, horizon * TRADES_PER_DAY);
+            const profit = finalEquity - dep;
 
             depositValue.textContent = fmtUsd(dep);
             profitEl.textContent = (profit >= 0 ? "+" : "") + fmtUsd(profit);
-            finalEl.textContent = fmtUsd(dep + profit);
+            finalEl.textContent = fmtUsd(finalEquity);
             ddEl.textContent = "-" + (OOS_DRAWDOWN * 100).toFixed(1) + "%";
+            compoundEl.textContent =
+                "реинвестирование после каждой закрытой сделки · ~" +
+                tradesCount +
+                " сделок за " +
+                horizon +
+                " дн.";
         }
 
         function selectHorizon(value) {
