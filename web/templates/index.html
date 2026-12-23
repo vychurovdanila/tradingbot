@@ -1694,241 +1694,96 @@
     })();
 </script>
 
-<!-- 3-Anchor Live Scroll Onboarding: a floating Russian coachmark that plays a
-     real interaction demo as each landmark scrolls into view (once per browser). -->
-<div id="anchor-tour-card" class="hidden fixed inset-x-4 bottom-4 z-40 mx-auto w-auto max-w-sm rounded-2xl border border-white/10 bg-slate-900/95 p-5 shadow-2xl shadow-black/60 backdrop-blur-md sm:inset-x-auto sm:right-6 sm:bottom-6 sm:mx-0">
-    <div class="flex items-start justify-between gap-3">
-        <span id="anchor-tour-counter" class="num inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-300">1 / 3</span>
-        <button type="button" id="anchor-tour-close" aria-label="Закрыть" class="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-sm text-slate-400 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">✕</button>
-    </div>
-    <h3 id="anchor-tour-title" class="mt-4 text-base font-semibold text-slate-100">«Переключайте активы и Кривую эквити»</h3>
-    <p id="anchor-tour-body" class="mt-2 text-sm leading-relaxed text-slate-300"></p>
-    <div class="mt-5 flex items-center justify-end gap-3">
-        <button type="button" id="anchor-tour-ok" class="rounded-lg bg-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">Понятно</button>
-    </div>
-</div>
+<!-- Cascading emerald wave highlights: a fast, non-intrusive glow that ripples
+     across each landmark section on scroll. On the very first visit the same
+     waves drive a short live demo (coin switch, trade expand, CTA reveal). -->
+<style>
+    .wave-glow {
+        transition: border-color 0.6s ease-out, background-color 0.6s ease-out, box-shadow 0.6s ease-out;
+    }
+    .wave-glow-active {
+        transition: all 0.1s ease-in !important;
+        border-color: rgba(52, 211, 153, 0.85) !important;
+        background-color: rgba(16, 185, 129, 0.22) !important;
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35) !important;
+    }
+</style>
 
 <script>
     (function () {
-        const STORAGE_KEY = "botbybit_anchor_tour_v3";
-        const card = document.getElementById("anchor-tour-card");
-        if (!card) {
-            return;
-        }
+        // Fast cascading emerald highlight waves. A wave ripples through a list
+        // of elements: each node snaps to the "active" glow state (0.1s attack),
+        // holds it for 100ms, then decays back over 600ms. Nodes are staggered
+        // by 150ms so the glow visibly flows across the section.
+        const WAVE_STAGGER = 150;
+        const WAVE_HOLD = 100;
+        const isFirstVisit = !safeGetStorage("botbybit_first_demo_done");
 
-        // Run the live tour once per browser only.
-        let alreadySeen = null;
-        try {
-            alreadySeen = localStorage.getItem(STORAGE_KEY);
-        } catch (err) {
-            alreadySeen = null;
-        }
-        if (alreadySeen) {
-            return;
-        }
-
-        const counterEl = document.getElementById("anchor-tour-counter");
-        const titleEl = document.getElementById("anchor-tour-title");
-        const bodyEl = document.getElementById("anchor-tour-body");
-        const okBtn = document.getElementById("anchor-tour-ok");
-        const closeBtn = document.getElementById("anchor-tour-close");
-        const COIN_CYCLE = ["ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA", "__EQUITY__"];
-        const HIGHLIGHT_CLASSES = ["ring-2", "ring-emerald-400", "bg-emerald-400/20"];
-
-        // Anchor 1 · live coin/equity switching demo on #tv-coins.
-        let cycleTimer = null;
-        let cycleIndex = 0;
-        let anchorActive = false;
-        // Anchor 3 · pending setTimeout/interval handles so "Понятно" can stop the demo.
-        const pendingTimers = [];
-        // Anchor 2 · track a manual coin click so we only restore Equity when untouched.
-        let userClickedCoin = false;
-
-        function clearTimers() {
-            if (cycleTimer !== null) {
-                window.clearInterval(cycleTimer);
-                cycleTimer = null;
-            }
-            while (pendingTimers.length) {
-                window.clearInterval(pendingTimers.pop());
-                window.clearTimeout(pendingTimers.pop());
-            }
-        }
-
-        function later(fn, delay) {
-            pendingTimers.push(window.setTimeout(fn, delay));
-        }
-
-        function showCard(step, title, body) {
-            counterEl.textContent = step + " / 3";
-            titleEl.textContent = title;
-            bodyEl.textContent = body;
-            card.classList.remove("hidden");
-        }
-
-        function hideCard() {
-            card.classList.add("hidden");
-            clearTimers();
-        }
-
-        function rememberSeen() {
+        function safeGetStorage(key) {
             try {
-                localStorage.setItem(STORAGE_KEY, "1");
+                return window.localStorage.getItem(key);
             } catch (err) {
-                // Private mode: the tour simply re-shows on the next visit.
+                return null;
             }
         }
 
-        function clearAllHighlights() {
-            document.querySelectorAll("[data-coin], #tv-equity-toggle").forEach(function (node) {
-                node.classList.remove(...HIGHLIGHT_CLASSES);
+        function safeSetStorage(key, value) {
+            try {
+                window.localStorage.setItem(key, value);
+            } catch (err) {
+                // Private mode: the demo simply re-runs on the next visit.
+            }
+        }
+
+        // Resolve the wave targets for a selector, skipping hidden nodes so the
+        // glow never lights up an invisible element.
+        function waveTargets(selector, scope) {
+            const root = scope || document;
+            return Array.prototype.slice.call(root.querySelectorAll(selector)).filter(function (node) {
+                return node.offsetParent !== null || node.getClientRects().length > 0;
             });
+        }
+
+        // Play one wave across `nodes`. Returns the total duration in ms so
+        // callers can chain follow-up actions once the ripple finishes.
+        function playWave(nodes, done) {
+            if (!nodes.length) {
+                if (done) {
+                    done();
+                }
+                return 0;
+            }
+            nodes.forEach(function (node, index) {
+                node.classList.add("wave-glow");
+                window.setTimeout(function () {
+                    node.classList.add("wave-glow-active");
+                    window.setTimeout(function () {
+                        node.classList.remove("wave-glow-active");
+                    }, WAVE_HOLD);
+                }, index * WAVE_STAGGER);
+            });
+            const total = (nodes.length - 1) * WAVE_STAGGER + WAVE_HOLD;
+            if (done) {
+                window.setTimeout(done, total);
+            }
+            return total;
+        }
+
+        function showCta() {
             const cta = document.getElementById("calc-trial-cta");
             if (cta) {
-                cta.classList.remove("ring-2", "ring-emerald-300", "scale-[1.02]");
-                cta.classList.add("opacity-0", "pointer-events-none");
+                cta.classList.remove("opacity-0", "pointer-events-none");
+                cta.classList.add("opacity-100");
             }
         }
 
-
-        function stepCoinCycle() {
-            if (!anchorActive) {
-                return;
-            }
-            const target = COIN_CYCLE[cycleIndex % COIN_CYCLE.length];
-            cycleIndex += 1;
-            clearAllHighlights();
-            if (target === "__EQUITY__") {
-                const toggle = document.getElementById("tv-equity-toggle");
-                if (toggle) {
-                    toggle.classList.add(...HIGHLIGHT_CLASSES);
-                }
-                if (window.alpha7ShowEquity) {
-                    window.alpha7ShowEquity();
-                }
-            } else {
-                const btn = document.querySelector('[data-coin="' + target + '"]');
-                if (btn) {
-                    btn.classList.add(...HIGHLIGHT_CLASSES);
-                }
-                if (window.alpha7SelectCoin) {
-                    window.alpha7SelectCoin(target);
-                }
-            }
+        // Repeat visits: the trial CTA is immediately available and the waves
+        // stay purely decorative (no coin switching, no row expanding).
+        if (!isFirstVisit) {
+            showCta();
         }
 
-        function startAnchor1() {
-            if (anchorActive) {
-                return;
-            }
-            anchorActive = true;
-            showCard(1, "«Переключайте активы и Кривую эквити»", "Смотрите, как график переключается между ETH, SOL, DOGE, XRP, ARB, OP, ADA и Кривой эквити — реальные точки входа и выхода бота на 4H-свечах.");
-            cycleIndex = 0;
-            stepCoinCycle();
-            cycleTimer = window.setInterval(stepCoinCycle, 500);
-        }
-
-        function stopAnchor1() {
-            anchorActive = false;
-            if (cycleTimer !== null) {
-                window.clearInterval(cycleTimer);
-                cycleTimer = null;
-            }
-        }
-
-        function openFirstDogeRow() {
-            const row = document.querySelector('#tv-trades [data-trade-key^="DOGE:"]');
-            if (row) {
-                row.click();
-                row.scrollIntoView({ behavior: "smooth", block: "center" });
-            }
-        }
-
-        function startAnchor2() {
-            showCard(2, "«Разбор логики каждой сделки»", "Открываем сделку по DOGE: под графиком разворачивается строка с логикой пробоя, объёмом и сопровождением стопа. Нажмите «Понятно», чтобы вернуться к Кривой эквити.");
-            if (window.alpha7SelectCoin) {
-                window.alpha7SelectCoin("DOGE");
-            }
-            // The trades table is rebuilt on render, so wait a tick for the DOM.
-            later(openFirstDogeRow, 150);
-        }
-
-
-        function startAnchor3() {
-            showCard(3, "«Расчёт доходности на ваш депозит»", "Калькулятор показывает примерную доходность на ваш депозит. Двигаем ползунок до 23 000 USDT и переключаем горизонт — 180 дней, затем 1 год. Полный доступ — 14 дней бесплатно.");
-            const deposit = document.getElementById("calc-deposit");
-            if (deposit) {
-                const from = Number(deposit.value);
-                const to = 23000;
-                const steps = 20;
-                let tick = 0;
-                const ramp = window.setInterval(function () {
-                    tick += 1;
-                    const value = Math.round(from + ((to - from) * tick) / steps);
-                    deposit.value = String(value);
-                    deposit.dispatchEvent(new Event("input", { bubbles: true }));
-                    if (tick >= steps) {
-                        window.clearInterval(ramp);
-                        deposit.value = "23000";
-                        deposit.dispatchEvent(new Event("input", { bubbles: true }));
-                    }
-                }, 30);
-                pendingTimers.push(ramp);
-            }
-            later(function () {
-                const btn = document.querySelector('#calc-days-group .calc-day[data-days="180"]');
-                if (btn) {
-                    btn.click();
-                }
-            }, 600);
-            later(function () {
-                const btn = document.querySelector('#calc-days-group .calc-day[data-days="365"]');
-                if (btn) {
-                    btn.click();
-                }
-            }, 1200);
-            later(function () {
-                const cta = document.getElementById("calc-trial-cta");
-                if (cta) {
-                    cta.classList.remove("opacity-0", "pointer-events-none");
-                    cta.classList.add("ring-2", "ring-emerald-300", "scale-[1.02]");
-                    cta.scrollIntoView({ behavior: "smooth", block: "center" });
-                }
-            }, 1800);
-        }
-
-        // "Понятно" closes the current anchor card and stops its demo; the next
-        // anchor still fires when its landmark scrolls into view.
-        okBtn.addEventListener("click", function () {
-            const step = counterEl.textContent.charAt(0);
-            stopAnchor1();
-            if (step === "2" && !userClickedCoin && window.alpha7ShowEquity) {
-                window.alpha7ShowEquity();
-            }
-            if (step === "3") {
-                clearAllHighlights();
-            }
-            hideCard();
-        });
-
-        closeBtn.addEventListener("click", function () {
-            stopAnchor1();
-            clearAllHighlights();
-            hideCard();
-            rememberSeen();
-        });
-
-        // A manual coin click disables the automatic Equity restore in anchor 2.
-        const coinBarEl = document.getElementById("tv-coins");
-        if (coinBarEl) {
-            coinBarEl.addEventListener("click", function (event) {
-                if (event.target.closest("[data-coin]")) {
-                    userClickedCoin = true;
-                }
-            });
-        }
-
-        function observeAnchor(id, handler) {
+        function observeSection(id, handler) {
             const target = document.getElementById(id);
             if (!target) {
                 return;
@@ -1944,11 +1799,65 @@
             observer.observe(target);
         }
 
-        // Anchor 2 watches the trades block that sits directly below the chart.
-        observeAnchor("tv-trades-wrap", startAnchor2);
-        observeAnchor("calculator", startAnchor3);
-        observeAnchor("tv-coins", startAnchor1);
+        // Anchor 1 · coins + equity curve in the chart tab bar.
+        const COIN_WAVE = ["ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA", "__EQUITY__"];
+
+        function anchor1Wave() {
+            const nodes = [];
+            COIN_WAVE.forEach(function (name) {
+                if (name === "__EQUITY__") {
+                    const toggle = document.getElementById("tv-equity-toggle");
+                    if (toggle) {
+                        nodes.push(toggle);
+                    }
+                } else {
+                    const btn = document.querySelector('#tv-coins [data-coin="' + name + '"]');
+                    if (btn) {
+                        nodes.push(btn);
+                    }
+                }
+            });
+            playWave(nodes, function () {
+                if (isFirstVisit && window.alpha7SelectCoin) {
+                    window.alpha7SelectCoin("DOGE");
+                }
+            });
+        }
+
+        // Anchor 2 · the first four trade rows in the per-coin table.
+        function anchor2Wave() {
+            const rows = Array.prototype.slice
+                .call(document.querySelectorAll("#tv-trades [data-trade-key]"))
+                .slice(0, 4);
+            playWave(rows, function () {
+                if (isFirstVisit) {
+                    const first = document.querySelector("#tv-trades [data-trade-key]");
+                    if (first) {
+                        first.scrollIntoView({ behavior: "smooth", block: "center" });
+                        first.click();
+                    }
+                }
+            });
+        }
+
+        // Anchor 3 · the deposit chips followed by the horizon buttons.
+        function anchor3Wave() {
+            const chips = waveTargets("#calc-deposit-chips [data-deposit]");
+            const horizons = waveTargets("#calc-days-group .calc-day");
+            const all = chips.concat(horizons);
+            playWave(all, function () {
+                if (isFirstVisit) {
+                    window.setTimeout(function () {
+                        showCta();
+                        safeSetStorage("botbybit_first_demo_done", "1");
+                    }, 3000);
+                }
+            });
+        }
+
+        observeSection("tv-coins", anchor1Wave);
+        observeSection("tv-trades-wrap", anchor2Wave);
+        observeSection("calculator", anchor3Wave);
     })();
 </script>
 {% endblock %}
-
