@@ -93,6 +93,14 @@
         /* Скрывает горизонтальный скроллбар у таблиц-обёрток на мобильных. */
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        html { scrollbar-width: thin; scrollbar-color: rgba(16, 185, 129, 0.45) transparent; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(16, 185, 129, 0.45); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(52, 211, 153, 0.75); }
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type=number] { -moz-appearance: textfield; }
     </style>
 </head>
 <body class="grid-glow min-h-screen flex flex-col overflow-x-hidden text-slate-200 antialiased">
@@ -240,7 +248,7 @@
                 </div>
 
                 <!-- Колонка 2: платформа -->
-                <div class="min-w-0">
+                <div class="min-w-0 lg:pl-12">
                     <h3 class="text-[13px] font-semibold uppercase tracking-widest whitespace-nowrap text-emerald-400">Платформа</h3>
                     <ul class="mt-4 flex flex-col gap-2.5">
                         <li><a href="/news" class="text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">Аналитика и новости</a></li>
@@ -252,7 +260,7 @@
                 </div>
 
                 <!-- Колонка 3: доступ и кабинет -->
-                <div class="min-w-0">
+                <div class="min-w-0 lg:pl-6">
                     <h3 class="text-[13px] font-semibold uppercase tracking-widest whitespace-nowrap text-emerald-400">Доступ и кабинет</h3>
                     <ul class="mt-4 flex flex-col gap-2.5">
                         <li><a href="#pricing" class="text-[13px] whitespace-nowrap text-slate-300 transition hover:text-emerald-400">Тарифы от 490 ₽/мес</a></li>
@@ -263,7 +271,7 @@
                 </div>
 
                 <!-- Колонка 4: документы и регламент -->
-                <div class="min-w-0">
+                <div class="min-w-0 lg:justify-self-end">
                     <h3 class="text-[13px] font-semibold uppercase tracking-widest whitespace-nowrap text-emerald-400">Документы</h3>
                     <ul class="mt-4 flex flex-col gap-2.5">
                         <li>
