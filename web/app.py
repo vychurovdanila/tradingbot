@@ -55,6 +55,9 @@ _SESSION_COOKIE: Final[str] = "session"
 # Number of recent closed trades rendered on the public landing page.
 _LANDING_TRADE_LIMIT: Final[int] = 10
 
+# Number of latest SEO/GEO articles rendered in the landing "latest news" block.
+_LANDING_NEWS_LIMIT: Final[int] = 3
+
 # Free-trial length in days offered once per subscriber.
 _TRIAL_DAYS: Final[int] = 14
 
@@ -586,6 +589,8 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
         stats = _get_stats(request)
         summary = stats.get_summary()
         recent_trades = stats.get_closed_trades(limit=_LANDING_TRADE_LIMIT)
+        with _open_news_store(request) as news_store:
+            latest_articles = news_store.list_articles(limit=_LANDING_NEWS_LIMIT)
         return templates.TemplateResponse(
             request,
             "index.html",
@@ -593,6 +598,7 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                 request,
                 summary=summary,
                 recent_trades=recent_trades,
+                latest_articles=latest_articles,
                 bot_username=cfg.telegram_bot_username,
                 universe=list(_UNIVERSE),
                 plans=_PLANS,
