@@ -1,9 +1,10 @@
 """Tests for the SEO/GEO article store (:mod:`web.news_seo`).
 
-Covers idempotent seeding of the six foundational Russian articles, single
-article lookup by slug, and ingestion of a live ``NewsRiskGuard`` alert into a
-structured SEO article with a TL;DR takeaway and a Russian HTML body. Every test
-uses an isolated temporary SQLite file so the live portal database is untouched.
+Covers idempotent seeding of the fourteen deeply written Russian articles,
+single article lookup by slug, and ingestion of a live ``NewsRiskGuard`` alert
+into an analytical SEO article with a TL;DR takeaway and a Russian HTML body.
+Every test uses an isolated temporary SQLite file so the live portal database is
+untouched.
 """
 
 from __future__ import annotations
@@ -14,16 +15,29 @@ import pytest
 
 from web.news_seo import SeoNewsStore
 
-# Slugs of the six foundational articles seeded by ``seed_default_articles``.
+# Slugs of the fourteen foundational articles seeded by ``seed_default_articles``.
 _EXPECTED_SEED_SLUGS: frozenset[str] = frozenset(
     {
         "torgovyi-bot-fyuchersy-bybit",
-        "strategiya-proboya-volatility-squeeze",
-        "kak-zashchitit-depozit-ot-novostei-fomc-cpi",
-        "analitika-i-signaly-sol-eth-bybit",
-        "signaly-doge-xrp-bez-riska-likvidacii",
-        "kak-torgovat-arb-op-ada-po-otkrytomu-interesu",
+        "lovushki-market-meykerov-na-fyuchersah-sbor-stopov",
+        "ii-i-mashinnoe-obuchenie-v-kriptotreydinge-pereobuchenie",
+        "kak-chitat-otkrytyy-interes-i-obyem-na-bybit",
+        "torgovlya-v-dni-fomc-i-cpi-modul-newsriskguard",
+        "nekastodialnyy-algotreyding-pochemu-ne-peredavat-dengi",
+        "timeframe-1h-protiv-skalpinga-komissii-taker",
+        "torgovlya-volatilnostyu-eth-perpetual-bybit",
+        "torgovlya-volatilnostyu-sol-perpetual-bybit",
+        "torgovlya-volatilnostyu-doge-perpetual-bybit",
+        "torgovlya-volatilnostyu-xrp-perpetual-bybit",
+        "torgovlya-volatilnostyu-arb-perpetual-bybit",
+        "torgovlya-volatilnostyu-op-perpetual-bybit",
+        "torgovlya-volatilnostyu-ada-perpetual-bybit",
     }
+)
+
+# The seven altcoin perpetuals traded by the bot; ``BTC`` must never appear.
+_PORTFOLIO_COINS: frozenset[str] = frozenset(
+    {"ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA"}
 )
 
 
@@ -40,13 +54,13 @@ def store(tmp_path: Path) -> SeoNewsStore:
 # --- seeding --------------------------------------------------------------
 
 
-def test_seed_default_articles_creates_six(store: SeoNewsStore) -> None:
-    """The first seed inserts exactly six foundational articles."""
+def test_seed_default_articles_creates_fourteen(store: SeoNewsStore) -> None:
+    """The first seed inserts exactly fourteen foundational articles."""
     seeded = store.seed_default_articles()
-    assert seeded == 6
+    assert seeded == 14
 
     articles = store.list_articles(limit=50)
-    assert len(articles) == 6
+    assert len(articles) == 14
     assert {article["slug"] for article in articles} == _EXPECTED_SEED_SLUGS
 
 
@@ -58,7 +72,7 @@ def test_seed_default_articles_is_idempotent(store: SeoNewsStore) -> None:
     store.seed_default_articles()
     second_pass = {article["slug"]: article for article in store.list_articles(50)}
 
-    assert len(second_pass) == 6
+    assert len(second_pass) == 14
     # ``published_at`` is set once, so an unchanged value proves nothing was
     # re-inserted on the second pass.
     for slug, article in second_pass.items():
@@ -68,12 +82,22 @@ def test_seed_default_articles_is_idempotent(store: SeoNewsStore) -> None:
 def test_seeded_article_has_russian_tldr_and_html(store: SeoNewsStore) -> None:
     """A seeded article exposes a TL;DR summary and a structured HTML body."""
     store.seed_default_articles()
-    article = store.get_article("torgovyi-bot-fyuchersy-bybit")
+    article = store.get_article("torgovlya-volatilnostyu-eth-perpetual-bybit")
 
     assert article is not None
     assert article["summary_tldr"].strip()
     assert "<h2>" in article["body_html"]
     assert "Bybit" in article["keywords"]
+
+
+def test_seeded_articles_never_reference_btc_as_portfolio_coin(
+    store: SeoNewsStore,
+) -> None:
+    """No seeded article lists ``BTC`` as a traded portfolio coin."""
+    store.seed_default_articles()
+    for article in store.list_articles(50):
+        assert article["coin_tag"] != "BTC"
+        assert "BTC" not in article["keywords"]
 
 
 # --- lookup ---------------------------------------------------------------
@@ -108,7 +132,9 @@ def test_ingest_from_news_alert_creates_article(store: SeoNewsStore) -> None:
     # Russian HTML body must be structured and cite the affected portfolio.
     assert "<h2>" in article["body_html"]
     assert "<h3>" in article["body_html"]
-    assert "BTC" in article["body_html"]
+    # A pure macro print exposes the whole portfolio, which excludes ``BTC``.
+    assert "BTC" not in article["body_html"]
+    assert "ETH" in article["body_html"]
 
 
 def test_ingest_from_news_alert_is_idempotent(store: SeoNewsStore) -> None:
@@ -116,13 +142,13 @@ def test_ingest_from_news_alert_is_idempotent(store: SeoNewsStore) -> None:
     first = store.ingest_from_news_alert(
         title="SEC sues major exchange",
         source="CryptoCompare",
-        matched_tags=["BTC", "ETH", "SEC"],
+        matched_tags=["ETH", "SOL", "SEC"],
         severity="medium",
     )
     second = store.ingest_from_news_alert(
         title="SEC sues major exchange",
         source="CryptoCompare",
-        matched_tags=["BTC", "ETH", "SEC"],
+        matched_tags=["ETH", "SOL", "SEC"],
         severity="medium",
     )
 
