@@ -173,7 +173,7 @@
         </div>
         <!-- Explanatory popovers: hidden on desktop (lg:hidden) because hover
              then rewrites #hero-subtitle; on mobile they toggle on a single tap -->
-        <div class="relative mt-4 lg:hidden" data-metric-popovers>
+        <div id="hero-metric-panel" class="relative mt-4 lg:hidden" data-metric-popovers>
             <div data-metric-popover="oos" class="hidden rounded-xl border border-emerald-400/30 bg-slate-950/95 p-4 shadow-xl shadow-emerald-500/10 backdrop-blur-md">
                 <p class="text-xs font-semibold uppercase tracking-wide text-emerald-300">Доходность · 90 дней +48.23%</p>
                 <p class="mt-2 text-sm leading-relaxed text-slate-300">Это прирост капитала на верифицированном 90-дневном окне (4H-свечи): (итоговый баланс / начальный − 1) × 100% с учётом комиссий 0.02% Maker / 0.055% Taker, проскальзывания и NewsRiskGuard. Как out-of-sample проверку система прошла 60-дневный период без переобучения: +43.45%, PF 5.06, Max DD 2.1% — данные, которых стратегия не видела при обучении.</p>
@@ -287,7 +287,24 @@
                 }, index * 150);
             });
         }
-        if (document.readyState === "complete" || document.readyState === "interactive") {
+        // Fire the one-time wave the moment the Hero metric cards actually
+        // enter the viewport (threshold 0.35) instead of on a fixed timer, so
+        // the cascade always plays while the cards are visible. Falls back to
+        // the original timed trigger when IntersectionObserver is unavailable.
+        const heroMetricGrid = metricButtons.length
+            ? (metricButtons[0].closest(".grid") || metricButtons[0].parentElement)
+            : null;
+        if (heroMetricGrid && "IntersectionObserver" in window) {
+            const waveObserver = new IntersectionObserver(function (entries) {
+                entries.forEach(function (entry) {
+                    if (entry.isIntersecting) {
+                        playHeroMetricWave();
+                        waveObserver.disconnect();
+                    }
+                });
+            }, { threshold: 0.35 });
+            waveObserver.observe(heroMetricGrid);
+        } else if (document.readyState === "complete" || document.readyState === "interactive") {
             window.setTimeout(playHeroMetricWave, 120);
         } else {
             window.addEventListener("DOMContentLoaded", () => {
@@ -308,6 +325,14 @@
                 const isOpen = !popover.classList.contains("hidden");
                 hideAll(null);
                 if (!isOpen) {
+                    // Single tap must reveal the annotation on the very first
+                    // click: unhide both the mobile annotation panel container
+                    // (#hero-metric-panel) and this metric's own popover in the
+                    // same synchronous handler, so a second tap is never needed.
+                    const panel = document.getElementById("hero-metric-panel");
+                    if (panel) {
+                        panel.classList.remove("hidden");
+                    }
                     popover.classList.remove("hidden");
                     btn.setAttribute("aria-expanded", "true");
                 }
@@ -633,7 +658,7 @@
                     <span class="inline-flex rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-400">Популярный</span>
                     {% endif %}
                 </div>
-                <p class="num mt-4 font-mono text-3xl font-semibold text-slate-50">{{ plan.price }}</p>
+                <p class="num mt-4 font-mono text-3xl font-semibold {% if loop.last %}text-emerald-400{% else %}text-slate-50{% endif %}">{{ plan.price }}</p>
                 <p class="mt-1 text-xs text-slate-500">{{ plan.period }}</p>
                 <ul class="mt-6 space-y-2.5 text-sm text-slate-400">
                     {% for feature in plan.features %}
@@ -978,35 +1003,43 @@
             <h2 class="mt-5 max-w-3xl text-2xl font-bold tracking-tight text-slate-50 sm:text-4xl">
                 Подключите <span class="text-emerald-400">Alpha-7 v5.3</span> и торгуйте по прорывам волатильности с железной дисциплиной риска
             </h2>
-            <p class="mt-4 max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">
+            <p id="final-cta-subtitle" class="mt-4 max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">
                 Готовая AI-система для фьючерсов Bybit: автоматическое исполнение через ограниченный Bybit V5 API (без права вывода) или ручное — по мгновенным Telegram-карточкам сигналов, расчёт размера позиции под ваш депозит и
                 автономная защита капитала от новостных штормов. Ваши средства остаются на вашем счёте Bybit.
                 Верифицированный 90-дневный журнал сделок (4H): +48.23%, PF 3.56, Max DD 5.7%; out-of-sample 60 дней: +43.45%, PF 5.06, Max DD 2.1%.
             </p>
 
-            <ul class="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <li class="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <div class="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <button type="button" data-cta-pill
+                        data-cta-detail="<span class='text-emerald-400 font-medium'>7 ликвидных монет</span> — портфель ограничен самыми ликвидными фьючерсами Bybit: ETH, SOL, DOGE, XRP, ARB, OP и ADA. Узкий набор монет с высокой глубиной стакана даёт минимальное проскальзывание и стабильное исполнение лимитных входов даже в часы низкой волатильности."
+                        class="interactive-glow flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60">
                     <i data-lucide="coins" class="h-5 w-5 shrink-0 text-emerald-400"></i>
                     <span class="text-sm font-medium text-slate-200">7 ликвидных монет</span>
-                </li>
-                <li class="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+                </button>
+                <button type="button" data-cta-pill
+                        data-cta-detail="<span class='text-emerald-400 font-medium'>+48.23% (90д) · PF 3.56</span> — результат верифицированного 90-дневного журнала сделок на 4H-свечах с учётом комиссий Maker/Taker (0.02% / 0.055%), проскальзывания и NewsRiskGuard. Profit Factor 3.56 означает, что на каждый рубль убытка приходится 3.56 рубля прибыли. Out-of-sample проверка на 60 днях без переобучения: +43.45%, PF 5.06, Max DD 2.1%."
+                        class="interactive-glow flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60">
                     <i data-lucide="trending-up" class="h-5 w-5 shrink-0 text-emerald-400"></i>
                     <span class="text-sm font-medium text-slate-200">+48.23% 90д · PF 3.56</span>
-                </li>
-                <li class="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+                </button>
+                <button type="button" data-cta-pill
+                        data-cta-detail="<span class='text-emerald-400 font-medium'>NewsRiskGuard 24/7</span> — автономный контур защиты капитала, который круглосуточно отслеживает новостные штормы и волатильность рынка. При всплеске риска бот автоматически ставит новые сделки на паузу, а затем возобновляет работу после нормализации — без вашего участия и без ручных подтверждений."
+                        class="interactive-glow flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60">
                     <i data-lucide="shield-check" class="h-5 w-5 shrink-0 text-emerald-400"></i>
                     <span class="text-sm font-medium text-slate-200">NewsRiskGuard 24/7</span>
-                </li>
-                <li class="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+                </button>
+                <button type="button" data-cta-pill
+                        data-cta-detail="<span class='text-emerald-400 font-medium'>100% некастодиально</span> — бот торгует через ограниченный Bybit V5 API без права вывода средств: он не может снять или перевести ваш капитал. Средства всегда остаются на вашем счёте Bybit, а вы в любой момент можете отозвать API-ключ и полностью остановить работу системы."
+                        class="interactive-glow flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60">
                     <i data-lucide="lock" class="h-5 w-5 shrink-0 text-emerald-400"></i>
                     <span class="text-sm font-medium text-slate-200">100% некастодиально</span>
-                </li>
-            </ul>
+                </button>
+            </div>
 
             <div class="mt-9 flex flex-wrap items-center gap-3">
                 <button type="button" data-open-trial-modal
                         class="rounded-xl bg-emerald-400 px-8 py-4 text-base font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">
-                    Активировать 14 дней бесплатно
+                    Попробовать бесплатно
                 </button>
                 <a href="#calculator" class="rounded-xl border border-white/10 bg-white/5 px-6 py-4 text-sm font-semibold text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">
                     Рассчитать доходность
@@ -1155,7 +1188,15 @@
             // of a corrupted or stale range.
             chart.priceScale("right").applyOptions({ autoScale: true });
             chart.timeScale().resetTimeScale();
-            const series = normalizeEquityPoints(dataset.equity_curve || []);
+            // Identical framing on every entry (initial page load and after
+            // switching back from a coin): pin both edges and leave a 2-bar
+            // right offset so the Equity Curve renders the exact same shape 1:1
+            // in both cases, and fitContent() is applied consistently below.
+            chart.timeScale().applyOptions({
+                fixLeftEdge: true,
+                fixRightEdge: true,
+                rightOffset: 2,
+            });
             // The equity area series starts hidden behind the candle series, so
             // the chart may still be sized to a collapsed container. Resize
             // explicitly so the line is drawn immediately on load and on every
@@ -1923,6 +1964,57 @@
         });
     })();
 </script>
+<!-- Final CTA feature pills: hover swaps the subtitle for the item's
+     explanation on desktop (real mouse only), while a single tap does the
+     same instantly on touch and never bubbles away to the document handler. -->
+<script>
+    (function () {
+        const pills = document.querySelectorAll("[data-cta-pill]");
+        const subtitle = document.getElementById("final-cta-subtitle");
+        if (!pills.length || !subtitle) {
+            return;
+        }
+        // Default subtitle copy is captured once so hover-out can restore it.
+        const defaultSubtitleHtml = subtitle.innerHTML;
+
+        function showExplanation(detail) {
+            if (detail) {
+                subtitle.innerHTML = detail;
+            }
+        }
+
+        function restoreSubtitle() {
+            subtitle.innerHTML = defaultSubtitleHtml;
+        }
+
+        pills.forEach(function (pill) {
+            const detail = pill.dataset.ctaDetail || "";
+            // Desktop hover only: pointerenter/pointerleave check the pointer
+            // type so a touch tap can never fire the hover branch.
+            pill.addEventListener("pointerenter", function (event) {
+                if (event.pointerType !== "mouse") {
+                    return;
+                }
+                showExplanation(detail);
+            });
+            pill.addEventListener("pointerleave", function (event) {
+                if (event.pointerType !== "mouse") {
+                    return;
+                }
+                restoreSubtitle();
+            });
+            // Mobile single tap reveals the explanation immediately; the
+            // stopped propagation keeps it from being cleared by the global
+            // document click handler.
+            pill.addEventListener("click", function (event) {
+                event.stopPropagation();
+                showExplanation(detail);
+            });
+        });
+    })();
+</script>
+
+
 
 <!-- Cascading emerald wave highlights: a fast, non-intrusive glow that ripples
      across each landmark section on scroll. On the very first visit the same
