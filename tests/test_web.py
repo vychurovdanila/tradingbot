@@ -133,6 +133,48 @@ def test_landing_renders_public_page(client: TestClient) -> None:
     assert "data-telegram-login" not in body
 
 
+def test_landing_unifies_90d_v53_metrics_and_copy(client: TestClient) -> None:
+    """The landing page presents one consistent 90-day Alpha-7 v5.3 dataset.
+
+    Primary metrics everywhere must be the verified 90-day journal
+    (+48.23%, PF 3.56, Max DD 5.7%, 31 trades, winrate 67.7%), while the
+    60-day out-of-sample window (+43.45%, PF 5.06, Max DD 2.1%) is cited only
+    as the validation check. The audit-flagged math copy is also asserted.
+    """
+    response = client.get("/")
+    assert response.status_code == 200
+    body = response.text
+    # Primary 90-day dataset.
+    assert "+48.23%" in body
+    assert "PF 3.56" in body
+    assert "Max DD 5.7%" in body
+    assert "31" in body
+    assert "67.7%" in body
+    # Out-of-sample validation check is still cited (not used as the headline).
+    assert "+43.45%" in body
+    assert "PF 5.06" in body
+    assert "Max DD 2.1%" in body
+    # Stale/inconsistent values must be gone.
+    assert "Винрейт 68.2%" not in body
+    assert "0.20 × ATR так" not in body
+    assert "авто-отменой через 25 секунд" not in body
+    assert "0.08% на сторону" not in body
+    # Math copy fixes: 2.5×ATR stop-loss with the 0.20×ATR entry discount noted.
+    assert "2.5 × ATR" in body
+    assert "0.20 × ATR — это скидка лимитного входа" in body
+    # Retest window instead of the old 25-second auto-cancel.
+    assert "с ожиданием ретеста до 20 минут" in body
+    # Fee copy switched to Maker/Taker.
+    assert "0.02% Maker" in body
+    assert "0.055% Taker" in body
+    # Both execution modes are stated explicitly.
+    assert "Bybit V5 API" in body
+    assert "Telegram-карточкам сигналов" in body
+    # Telemetry section honestly labels the verified 90-day journal.
+    assert "Верифицированный журнал сделок · 90 дней (4H)" in body
+    assert "Живые показатели боевого контура" not in body
+
+
 def test_landing_embeds_lightweight_charts_viewer(client: TestClient) -> None:
     """The telemetry section embeds the 180-day Lightweight Charts viewer."""
     response = client.get("/")
@@ -191,6 +233,17 @@ def test_llms_txt_exposes_ai_friendly_summary(client: TestClient) -> None:
     assert "490 RUB" in body
     assert "2990 RUB" in body
     assert "14 days" in body
+    # Verified 90-day journal metrics with the 60-day OOS validation check.
+    assert "+48.23%" in body
+    assert "PF 3.56" in body
+    assert "Max DD 5.7%" in body
+    assert "31 trades" in body
+    assert "67.7%" in body
+    assert "+43.45%" in body
+    # Both execution modes are documented.
+    assert "automated" in body
+    assert "restricted Bybit V5 API key" in body
+    assert "manual execution from instant Telegram signal cards" in body
 
 
 def test_sitemap_xml_lists_public_pages(client: TestClient) -> None:
