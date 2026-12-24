@@ -277,7 +277,7 @@ class TelegramNotifier:
         return [
             [
                 {
-                    "text": "✅ Подтверждаю и включаю Авто",
+                    "text": "✅ Подтверждаю и включаю",
                     "callback_data": "news_auto_confirm",
                 },
                 {"text": "❌ Отмена", "callback_data": "news_auto_cancel"},
@@ -308,35 +308,37 @@ class TelegramNotifier:
         )
 
     async def _send_status_with_auto_button(self, text: str) -> None:
-        """Send the ``/status`` summary with the ``🤖 Авто-защита`` button.
+        """Send the ``/status`` summary with the Auto-защита state and button.
 
-        Mirrors :meth:`send_message` but attaches a single inline button whose
-        ``callback_data`` (``news_auto_prompt``) opens the 2-step disclaimer flow.
+        Appends a human-readable ``Авто-защита новостей: ВКЛ/ВЫКЛ`` line and
+        mirrors :meth:`send_message` by attaching a single inline button. When
+        the guard is already on the button turns into
+        ``🔴 Выключить Авто-защиту`` (``callback_data="news_auto_off"``), else it
+        opens the 2-step disclaimer flow (``news_auto_prompt``). Captions are
+        kept short so they never truncate on mobile.
         """
+        enabled = self.is_auto_news_guard_enabled()
+        state = "ВКЛ" if enabled else "ВЫКЛ"
+        status_text = f"{text.rstrip()}\n\nАвто-защита новостей: {state}"
+        if enabled:
+            button = {"text": "🔴 Выключить Авто-защиту", "callback_data": "news_auto_off"}
+        else:
+            button = {"text": "🤖 Авто-защита", "callback_data": "news_auto_prompt"}
         if self.config.dry_run:
             logger.info(
                 "DRY_RUN telegram status to admin {}: {}",
                 self.config.telegram_admin_id,
-                text,
+                status_text,
             )
             return
         await self._call(
             "sendMessage",
             {
                 "chat_id": self.config.telegram_admin_id,
-                "text": text,
+                "text": status_text,
                 "parse_mode": "HTML",
                 "disable_web_page_preview": True,
-                "reply_markup": {
-                    "inline_keyboard": [
-                        [
-                            {
-                                "text": "🤖 Авто-защита",
-                                "callback_data": "news_auto_prompt",
-                            }
-                        ]
-                    ]
-                },
+                "reply_markup": {"inline_keyboard": [[button]]},
             },
         )
 

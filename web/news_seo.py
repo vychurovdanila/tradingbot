@@ -24,6 +24,19 @@ _PORTFOLIO_COINS: tuple[str, ...] = ("ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "
 # market bellwether) even though it is never traded by the portfolio.
 _RESEARCH_UNIVERSE: tuple[str, ...] = ("BTC", "ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA")
 
+# Full-name aliases used to detect duplicated ticker prefixes in RSS titles
+# (e.g. ``"Bitcoin: BTC falls 5%"``), so the prefix can be stripped cleanly.
+_COIN_ALIASES: dict[str, str] = {
+    "BTC": "Bitcoin",
+    "ETH": "Ethereum",
+    "SOL": "Solana",
+    "DOGE": "Dogecoin",
+    "XRP": "XRP",
+    "ARB": "Arbitrum",
+    "OP": "Optimism",
+    "ADA": "Cardano",
+}
+
 # JSON corpus holding the structured ``sections`` of every foundational article.
 _SEED_JSON_PATH: Final[Path] = Path(__file__).resolve().parent / "seed_articles.json"
 
@@ -51,6 +64,42 @@ def _slugify(text: str) -> str:
     if not cleaned:
         cleaned = "market-note-" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
     return cleaned[:90].rstrip("-")
+
+
+def _clean_source(source: str) -> str:
+    """Normalise a raw RSS ``<source>`` label into a short display name.
+
+    RSS feeds often append a verbose channel description to the ``<source>``
+    tag (``"CoinDesk: Bitcoin, Ethereum, Crypto News and Price Data"``). Only
+    the outlet name before the ``:``/``|``/``-`` separator is kept, and the
+    most common crypto outlets are mapped to their canonical branding so the
+    admin never sees noisy suffixes. Unknown outlets keep their short head.
+    """
+    head = re.split(r"\s*[:|–—]\s*|\s+-\s+", (source or "").strip(), maxsplit=1)[0].strip()
+    if not head:
+        return ""
+    lowered = head.lower()
+    if "coindesk" in lowered:
+        return "CoinDesk"
+    if "cointelegraph" in lowered:
+        return "Cointelegraph"
+    return head
+
+
+def _clean_title(title: str, primary_coin: str) -> str:
+    """Strip a duplicated ``"<COIN>: "`` prefix from a live RSS headline.
+
+    Many feeds repeat the ticker (or its full name) as a category prefix
+    (``"XRP: XRP falls 5%"``, ``"BITCOIN: Bitcoin slips"``). When the headline
+    body already names the coin, the redundant prefix is dropped so the article
+    title stays clean; any other headline is returned unchanged.
+    """
+    coin = primary_coin.upper()
+    aliases = {coin, _COIN_ALIASES.get(coin, coin).upper()}
+    head, sep, tail = title.partition(": ")
+    if sep and head.strip().upper() in aliases:
+        return tail.strip() or title
+    return title
 
 
 def _affected_coins(matched_tags: list[str]) -> list[str]:
@@ -205,18 +254,22 @@ class SeoNewsStore:
     ) -> str:
         """Convert a live NewsRiskGuard alert into a structured SEO article."""
         clean_title = title.strip() or "Событие повышенной волатильности на крипторынке"
+        source = _clean_source(source)
         slug = _slugify(clean_title)
         coins = _affected_coins(matched_tags)
         primary_coin = coins[0] if len(coins) == 1 else ("MACRO" if "USD" in clean_title.upper() else coins[0])
+        # A duplicated ticker prefix (``"XRP: XRP falls..."``) is dropped before
+        # the coin label is prepended, so the title never repeats the ticker.
+        display_title = _clean_title(clean_title, primary_coin)
         is_macro = severity.lower() in {"high", "critical"} or "USD" in clean_title.upper()
         category = "MACRO" if is_macro else "MARKET"
         coins_label = ", ".join(coins)
         summary_tldr = (
-            f"Оперативный разбор события ({source or 'Market Wire'}): {clean_title}. "
+            f"Оперативный разбор события ({source or 'Market Wire'}): {display_title}. "
             f"Оценка влияния на ликвидность и фьючерсы Bybit USDT-Perpetual по {coins_label}."
         )
-        article_title = f"{primary_coin}: {clean_title} — разбор влияния на волатильность"
-        body_html = _build_live_alert_html(clean_title, source, coins, severity, summary_tldr)
+        article_title = f"{primary_coin}: {display_title} — разбор влияния на волатильность"
+        body_html = _build_live_alert_html(display_title, source, coins, severity, summary_tldr)
         keywords = f"{coins_label}, волатильность Bybit, новости крипторынка, {primary_coin}USDT"
         published_at = datetime.now(tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         with self._connect() as conn:

@@ -224,3 +224,65 @@ def test_ingested_article_targets_matched_coins(store: SeoNewsStore) -> None:
     assert "XRP" in article["body_html"]
     assert "BTC" not in article["body_html"]
 
+
+# --- live RSS title/source normalisation (NewsRiskGuard alerts) -----------
+
+
+def test_ingest_normalises_rss_source_label(store: SeoNewsStore) -> None:
+    """A verbose RSS channel suffix collapses to the short outlet name."""
+    slug = store.ingest_from_news_alert(
+        title="Bitcoin slips below weekly support",
+        source="CoinDesk: Bitcoin, Ethereum, Crypto News and Price Data",
+        matched_tags=["BTC"],
+        severity="medium",
+    )
+
+    article = store.get_article(slug)
+    assert article is not None
+    # Only the outlet name survives in the TL;DR and the body heading.
+    assert "CoinDesk" in article["summary_tldr"]
+    assert "Crypto News and Price Data" not in article["summary_tldr"]
+    assert "Bitcoin, Ethereum" not in article["summary_tldr"]
+    assert "<h2>Контекст события (CoinDesk)</h2>" in article["body_html"]
+
+    telegraph = store.ingest_from_news_alert(
+        title="Solana network upgrade ships",
+        source="Cointelegraph | Crypto News",
+        matched_tags=["SOL"],
+        severity="low",
+    )
+    telegraph_article = store.get_article(telegraph)
+    assert telegraph_article is not None
+    assert "Cointelegraph" in telegraph_article["summary_tldr"]
+    assert "Crypto News" not in telegraph_article["summary_tldr"]
+
+
+def test_ingest_drops_duplicate_ticker_prefix(store: SeoNewsStore) -> None:
+    """``"XRP: XRP falls..."`` never repeats the ticker in the article title."""
+    slug = store.ingest_from_news_alert(
+        title="XRP: XRP falls 5% after ETF decision",
+        source="CoinDesk",
+        matched_tags=["XRP"],
+        severity="medium",
+    )
+
+    article = store.get_article(slug)
+    assert article is not None
+    assert article["coin_tag"] == "XRP"
+    assert article["title"].startswith("XRP: XRP falls 5%")
+    assert "XRP: XRP: " not in article["title"]
+    assert article["title"].count("XRP falls") == 1
+    # The full-name prefix alias is stripped as well.
+    assert "Оперативный разбор события (CoinDesk): XRP falls 5%" in article["summary_tldr"]
+
+    btc_slug = store.ingest_from_news_alert(
+        title="BITCOIN: Bitcoin rebounds on ETF inflows",
+        source="Cointelegraph",
+        matched_tags=["BTC"],
+        severity="low",
+    )
+    btc_article = store.get_article(btc_slug)
+    assert btc_article is not None
+    assert "BTC: BITCOIN: " not in btc_article["title"]
+    assert btc_article["title"].startswith("BTC: Bitcoin rebounds")
+

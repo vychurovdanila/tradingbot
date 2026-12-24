@@ -227,7 +227,7 @@ def test_status_button_opens_disclaimer(tmp_path: Path) -> None:
         and payload.get("reply_markup", {}).get("inline_keyboard") == [
             [
                 {
-                    "text": "✅ Подтверждаю и включаю Авто",
+                    "text": "✅ Подтверждаю и включаю",
                     "callback_data": "news_auto_confirm",
                 },
                 {"text": "❌ Отмена", "callback_data": "news_auto_cancel"},
@@ -275,7 +275,7 @@ def test_auto_cancel_leaves_toggle_disabled(tmp_path: Path) -> None:
 
 
 def test_status_command_attaches_auto_guard_button(tmp_path: Path) -> None:
-    """The ``/status`` reply carries the ``🤖 Авто-защита`` button."""
+    """The ``/status`` reply shows ``ВЫКЛ`` and the ``🤖 Авто-защита`` button."""
     notifier = TelegramNotifier(_make_config(db_path=str(tmp_path / "bot.sqlite3")))
     calls = _record_calls(notifier)
 
@@ -287,8 +287,36 @@ def test_status_command_attaches_auto_guard_button(tmp_path: Path) -> None:
     _dispatch(notifier, update, _FakeRunner())
 
     payload = next(payload for method, payload in calls if method == "sendMessage")
+    assert "Авто-защита новостей: ВЫКЛ" in payload["text"]
     assert payload["reply_markup"]["inline_keyboard"] == [
         [{"text": "🤖 Авто-защита", "callback_data": "news_auto_prompt"}]
+    ]
+
+
+def test_status_command_reflects_enabled_auto_guard(tmp_path: Path) -> None:
+    """With the guard on, ``/status`` shows ``ВКЛ`` and an off toggle button."""
+    notifier = TelegramNotifier(_make_config(db_path=str(tmp_path / "bot.sqlite3")))
+    _record_calls(notifier)
+
+    async def enable() -> None:
+        await notifier._apply_web_command(
+            "auto_news_on", RiskManager(notifier.config), _noop_kill, None
+        )
+
+    asyncio.run(enable())
+    calls = _record_calls(notifier)
+
+    update = {
+        "update_id": 3,
+        "message": {"chat": {"id": 1}, "from": {"id": 1}, "text": "/status"},
+    }
+    _dispatch(notifier, update, _FakeRunner())
+
+    payload = next(payload for method, payload in calls if method == "sendMessage")
+    assert "Авто-защита новостей: ВКЛ" in payload["text"]
+    assert "Авто-защита новостей: ВЫКЛ" not in payload["text"]
+    assert payload["reply_markup"]["inline_keyboard"] == [
+        [{"text": "🔴 Выключить Авто-защиту", "callback_data": "news_auto_off"}]
     ]
 
 
