@@ -9,7 +9,9 @@ notifier:
 2. For every configured pair, fetch market frames, compute indicators and read
    the latest closed-bar signal.
 3. Manage any open position (TP1 hit, ATR trailing stop, 36-bar time-stop).
-4. Open a new position when a fresh signal passes the risk gate.
+4. Open a new position when a fresh signal passes the risk gate and the
+   Smart Money Crowd Guard (retail ``buyRatio`` from the Bybit V5
+   ``/v5/market/account-ratio`` endpoint).
 
 Open positions are persisted in SQLite (:attr:`LiveConfig.db_path`, standard
 ``sqlite3``) so bot state survives container restarts. All user-facing Telegram
@@ -24,6 +26,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
+import aiohttp
 import pandas as pd
 from loguru import logger
 
@@ -77,6 +80,55 @@ _COLUMNS: Final[tuple[str, ...]] = (
     "trail_extreme",
     "bars_held",
 )
+
+# --- Smart Money Crowd Guard (Bybit V5 account-ratio) ----------------------
+# Public endpoint reporting the share of retail accounts long vs short for a
+# linear perpetual; the live engine reads the latest ``1h`` bucket.
+_CROWD_RATIO_URL: Final[str] = "https://api.bybit.com/v5/market/account-ratio"
+_CROWD_RATIO_PERIOD: Final[str] = "1h"
+_CROWD_RATIO_CATEGORY: Final[str] = "linear"
+_CROWD_RATIO_TIMEOUT: Final[float] = 5.0
+# Neutral fallback used whenever the ratio cannot be fetched (network error,
+# empty payload): 0.50 keeps both sides tradeable instead of blocking entries.
+_CROWD_RATIO_FALLBACK: Final[float] = 0.50
+# Overcrowding thresholds: above/below these the retail crowd is one-sided.
+_CROWD_LONG_MAX_BUY_RATIO: Final[float] = 0.70
+_CROWD_SHORT_MIN_BUY_RATIO: Final[float] = 0.30
+
+
+async def fetch_crowd_buy_ratio(symbol: str) -> float:
+    """Return the latest retail account ``buyRatio`` for ``symbol``.
+
+    Queries the public Bybit V5 ``/v5/market/account-ratio`` endpoint (linear
+    category, ``1h`` bucket, latest row). ``symbol`` is a CCXT unified symbol
+    (``BTC/USDT:USDT``); it is reduced to the Bybit ticker
+    (``BTC`` + ``USDT``). Any failure — network error, malformed payload or an
+    empty result set — degrades to :data:`_CROWD_RATIO_FALLBACK` so the live
+    cycle never crashes on crowd data.
+    """
+    base = symbol.split("/")[0]
+    params: dict[str, str] = {
+        "category": _CROWD_RATIO_CATEGORY,
+        "symbol": f"{base}USDT",
+        "period": _CROWD_RATIO_PERIOD,
+        "limit": "1",
+    }
+    try:
+        timeout = aiohttp.ClientTimeout(total=_CROWD_RATIO_TIMEOUT)
+        async with (
+            aiohttp.ClientSession(timeout=timeout) as session,
+            session.get(_CROWD_RATIO_URL, params=params) as response,
+        ):
+            payload = await response.json()
+        items = payload.get("result", {}).get("list", [])
+        if not items:
+            return _CROWD_RATIO_FALLBACK
+        return float(items[0]["buyRatio"])
+    except Exception as exc:  # noqa: BLE001 - crowd data is non-critical
+        logger.warning(
+            "smart-money crowd guard: buyRatio fetch failed for {}: {}", symbol, exc
+        )
+        return _CROWD_RATIO_FALLBACK
 
 
 @dataclass
@@ -195,6 +247,11 @@ class LiveRunner:
             self._conn.close()
             self._conn = None
 
+    # --- Smart Money Crowd Guard ------------------------------------------
+    async def _get_crowd_buy_ratio(self, symbol: str) -> float:
+        """Return the retail ``buyRatio`` for ``symbol`` with a neutral fallback."""
+        return await fetch_crowd_buy_ratio(symbol)
+
     # --- control (news guard) ---------------------------------------------
     async def pause_for_hours(self, hours: float) -> datetime:
         """Pause trading for ``hours`` and return the scheduled resume time.
@@ -307,6 +364,25 @@ class LiveRunner:
         allowed, reason = self.risk_manager.can_open_trade(len(self._positions))
         if not allowed:
             logger.info("live cycle: entry blocked for {}: {}", symbol, reason)
+            return
+
+        # Smart Money Crowd Guard: fade an overcrowded retail crowd. The retail
+        # account ratio is contrarian — a one-sided book (``buyRatio`` > 0.70 for
+        # longs, < 0.30 for shorts) means the move is already crowded.
+        buy_ratio = await self._get_crowd_buy_ratio(symbol)
+        if signal > 0 and buy_ratio > _CROWD_LONG_MAX_BUY_RATIO:
+            logger.info(
+                "smart-money crowd guard: skipping LONG {} due to overcrowded retail buyRatio={:.3f}",
+                symbol,
+                buy_ratio,
+            )
+            return
+        if signal < 0 and buy_ratio < _CROWD_SHORT_MIN_BUY_RATIO:
+            logger.info(
+                "smart-money crowd guard: skipping SHORT {} due to overcrowded retail buyRatio={:.3f}",
+                symbol,
+                buy_ratio,
+            )
             return
 
         await self._open_position(symbol, signal, close_price, atr_1h, equity, now_utc)
