@@ -94,19 +94,11 @@
     <!-- Per-coin trades table (visible after clicking a coin tab) -->
     <div id="tv-trades-wrap" class="hidden border-t border-white/10">
         <div class="overflow-x-auto">
-            <table class="table-fixed w-full text-left text-sm">
-                <!-- Explicit column widths lock the header/body alignment so the
-                     grid never shifts between the closed and open accordion
-                     states (previously the expanded detail row widened the
-                     table and nudged every column). -->
-                <colgroup>
-                    <col class="w-[22%]" />
-                    <col class="w-[14%]" />
-                    <col class="w-[16%]" />
-                    <col class="w-[16%]" />
-                    <col class="w-[16%]" />
-                    <col class="w-[16%]" />
-                </colgroup>
+            <!-- Natural (auto) column sizing with a hard minimum width: the table
+                 scrolls horizontally inside the wrapper on narrow screens instead
+                 of squeezing the numeric columns, while the expanded detail card
+                 stays pinned to the viewport (see tradeDetailHtml). -->
+            <table class="min-w-[680px] w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
                         <th class="px-5 py-4 font-medium sm:px-8">Вход (UTC)</th>
@@ -641,134 +633,175 @@
     </p>
 
     <div class="mt-8 grid gap-3">
-        <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+        <div class="faq-item card rounded-2xl p-5 sm:p-6">
+            <button type="button" class="faq-btn flex w-full cursor-pointer list-none items-center justify-between gap-4 text-left text-base font-medium text-slate-100 transition hover:text-emerald-400" aria-expanded="false">
                 Как работает Alpha-7 v5.2 на Bybit?
-                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
-            </summary>
-            <p class="mt-4 text-sm leading-relaxed text-slate-400">
-                Alpha-7 v5.2 — это алгоритмическая система для фьючерсов Bybit USDT-Perpetual. Она ищет сжатие волатильности
-                на часовом (1H) таймфрейме и открывает позицию на подтверждённом пробое, дополнительно проверяя сигнал по
-                динамике открытого интереса (Open Interest). Работает по 7 ликвидным монетам — ETH, SOL, DOGE, XRP, ARB, OP, ADA —
-                и сопровождает каждую сделку по чётким правилам входа, стопа и тейка.
-            </p>
-        </details>
+                <i data-lucide="chevron-down" class="faq-icon h-4 w-4 shrink-0 text-emerald-400"></i>
+            </button>
+            <div class="faq-body">
+                <div>
+                    <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                        Alpha-7 v5.2 — это алгоритмическая система для фьючерсов Bybit USDT-Perpetual. Она ищет сжатие волатильности
+                        на часовом (1H) таймфрейме и открывает позицию на подтверждённом пробое, дополнительно проверяя сигнал по
+                        динамике открытого интереса (Open Interest). Работает по 7 ликвидным монетам — ETH, SOL, DOGE, XRP, ARB, OP, ADA —
+                        и сопровождает каждую сделку по чётким правилам входа, стопа и тейка.
+                    </p>
+                </div>
+            </div>
+        </div>
 
-        <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+        <div class="faq-item card rounded-2xl p-5 sm:p-6">
+            <button type="button" class="faq-btn flex w-full cursor-pointer list-none items-center justify-between gap-4 text-left text-base font-medium text-slate-100 transition hover:text-emerald-400" aria-expanded="false">
                 Безопасно ли это? Нужно ли давать API-ключи на вывод средств?
-                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
-            </summary>
-            <p class="mt-4 text-sm leading-relaxed text-slate-400">
-                Модель полностью некастодиальная: сервис не хранит и не распоряжается вашими средствами. API-ключи с правом
-                вывода средств <span class="text-slate-200">не требуются и не запрашиваются</span> — вы самостоятельно
-                подключаете ключи с ограниченными правами либо исполняете сигналы вручную. Ваш капитал остаётся на вашем
-                счёте Bybit под вашим контролем.
-            </p>
-        </details>
+                <i data-lucide="chevron-down" class="faq-icon h-4 w-4 shrink-0 text-emerald-400"></i>
+            </button>
+            <div class="faq-body">
+                <div>
+                    <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                        Модель полностью некастодиальная: сервис не хранит и не распоряжается вашими средствами. API-ключи с правом
+                        вывода средств <span class="text-slate-200">не требуются и не запрашиваются</span> — вы самостоятельно
+                        подключаете ключи с ограниченными правами либо исполняете сигналы вручную. Ваш капитал остаётся на вашем
+                        счёте Bybit под вашим контролем.
+                    </p>
+                </div>
+            </div>
+        </div>
 
-        <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+        <div class="faq-item card rounded-2xl p-5 sm:p-6">
+            <button type="button" class="faq-btn flex w-full cursor-pointer list-none items-center justify-between gap-4 text-left text-base font-medium text-slate-100 transition hover:text-emerald-400" aria-expanded="false">
                 Как NewsRiskGuard защищает капитал во время FOMC и CPI?
-                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
-            </summary>
-            <p class="mt-4 text-sm leading-relaxed text-slate-400">
-                NewsRiskGuard отслеживает календарь макро-событий и новостной фон. Вокруг заседаний FOMC, публикаций CPI и
-                других высоковолатильных событий модуль приостанавливает открытие новых позиций и ужесточает сопровождение
-                уже открытых, чтобы не попасть под резкие импульсы. Это снижает риск заноса по стопам.
-            </p>
-        </details>
+                <i data-lucide="chevron-down" class="faq-icon h-4 w-4 shrink-0 text-emerald-400"></i>
+            </button>
+            <div class="faq-body">
+                <div>
+                    <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                        NewsRiskGuard отслеживает календарь макро-событий и новостной фон. Вокруг заседаний FOMC, публикаций CPI и
+                        других высоковолатильных событий модуль приостанавливает открытие новых позиций и ужесточает сопровождение
+                        уже открытых, чтобы не попасть под резкие импульсы. Это снижает риск заноса по стопам.
+                    </p>
+                </div>
+            </div>
+        </div>
 
-        <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+        <div class="faq-item card rounded-2xl p-5 sm:p-6">
+            <button type="button" class="faq-btn flex w-full cursor-pointer list-none items-center justify-between gap-4 text-left text-base font-medium text-slate-100 transition hover:text-emerald-400" aria-expanded="false">
                 Какой минимальный депозит рекомендуется?
-                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
-            </summary>
-            <p class="mt-4 text-sm leading-relaxed text-slate-400">
-                Для комфортной работы с учётом риска на сделку и комиссий биржи рекомендуемый стартовый депозит — от 1 000 USDT.
-                В личном кабинете есть калькулятор размера позиции: он рассчитывает объём сделки под ваш депозит и допустимый
-                риск, помогая соблюдать риск-менеджмент.
-            </p>
-        </details>
+                <i data-lucide="chevron-down" class="faq-icon h-4 w-4 shrink-0 text-emerald-400"></i>
+            </button>
+            <div class="faq-body">
+                <div>
+                    <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                        Для комфортной работы с учётом риска на сделку и комиссий биржи рекомендуемый стартовый депозит — от 1 000 USDT.
+                        В личном кабинете есть калькулятор размера позиции: он рассчитывает объём сделки под ваш депозит и допустимый
+                        риск, помогая соблюдать риск-менеджмент.
+                    </p>
+                </div>
+            </div>
+        </div>
 
-        <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+        <div class="faq-item card rounded-2xl p-5 sm:p-6">
+            <button type="button" class="faq-btn flex w-full cursor-pointer list-none items-center justify-between gap-4 text-left text-base font-medium text-slate-100 transition hover:text-emerald-400" aria-expanded="false">
                 Есть ли бесплатный пробный период?
-                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
-            </summary>
-            <p class="mt-4 text-sm leading-relaxed text-slate-400">
-                Да. Новым пользователям доступен 14-дневный бесплатный период с полным доступом к live-сигналам Alpha-7,
-                мониторингу портфеля и калькулятору позиции. Активировать триал можно один раз в личном кабинете.
-            </p>
-        </details>
+                <i data-lucide="chevron-down" class="faq-icon h-4 w-4 shrink-0 text-emerald-400"></i>
+            </button>
+            <div class="faq-body">
+                <div>
+                    <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                        Да. Новым пользователям доступен 14-дневный бесплатный период с полным доступом к live-сигналам Alpha-7,
+                        мониторингу портфеля и калькулятору позиции. Активировать триал можно один раз в личном кабинете.
+                    </p>
+                </div>
+            </div>
+        </div>
 
-        <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+        <div class="faq-item card rounded-2xl p-5 sm:p-6">
+            <button type="button" class="faq-btn flex w-full cursor-pointer list-none items-center justify-between gap-4 text-left text-base font-medium text-slate-100 transition hover:text-emerald-400" aria-expanded="false">
                 Чем Alpha-7 v5.2 отличается от сеточных ботов и мартингейла?
-                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
-            </summary>
-            <p class="mt-4 text-sm leading-relaxed text-slate-400">
-                Сетки и мартингейл усредняют убыток и рано или поздно ловят счёт на трендовом движении: одна серия против
-                рынка способна обнулить депозит. Alpha-7 работает иначе — каждая сделка имеет <span class="text-slate-200">жёсткий
-                стоп 2.5·ATR</span>, риск ограничен <span class="text-slate-200">2.00% на позицию</span> и максимум 3 слота
-                одновременно. Нет усреднения против тренда, нет наращивания объёма после убытка — при неблагоприятном сценарии
-                суточный <span class="text-slate-200">Kill-Switch 4.00%</span> останавливает торговлю. Именно поэтому Max DD
-                держится на уровне 2.1%, а не превращается в неограниченную просадку.
-            </p>
-        </details>
+                <i data-lucide="chevron-down" class="faq-icon h-4 w-4 shrink-0 text-emerald-400"></i>
+            </button>
+            <div class="faq-body">
+                <div>
+                    <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                        Сетки и мартингейл усредняют убыток и рано или поздно ловят счёт на трендовом движении: одна серия против
+                        рынка способна обнулить депозит. Alpha-7 работает иначе — каждая сделка имеет <span class="text-slate-200">жёсткий
+                        стоп 2.5·ATR</span>, риск ограничен <span class="text-slate-200">2.00% на позицию</span> и максимум 3 слота
+                        одновременно. Нет усреднения против тренда, нет наращивания объёма после убытка — при неблагоприятном сценарии
+                        суточный <span class="text-slate-200">Kill-Switch 4.00%</span> останавливает торговлю. Именно поэтому Max DD
+                        держится на уровне 2.1%, а не превращается в неограниченную просадку.
+                    </p>
+                </div>
+            </div>
+        </div>
 
-        <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+        <div class="faq-item card rounded-2xl p-5 sm:p-6">
+            <button type="button" class="faq-btn flex w-full cursor-pointer list-none items-center justify-between gap-4 text-left text-base font-medium text-slate-100 transition hover:text-emerald-400" aria-expanded="false">
                 Почему 1H-таймфрейм выгоднее скальпинга на 1m и 5m?
-                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
-            </summary>
-            <p class="mt-4 text-sm leading-relaxed text-slate-400">
-                На минутных и пятиминутных графиках комиссия и проскальзывание съедают прибыль: при 0.16% за круг (0.08% на
-                сторону плюс спред) сотни сделок в месяц превращают любую положительную стратегию в убыточную. Alpha-7 торгует
-                на часовом таймфрейме и держит позицию часами, поэтому берёт крупные движения волатильности, а затраты на
-                комиссии остаются незначительными. Меньше сделок — выше чистый результат и ниже нагрузка на счёт.
-            </p>
-        </details>
+                <i data-lucide="chevron-down" class="faq-icon h-4 w-4 shrink-0 text-emerald-400"></i>
+            </button>
+            <div class="faq-body">
+                <div>
+                    <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                        На минутных и пятиминутных графиках комиссия и проскальзывание съедают прибыль: при 0.16% за круг (0.08% на
+                        сторону плюс спред) сотни сделок в месяц превращают любую положительную стратегию в убыточную. Alpha-7 торгует
+                        на часовом таймфрейме и держит позицию часами, поэтому берёт крупные движения волатильности, а затраты на
+                        комиссии остаются незначительными. Меньше сделок — выше чистый результат и ниже нагрузка на счёт.
+                    </p>
+                </div>
+            </div>
+        </div>
 
-        <details class="card group rounded-2xl p-5 sm:p-6">
-            <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-4 text-base font-medium text-slate-100 transition hover:text-emerald-400">
+        <div class="faq-item card rounded-2xl p-5 sm:p-6">
+            <button type="button" class="faq-btn flex w-full cursor-pointer list-none items-center justify-between gap-4 text-left text-base font-medium text-slate-100 transition hover:text-emerald-400" aria-expanded="false">
                 Как Open Interest отсекает ложные пробои и заколы?
-                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-emerald-400 transition-transform duration-200 group-open:rotate-180"></i>
-            </summary>
-            <p class="mt-4 text-sm leading-relaxed text-slate-400">
-                Цена может проколоть уровень на тонком рынке без реального интереса — это классический ложный пробой, после
-                которого цена возвращается обратно. Alpha-7 требует подтверждения: <span class="text-slate-200">растущий
-                Open Interest</span> и объём выше среднего в 1.35× означают приток настоящих денег в позицию, а не вынос
-                стопов. Если открытый интерес не растёт, сигнал отклоняется ещё до входа — так система избегает заколов и
-                входит только в пробои, за которыми стоит реальная ликвидность.
-            </p>
-        </details>
+                <i data-lucide="chevron-down" class="faq-icon h-4 w-4 shrink-0 text-emerald-400"></i>
+            </button>
+            <div class="faq-body">
+                <div>
+                    <p class="mt-4 text-sm leading-relaxed text-slate-400">
+                        Цена может проколоть уровень на тонком рынке без реального интереса — это классический ложный пробой, после
+                        которого цена возвращается обратно. Alpha-7 требует подтверждения: <span class="text-slate-200">растущий
+                        Open Interest</span> и объём выше среднего в 1.35× означают приток настоящих денег в позицию, а не вынос
+                        стопов. Если открытый интерес не растёт, сигнал отклоняется ещё до входа — так система избегает заколов и
+                        входит только в пробои, за которыми стоит реальная ликвидность.
+                    </p>
+                </div>
+            </div>
+        </div>
     </div>
 </section>
 
-<!-- Exclusive FAQ accordion: opening one answer closes every other open answer. -->
+<!-- Exclusive FAQ accordion: opening one answer animates the others closed
+     with the same 450ms grid-template-rows transition (repeatable every time). -->
 <script>
     (function () {
         const faq = document.getElementById("faq");
         if (!faq) {
             return;
         }
-        faq.addEventListener(
-            "toggle",
-            function (event) {
-                const opened = event.target;
-                if (opened.tagName !== "DETAILS" || !opened.open) {
-                    return;
-                }
+        const items = Array.prototype.slice.call(faq.querySelectorAll(".faq-item"));
+        function setItem(item, open) {
+            item.classList.toggle("is-open", open);
+            const btn = item.querySelector(".faq-btn");
+            if (btn) {
+                btn.setAttribute("aria-expanded", open ? "true" : "false");
+            }
+        }
+        items.forEach(function (item) {
+            const btn = item.querySelector(".faq-btn");
+            if (!btn) {
+                return;
+            }
+            btn.addEventListener("click", function () {
+                const willOpen = !item.classList.contains("is-open");
                 // Close every sibling accordion so only one answer is ever expanded.
-                faq.querySelectorAll("details").forEach(function (item) {
-                    if (item !== opened && item.open) {
-                        item.open = false;
+                items.forEach(function (other) {
+                    if (other !== item) {
+                        setItem(other, false);
                     }
                 });
-            },
-            true
-        );
+                setItem(item, willOpen);
+            });
+        });
     })();
 </script>
 
@@ -1064,6 +1097,10 @@
             });
         }
 
+        // The running left-to-right equity reveal animation handle, cancelled
+        // whenever the curve is re-rendered so two reveals never fight.
+        let equityRevealRaf = null;
+
         function renderEquity() {
             ensureSeries();
             candleSeries.applyOptions({ visible: false });
@@ -1075,20 +1112,60 @@
             chart.priceScale("right").applyOptions({ autoScale: true });
             chart.timeScale().resetTimeScale();
             const series = normalizeEquityPoints(dataset.equity_curve || []);
-            equitySeries.setData(series);
             // The equity area series starts hidden behind the candle series, so
             // the chart may still be sized to a collapsed container. Resize
-            // explicitly and fit the visible range on the next frame so the line
-            // is drawn immediately on load and on every click instead of after a
-            // manual pan.
+            // explicitly so the line is drawn immediately on load and on every
+            // click instead of after a manual pan.
             if (chart && container && container.clientWidth > 0 && container.clientHeight > 0) {
                 chart.resize(container.clientWidth, container.clientHeight);
             }
-            requestAnimationFrame(() => {
+            // Animated left-to-right reveal: the series is drawn progressively
+            // over 1000ms by calling setData with a growing slice of points
+            // (from 2 points up to the full curve), refitting the time scale
+            // each frame so the line visibly sweeps in from left to right.
+            if (equityRevealRaf !== null) {
+                window.cancelAnimationFrame(equityRevealRaf);
+                equityRevealRaf = null;
+            }
+            equitySeries.setData(series.slice(0, 2));
+            const total = series.length;
+            if (total <= 2 || !chart) {
+                equitySeries.setData(series);
                 if (chart) {
                     chart.timeScale().fitContent();
                 }
-            });
+                if (statusEl) {
+                    statusEl.textContent = "Кривая эквити за 90 дней · " + series.length + " точек.";
+                }
+                return;
+            }
+            const startedAt = window.performance && window.performance.now
+                ? window.performance.now()
+                : Date.now();
+            const REVEAL_MS = 1000;
+            function step() {
+                const now = window.performance && window.performance.now
+                    ? window.performance.now()
+                    : Date.now();
+                const progress = Math.min(1, (now - startedAt) / REVEAL_MS);
+                // Ease-out cubic keeps the sweep lively at the start and soft at the end.
+                const eased = 1 - Math.pow(1 - progress, 3);
+                const visible = Math.max(2, Math.round(2 + eased * (total - 2)));
+                try {
+                    equitySeries.setData(series.slice(0, visible));
+                    chart.timeScale().fitContent();
+                } catch (err) {
+                    // The series may not be ready yet; skip this frame.
+                }
+                if (progress < 1) {
+                    equityRevealRaf = window.requestAnimationFrame(step);
+                } else {
+                    equityRevealRaf = null;
+                    equitySeries.setData(series);
+                    chart.timeScale().fitContent();
+                }
+            }
+            equityRevealRaf = window.requestAnimationFrame(step);
             if (statusEl) {
                 statusEl.textContent = "Кривая эквити за 90 дней · " + series.length + " точек.";
             }
@@ -1180,9 +1257,11 @@
             tradePriceLines = [];
         }
 
-        // Sync the chart with a clicked trade: leave Equity mode, then run a
-        // smooth 0.3s zoom-out (wide 40-bar window around the trade) followed
-        // by an animated 0.3s zoom-in onto the framed entry/exit window. The
+        // Sync the chart with a clicked trade: leave Equity mode, then fly the
+        // camera out to a wide ±140-bar 4H overview (550ms easeInOutCubic) and
+        // seamlessly zoom back in (650ms easeInOutCubic) onto the trade window
+        // [entry - 12 bars, exit + 12 bars]. Both target windows are clamped to
+        // the loaded candle bounds so the flight never overshoots the data. The
         // temporary entry/exit levels are pinned until another selection.
         function zoomToTrade(trade) {
             if (!dataset || !trade) {
@@ -1199,21 +1278,45 @@
             }
             clearTradePriceLines();
             const timeScale = chart.timeScale();
-            const from = trade.entry_time - 12 * 14400;
-            const to = trade.exit_time + 12 * 14400;
-            const span = to - from;
-            const center = (from + to) / 2;
-            // Wide "zoom-out" window: ~40 four-hour bars (10 per side padding).
-            const wideHalf = 20 * 14400;
-            const wideFrom = center - wideHalf;
-            const wideTo = center + wideHalf;
+            const BAR = 14400;
+            const from = trade.entry_time - 12 * BAR;
+            const to = trade.exit_time + 12 * BAR;
+            // Wide "zoom-out" overview: ±140 four-hour bars around the trade.
+            let wideFrom = trade.entry_time - 140 * BAR;
+            let wideTo = trade.exit_time + 140 * BAR;
+            // Clamp both target windows to the available candle bounds.
+            const coin = dataset.coins[activeCoin];
+            const candles = (coin && coin.candles) || [];
+            if (candles.length) {
+                const minTime = candles[0].time;
+                const maxTime = candles[candles.length - 1].time;
+                wideFrom = Math.max(minTime, wideFrom);
+                wideTo = Math.min(maxTime, wideTo);
+            }
+            const targetFrom = Math.max(from, wideFrom);
+            const targetTo = Math.min(to, wideTo);
+            // Current visible range = starting point of the camera flight.
+            let curFrom = wideFrom;
+            let curTo = wideTo;
+            try {
+                const cur = timeScale.getVisibleRange();
+                if (cur && isFinite(cur.from) && isFinite(cur.to) && cur.to > cur.from) {
+                    curFrom = cur.from;
+                    curTo = cur.to;
+                }
+            } catch (err) {
+                // Time scale not ready yet; fall back to the wide window.
+            }
 
-            // 1) Smooth 300ms zoom-out to the wide context window.
-            animateVisibleRange(timeScale, from, to, wideFrom, wideTo, 300, function () {
-                // 2) Smooth 300ms animated zoom-in onto the trade frame.
-                animateVisibleRange(timeScale, wideFrom, wideTo, from, to, 300);
+            // Follow the camera with the auto-scaled price axis for the whole flight.
+            chart.priceScale("right").applyOptions({ autoScale: true });
+            chart.priceScale("left").applyOptions({ autoScale: true });
+
+            // 1) Smooth 550ms zoom-out to the wide context overview.
+            animateVisibleRange(timeScale, curFrom, curTo, wideFrom, wideTo, 550, function () {
+                // 2) Seamless 650ms zoom-in onto the framed trade window.
+                animateVisibleRange(timeScale, wideFrom, wideTo, targetFrom, targetTo, 650);
             });
-            void span;
 
             const entryLine = candleSeries.createPriceLine({
                 price: Number(trade.entry_price),
@@ -1317,16 +1420,22 @@
                 '<span class="h-1.5 w-1.5 rounded-full ' + accent.replace("text-", "bg-") + '"></span>' +
                 title + "</div>" +
                 '<p class="text-sm leading-relaxed text-slate-300">' + text + "</p></div>";
+            // The «Сопровождение и выход» heading follows the trade outcome:
+            // red on a loss (pnl < 0), emerald on a win / break-even.
+            const exitHeading = Number(trade.pnl) < 0 ? "text-rose-400" : "text-emerald-400";
             return (
                 // Full-width wrapper lets the expanded breakdown span the whole
                 // table container on every breakpoint, so both narratives render
                 // completely without horizontal clipping on desktop or mobile.
-                // The sticky/left-0 + vw cap keeps the panel pinned to the
-                // viewport edge on mobile so «Основание входа» and
-                // «Сопровождение и выход» stay readable without sideways scroll.
-                '<div class="w-full whitespace-normal py-2">' +
-                '<div class="trade-detail-body sticky left-0 max-w-[calc(100vw-2.25rem)] overflow-hidden whitespace-normal break-words border border-emerald-400/25 bg-[#050c0a]/95 sm:max-w-full">' +
-                '<div class="grid gap-5 px-5 py-5 sm:px-8">' +
+                // The sticky/left-0 + viewport-width card keeps the panel pinned
+                // to the viewport on mobile (the table itself scrolls sideways),
+                // and renders borderless with zero vertical margins so it sits
+                // flush between the neighbouring rows.
+                '<div class="w-full whitespace-normal">' +
+                '<div class="trade-detail-inner">' +
+                '<div class="trade-detail-card border-0 my-0">' +
+                '<div class="sticky left-0 w-[calc(100vw-2rem)] sm:w-full max-w-full whitespace-normal bg-[#0d1917]/95 px-4 py-4 sm:px-8 sm:py-5">' +
+                '<div class="grid gap-5">' +
                 '<div class="flex flex-wrap gap-2">' +
                 pill("Сжатие: " + squeeze + " ч.") +
                 pill("Объём: " + volRatio + "×") +
@@ -1335,15 +1444,19 @@
                 "</div>" +
                 '<div class="grid gap-4 md:grid-cols-2">' +
                 narrative("text-emerald-400", "Основание входа", entryStory) +
-                narrative("text-emerald-300", "Сопровождение и выход", exitStory) +
+                narrative(exitHeading, "• СОПРОВОЖДЕНИЕ И ВЫХОД", exitStory) +
                 "</div>" +
                 '<div><button type="button" class="trade-zoom rounded-lg border ' +
                 'border-emerald-400/40 bg-emerald-400/10 px-3.5 py-2 text-xs font-medium ' +
                 'text-emerald-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400 hover:text-emerald-200">' +
-                "Показать на графике ↑</button></div></div></div></div>"
+                "Показать на графике ↑</button></div></div></div></div></div>"
             );
         }
 
+        // Repeatable smooth accordion: the detail row stays in the layout and
+        // the inner grid wrapper animates grid-template-rows 0fr -> 1fr plus
+        // opacity over 450ms on every open AND every close (no one-shot
+        // max-height animation, so it is smooth on every click).
         function closeTradeDetail() {
             if (!tradesBody || openTradeKey === null) {
                 openTradeKey = null;
@@ -1352,7 +1465,7 @@
             const detail = tradesBody.querySelector('[data-detail-key="' + openTradeKey + '"]');
             const row = tradesBody.querySelector('[data-trade-key="' + openTradeKey + '"]');
             if (detail) {
-                detail.classList.add("hidden");
+                detail.classList.remove("is-open");
             }
             if (row) {
                 const chevron = row.querySelector(".trade-chevron");
@@ -1370,7 +1483,7 @@
                 return;
             }
             openTradeKey = key;
-            detail.classList.remove("hidden");
+            detail.classList.add("is-open");
             if (row) {
                 const chevron = row.querySelector(".trade-chevron");
                 if (chevron) {
@@ -1424,7 +1537,10 @@
                         '<td class="num px-5 py-4 font-mono text-xs text-slate-500 sm:px-8">' +
                         (trade.reason || "—") + "</td>" +
                         "</tr>" +
-                        '<tr data-detail-key="' + key + '" class="trade-detail hidden">' +
+                        // The detail row is never display:none — it animates open
+                        // and closed through the .is-open grid-rows transition, so
+                        // both directions are smooth on every single click.
+                        '<tr data-detail-key="' + key + '" class="trade-detail">' +
                         '<td colspan="6" class="p-0 align-top">' +
                         tradeDetailHtml(trade) + "</td></tr>"
                     );
@@ -1754,7 +1870,7 @@
      waves drive a short live demo (coin switch, trade expand, CTA reveal). -->
 <style>
     .wave-glow {
-        transition: border-color 0.6s ease-out, background-color 0.6s ease-out, box-shadow 0.6s ease-out;
+        transition: border-color 0.95s ease-out, background-color 0.95s ease-out, box-shadow 0.95s ease-out;
     }
     .wave-glow-active {
         transition: all 0.1s ease-in !important;
@@ -1765,9 +1881,9 @@
 
     /* Interactive glow: the hover state mirrors the wave highlight so coin
        pills, trade rows, deposit chips and horizon buttons all share the same
-       emerald halo. 0.25s keeps the response snappy but not abrupt. */
+       emerald halo. 0.35s reads silky without feeling laggy. */
     .interactive-glow {
-        transition: all 0.25s ease;
+        transition: all 0.35s ease;
     }
     .interactive-glow:hover {
         border-color: rgba(52, 211, 153, 0.8);
@@ -1775,31 +1891,64 @@
         box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3);
     }
 
-    /* Smooth trade accordion body: animates max-height + opacity over 300ms so
-       the expanded breakdown grows in instead of snapping open. */
-    .trade-detail-body {
-        max-height: 0;
-        opacity: 0;
-        transition: max-height 0.3s ease, opacity 0.3s ease;
+    /* Repeatable smooth trade accordion (450ms): the detail row is always in
+       the DOM, and the inner wrapper animates grid-template-rows 0fr -> 1fr
+       plus opacity via the .is-open class, so opening and closing are equally
+       smooth on every single click (no one-shot max-height animation). */
+    .trade-detail {
+        display: table-row;
     }
-    .trade-detail:not(.hidden) .trade-detail-body {
-        max-height: 1400px;
+    .trade-detail > td {
+        padding: 0;
+    }
+    .trade-detail-inner {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transition: grid-template-rows 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+    }
+    .trade-detail-inner > * {
+        overflow: hidden;
+        min-height: 0;
+    }
+    .trade-detail.is-open .trade-detail-inner {
+        grid-template-rows: 1fr;
         opacity: 1;
+    }
+    /* Borderless, margin-free case card: sits flush between the table rows. */
+    .trade-detail-card {
+        border: 0;
+        margin-top: 0;
+        margin-bottom: 0;
+    }
+    .trade-detail.is-open .trade-detail-card {
+        overflow: visible;
     }
 
-    /* Smooth FAQ accordion: the answer body fades + grows over 300ms while the
-       exclusive single-open behaviour is preserved by the toggle handler. */
-    #faq details > p {
-        max-height: 0;
+    /* Smooth, exclusive FAQ accordion (450ms): each item's answer body uses
+       the same grid-template-rows 0fr -> 1fr + opacity trick as the trade
+       accordion, driven by .is-open on the .faq-item wrapper. */
+    .faq-body {
+        display: grid;
+        grid-template-rows: 0fr;
         opacity: 0;
-        overflow: hidden;
-        transition: max-height 0.3s ease, opacity 0.3s ease, margin-top 0.3s ease;
-        margin-top: 0;
+        transition: grid-template-rows 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+        pointer-events: none;
     }
-    #faq details[open] > p {
-        max-height: 600px;
+    .faq-body > * {
+        overflow: hidden;
+        min-height: 0;
+    }
+    .faq-item.is-open .faq-body {
+        grid-template-rows: 1fr;
         opacity: 1;
-        margin-top: 1rem;
+        pointer-events: auto;
+    }
+    .faq-item.is-open .faq-icon {
+        transform: rotate(180deg);
+    }
+    .faq-icon {
+        transition: transform 0.35s ease;
     }
 
     /* Hero candlestick breakout scene: each candle pops in with a soft
