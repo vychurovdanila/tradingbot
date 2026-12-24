@@ -56,6 +56,72 @@
     </div>
 </section>
 
+<!-- Auto News Guard -->
+<section class="mt-8 sm:mt-10">
+    <div class="card rounded-2xl p-4 sm:p-8">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="min-w-0">
+                <h2 class="text-lg font-semibold text-slate-100">🤖 Авто-защита от новостей</h2>
+                <p class="mt-2 max-w-2xl text-sm text-slate-400">
+                    Автономный модуль ставит торговлю на 2-часовую паузу при новостной угрозе. Открытые позиции остаются под защитой биржевых SL/TP.
+                </p>
+            </div>
+            <span class="num inline-flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 font-mono text-xs font-medium {% if auto_news_guard %}border border-emerald-400/40 bg-emerald-400/10 text-emerald-300{% else %}border border-white/10 bg-white/5 text-slate-400{% endif %}">
+                <span class="h-1.5 w-1.5 rounded-full {% if auto_news_guard %}animate-pulse bg-emerald-400{% else %}bg-slate-500{% endif %}"></span>
+                {% if auto_news_guard %}Включена (Авто){% else %}Ручной режим{% endif %}
+            </span>
+        </div>
+        <div class="mt-6">
+            {% if auto_news_guard %}
+            <form method="post" action="/admin/bot-control">
+                <input type="hidden" name="action" value="auto_news_off" />
+                <button type="submit" class="rounded-xl border border-white/10 bg-white/5 px-6 py-3.5 text-sm font-semibold text-slate-200 transition hover:bg-white/10">
+                    Выключить Авто-защиту
+                </button>
+            </form>
+            {% else %}
+            <button type="button" id="auto-news-open"
+                    class="rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-6 py-3.5 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-400/25">
+                Включить Авто-защиту
+            </button>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<!-- Risk & Responsibility Confirmation Modal -->
+<div id="auto-news-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-lg rounded-2xl border border-white/10 bg-slate-900/95 p-6 shadow-2xl shadow-black/50 sm:p-8">
+        <h3 class="text-lg font-semibold text-slate-50">🛡️ Подтверждение рисков и ответственности</h3>
+        <div class="mt-4 space-y-4 text-sm leading-relaxed text-slate-300">
+            <div>
+                <p class="font-semibold text-emerald-300">Как работает алгоритм</p>
+                <p class="mt-1 text-slate-400">
+                    При точечной новости по конкретной монете бот ставит на 2-часовую паузу только эту монету; при глобальной или макро-новости — весь портфель на 2 часа. По истечении 2 часов пауза снимается автоматически с уведомлением о продолжении торговли. Открытые позиции остаются под защитой биржевых Stop-Loss и Take-Profit.
+                </p>
+            </div>
+            <div>
+                <p class="font-semibold text-amber-300">Предупреждение о рисках и ответственности</p>
+                <p class="mt-1 text-slate-400">
+                    Во время паузы бот не открывает новые сделки и может пропустить сильное движение. Вы самостоятельно принимаете риски и подтверждаете согласие на работу автономного модуля.
+                </p>
+            </div>
+        </div>
+        <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <button type="button" id="auto-news-cancel"
+                    class="rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-slate-300 transition hover:bg-white/10">
+                Отмена
+            </button>
+            <form method="post" action="/admin/bot-control">
+                <input type="hidden" name="action" value="auto_news_on" />
+                <button type="submit" class="w-full rounded-xl bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300 sm:w-auto">
+                    Подтверждаю риски и включаю Авто
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- Telemetry -->
 <section class="mt-8 sm:mt-10">
     <h2 class="text-lg font-semibold text-slate-100">Телеметрия</h2>
@@ -243,5 +309,42 @@
         </div>
     </div>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const modal = document.getElementById("auto-news-modal");
+        const openBtn = document.getElementById("auto-news-open");
+        const cancelBtn = document.getElementById("auto-news-cancel");
+
+        function showModal() {
+            if (modal) {
+                modal.classList.remove("hidden");
+                modal.classList.add("flex");
+            }
+        }
+        function hideModal() {
+            if (modal) {
+                modal.classList.add("hidden");
+                modal.classList.remove("flex");
+            }
+        }
+
+        if (openBtn) {
+            openBtn.addEventListener("click", showModal);
+        }
+        if (cancelBtn) {
+            cancelBtn.addEventListener("click", hideModal);
+        }
+        if (modal) {
+            modal.addEventListener("click", (event) => {
+                if (event.target === modal) {
+                    hideModal();
+                }
+            });
+        }
+    })();
+</script>
 {% endblock %}
 

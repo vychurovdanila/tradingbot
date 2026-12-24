@@ -86,6 +86,26 @@ def _auth_cookie(client: TestClient, telegram_id: int) -> None:
     assert response.status_code == 302
 
 
+def _read_setting(db_path: str, key: str) -> str | None:
+    """Return the ``bot_settings`` value for ``key`` (or ``None`` when absent).
+
+    A missing database file (or a not-yet-created ``bot_settings`` table) means
+    nothing has been persisted and yields ``None``.
+    """
+    if not Path(db_path).exists():
+        return None
+    conn = sqlite3.connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT value FROM bot_settings WHERE key = ?", (key,)
+        ).fetchone()
+    except sqlite3.OperationalError:
+        row = None
+    finally:
+        conn.close()
+    return row[0] if row is not None else None
+
+
 # --- health ---------------------------------------------------------------
 
 
@@ -480,6 +500,52 @@ def test_cabinet_trial_grants_days(config: WebConfig, client: TestClient) -> Non
         expires_at = expires_at.replace(tzinfo=UTC)
     granted_days = (expires_at - datetime.now(UTC)).days
     assert granted_days in (13, 14)
+
+
+def test_cabinet_auto_news_requires_auth_and_persists(
+    config: WebConfig, client: TestClient
+) -> None:
+    """``POST /cabinet/auto-news`` needs a session and toggles the guard flag."""
+    # Anonymous visitors are bounced to the landing page and nothing persists.
+    anon = client.post(
+        "/cabinet/auto-news", data={"enabled": "1"}, follow_redirects=False
+    )
+    assert anon.status_code == 302
+    assert anon.headers["location"] == "/"
+    assert _read_setting(config.bot_db_path, "auto_news_guard") is None
+
+    # An authenticated subscriber can enable the guard.
+    _auth_cookie(client, _USER_ID)
+    enable = client.post(
+        "/cabinet/auto-news", data={"enabled": "1"}, follow_redirects=False
+    )
+    assert enable.status_code == 302
+    assert enable.headers["location"].startswith("/cabinet?message=")
+    assert _read_setting(config.bot_db_path, "auto_news_guard") == "1"
+    assert _read_setting(config.bot_db_path, "auto_news_confirmed_at") is not None
+
+    # The cabinet renders the enabled state and the confirmation modal copy.
+    page = client.get("/cabinet")
+    assert page.status_code == 200
+    assert "Включена (Авто)" in page.text
+    assert "Подтверждаю риски и включаю Авто" in page.text
+
+    # Disabling clears the persisted toggle and the confirmation timestamp.
+    disable = client.post(
+        "/cabinet/auto-news", data={"enabled": "0"}, follow_redirects=False
+    )
+    assert disable.status_code == 302
+    assert _read_setting(config.bot_db_path, "auto_news_guard") is None
+    assert _read_setting(config.bot_db_path, "auto_news_confirmed_at") is None
+
+
+def test_landing_shows_auto_news_pill(client: TestClient) -> None:
+    """The landing NewsRiskGuard card lists the ``🤖 Авто-защита`` pill."""
+    response = client.get("/")
+    assert response.status_code == 200
+    body = response.text
+    assert "🤖 Авто-защита" in body
+    assert "четырьмя кнопками" in body
 
 
 # --- admin ----------------------------------------------------------------

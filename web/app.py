@@ -94,14 +94,26 @@ _ADMIN_NEWS_LIMIT: Final[int] = 11
 # Portal SQLite table where the admin terminal queues bot control commands.
 _BOT_COMMANDS_TABLE: Final[str] = "bot_commands"
 
+# Key/value settings table (in the live trading DB) shared with the bot's
+# Telegram controller. Persists the auto news-guard toggle across restarts.
+_BOT_SETTINGS_TABLE: Final[str] = "bot_settings"
+
+# Setting keys of the mandatory confirmation flow for the auto news-guard.
+_AUTO_NEWS_GUARD_KEY: Final[str] = "auto_news_guard"
+_AUTO_NEWS_CONFIRMED_KEY: Final[str] = "auto_news_confirmed_at"
+
 # Whitelisted control actions accepted by ``POST /admin/bot-control``.
-_BOT_CONTROL_ACTIONS: Final[frozenset[str]] = frozenset({"pause_2h", "resume", "kill_all"})
+_BOT_CONTROL_ACTIONS: Final[frozenset[str]] = frozenset(
+    {"pause_2h", "resume", "kill_all", "auto_news_on", "auto_news_off"}
+)
 
 # Human-readable Russian labels per control action (used for the flash banner).
 _BOT_CONTROL_LABELS: Final[dict[str, str]] = {
     "pause_2h": "Пауза торговли на 2 часа",
     "resume": "Торговля возобновлена",
     "kill_all": "Команда: закрыть все позиции",
+    "auto_news_on": "Авто-защита от новостей включена",
+    "auto_news_off": "Авто-защита от новостей выключена",
 }
 
 # Static subscription plans rendered on the landing page.
@@ -436,6 +448,75 @@ def _latest_bot_command(db_path: str) -> dict[str, Any] | None:
         conn.close()
 
 
+def _open_bot_settings(db_path: str) -> sqlite3.Connection:
+    """Open (creating the table/dir) the key/value ``bot_settings`` store.
+
+    The store lives in the live bot SQLite database and is shared with the
+    Telegram controller, which reads the same ``auto_news_guard`` key. The parent
+    directory is created when missing (mirroring :class:`web.db.BotStatsReader`
+    and :class:`web.news_seo.SeoNewsStore`) and the schema is created
+    idempotently so either side can initialise it first.
+    """
+    path = Path(db_path)
+    if path.parent and str(path.parent) not in ("", "."):
+        path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path, timeout=5.0)
+    conn.execute(
+        f"CREATE TABLE IF NOT EXISTS {_BOT_SETTINGS_TABLE} ("
+        "key TEXT PRIMARY KEY, "
+        "value TEXT NOT NULL, "
+        "updated_at TEXT NOT NULL)"
+    )
+    conn.commit()
+    return conn
+
+
+def _read_auto_news_guard(db_path: str) -> bool:
+    """Return ``True`` when the persisted auto news-guard toggle is on.
+
+    A missing database, table or row is treated as "disabled" — the module is
+    opt-in and never enabled by default.
+    """
+    conn = _open_bot_settings(db_path)
+    try:
+        row = conn.execute(
+            f"SELECT value FROM {_BOT_SETTINGS_TABLE} WHERE key = ?",
+            (_AUTO_NEWS_GUARD_KEY,),
+        ).fetchone()
+        return row is not None and str(row[0]) == "1"
+    finally:
+        conn.close()
+
+
+def _write_auto_news_guard(db_path: str, enabled: bool) -> None:
+    """Persist the auto news-guard toggle and its confirmation timestamp."""
+    conn = _open_bot_settings(db_path)
+    try:
+        now = datetime.now(UTC).isoformat()
+        if enabled:
+            conn.execute(
+                f"INSERT INTO {_BOT_SETTINGS_TABLE} (key, value, updated_at) "
+                "VALUES (?, '1', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at",
+                (_AUTO_NEWS_GUARD_KEY, now),
+            )
+            conn.execute(
+                f"INSERT INTO {_BOT_SETTINGS_TABLE} (key, value, updated_at) "
+                "VALUES (?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
+                "updated_at = excluded.updated_at",
+                (_AUTO_NEWS_CONFIRMED_KEY, now, now),
+            )
+        else:
+            conn.execute(
+                f"DELETE FROM {_BOT_SETTINGS_TABLE} WHERE key IN (?, ?)",
+                (_AUTO_NEWS_GUARD_KEY, _AUTO_NEWS_CONFIRMED_KEY),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def _session_payload(request: Request) -> dict[str, Any] | None:
     """Return the decoded session payload, or ``None`` when unauthenticated."""
     cookie = request.cookies.get(_SESSION_COOKIE)
@@ -737,6 +818,7 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                 open_positions=positions,
                 closed_trades=stats.get_closed_trades(),
                 summary=stats.get_summary(),
+                auto_news_guard=_read_auto_news_guard(_get_config(request).bot_db_path),
                 message=request.query_params.get("message"),
             ),
         )
@@ -777,6 +859,28 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
             url=f"/cabinet?message={quote_plus('Пробный период активирован')}", status_code=302
         )
 
+    @app.post("/cabinet/auto-news")
+    def cabinet_auto_news(request: Request, enabled: int = Form(0)) -> RedirectResponse:
+        """Toggle the auto news-guard from the subscriber cabinet.
+
+        Persists the ``auto_news_guard`` flag (and its confirmation timestamp)
+        into the live bot's ``bot_settings`` store and enqueues the matching
+        ``auto_news_on`` / ``auto_news_off`` command so the running bot picks the
+        change up on its next poll. Requires an authenticated session.
+        """
+        payload = _session_or_none(request)
+        if payload is None:
+            return RedirectResponse(url="/", status_code=302)
+        cfg = _get_config(request)
+        turn_on = int(enabled) == 1
+        _write_auto_news_guard(cfg.bot_db_path, turn_on)
+        _enqueue_bot_command(cfg.web_db_path, "auto_news_on" if turn_on else "auto_news_off")
+        if turn_on:
+            message = quote_plus("Авто-защита от новостей включена")
+        else:
+            message = quote_plus("Авто-защита от новостей выключена")
+        return RedirectResponse(url=f"/cabinet?message={message}", status_code=302)
+
     # --- admin ------------------------------------------------------------
     def _require_admin(request: Request) -> None:
         """Raise ``403`` unless the session belongs to the configured admin."""
@@ -807,6 +911,7 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                 recent_articles=recent_articles,
                 bot_command=bot_command,
                 users=users,
+                auto_news_guard=_read_auto_news_guard(cfg.bot_db_path),
                 message=request.query_params.get("message"),
             ),
         )
