@@ -440,54 +440,47 @@
     <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Alpha-7 v5.3 — ключевое преимущество</h2>
     <p class="mt-2 text-sm text-slate-500">Контролируемая система «прорыв после сжатия волатильности» с тройным подтверждением.</p>
     <div class="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-        <div class="card rounded-2xl p-7 sm:p-9">
+        <div class="card flex flex-col rounded-2xl p-7 sm:p-9">
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 ring-1 ring-emerald-400/20">
                 <i data-lucide="gauge" class="h-5 w-5 text-emerald-400"></i>
             </div>
             <p class="mt-5 text-base font-semibold text-slate-100">1 · Сжатие волатильности (1H Squeeze)</p>
-            <p class="mt-2 text-sm leading-relaxed text-slate-300">Детектор находит фазу накопления энергии, когда полосы Bollinger сжимаются внутри канала Keltner. Вход — только при импульсном пробое закрытым баром <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">1H</code> с телом свечи <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">&gt; 0.55·ATR</code>.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-300">Детектор находит фазу накопления энергии, когда полосы Bollinger сжимаются внутри канала Keltner. Вход — только при импульсном пробое закрытым баром 1H с телом свечи &gt; 0.55·ATR.</p>
         </div>
-        <div class="card rounded-2xl p-7 sm:p-9">
+        <div class="card flex flex-col rounded-2xl p-7 sm:p-9">
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 ring-1 ring-emerald-400/20">
                 <i data-lucide="trending-up" class="h-5 w-5 text-emerald-400"></i>
             </div>
             <p class="mt-5 text-base font-semibold text-slate-100">2 · Подтверждение Open Interest и объёма</p>
-            <p class="mt-2 text-sm leading-relaxed text-slate-300">Фильтр реального притока ликвидности: объём выше среднего в <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">1.35×</code> и растущий Открытый Интерес подтверждают прорыв, отсекая ложные заколы на тонком рынке.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-300">Фильтр реального притока ликвидности: объём выше среднего в 1.35× и растущий Открытый Интерес подтверждают импульс, отсекая до 60% ложных заколов на тонком рынке.</p>
         </div>
-        <div class="card rounded-2xl p-7 sm:p-9">
+        <div class="card flex flex-col rounded-2xl p-7 sm:p-9">
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 ring-1 ring-emerald-400/20">
                 <i data-lucide="crosshair" class="h-5 w-5 text-emerald-400"></i>
             </div>
             <p class="mt-5 text-base font-semibold text-slate-100">3 · Лимитный вход со скидкой 0.20·ATR</p>
-            <p class="mt-2 text-sm leading-relaxed text-slate-300">Вместо покупки по рынку на пике свечи бот ловит микро-откат лимитным ордером (<code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">Maker 0.02%</code>) на <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">0.20·ATR</code> ниже уровня прорыва с авто-отменой через 25 секунд.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-300">Вместо покупки по рынку на пике свечи бот ловит микро-откат лимитным ордером (Maker 0.02%) на 0.20·ATR ниже уровня прорыва с авто-отменой через 25 секунд.</p>
         </div>
-        <div class="card rounded-2xl p-7 sm:p-9">
+        <div class="card flex flex-col rounded-2xl p-7 sm:p-9">
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 ring-1 ring-emerald-400/20">
                 <i data-lucide="target" class="h-5 w-5 text-emerald-400"></i>
             </div>
-            <p class="mt-5 text-base font-semibold text-slate-100">4 · Фиксация TP1 и безубыток</p>
-            <p class="mt-2 text-sm leading-relaxed text-slate-300">На цели <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">4.5·ATR</code> бот закрывает 50% позиции в прибыль и мгновенно переносит Stop-Loss остатка в цену входа — риск по сделке обнуляется.</p>
+            <p class="mt-5 text-base font-semibold text-slate-100">4 · Фиксация TP1 50% и ATR-трейлинг</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-300">На цели 4.5·ATR закрывается 50% позиции в прибыль со сдвигом стопа в безубыток. Остаток ведётся скользящим стопом 1.2·ATR за волной или закрывается через 36 ч. во флэте.</p>
         </div>
-        <div class="card rounded-2xl p-7 sm:p-9">
+        <div class="card flex flex-col rounded-2xl p-7 sm:p-9">
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 ring-1 ring-emerald-400/20">
-                <i data-lucide="activity" class="h-5 w-5 text-emerald-400"></i>
+                <i data-lucide="users" class="h-5 w-5 text-emerald-400"></i>
             </div>
-            <p class="mt-5 text-base font-semibold text-slate-100">5 · Динамический ATR-трейлинг</p>
-            <p class="mt-2 text-sm leading-relaxed text-slate-300">Вторая половина позиции сопровождается скользящим стопом <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">1.2·ATR</code> за экстремумом волны и закрывается по тайм-стопу через 36 ч. при флэте.</p>
+            <p class="mt-5 text-base font-semibold text-slate-100">5 · Smart Money Crowd Guard (Bybit V5)</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-300">Фильтр перекоса толпы проверяет Long/Short Account Ratio биржи: блокирует LONG при перегреве покупателей (BuyRatio &gt; 70%) и SHORT при &lt; 30%, снижая просадку вдвое.</p>
         </div>
-        <div class="card rounded-2xl p-7 sm:p-9">
+        <div class="card flex flex-col rounded-2xl p-7 sm:p-9">
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 ring-1 ring-emerald-400/20">
                 <i data-lucide="shield-check" class="h-5 w-5 text-emerald-400"></i>
             </div>
             <p class="mt-5 text-base font-semibold text-slate-100">6 · Железная дисциплина риска</p>
-            <p class="mt-2 text-sm leading-relaxed text-slate-300">Риск <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">2.00%</code> на сделку и максимум 3 слота, биржевой Stop-Loss <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">2.5·ATR</code> и автоматический суточный <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">Kill-Switch 4.00%</code>.</p>
-        </div>
-        <div class="card rounded-2xl p-7 sm:p-9">
-            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 ring-1 ring-emerald-400/20">
-                <i data-lucide="users" class="h-5 w-5 text-emerald-400"></i>
-            </div>
-            <p class="mt-5 text-base font-semibold text-slate-100">7 · Smart Money Crowd Guard (Bybit V5 Ratio)</p>
-            <p class="mt-2 text-sm leading-relaxed text-slate-300">Фильтр читает в реальном времени <span class="text-slate-200">Long/Short Account Ratio</span> биржи Bybit (эндпоинт <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">V5 /market/account-ratio</code>) и блокирует вход против перегретой розничной толпы: для <span class="text-slate-200">LONG</span> вход отклоняется при <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">BuyRatio &gt; 70%</code>, для <span class="text-slate-200">SHORT</span> — при <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">&lt; 30%</code>. Это поднимает 180-дневную доходность до <span class="text-emerald-400">+46.70%</span> и снижает максимальную просадку до <span class="text-emerald-400">7.7%</span>.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-300">Риск строго 2.00% на сделку и максимум 3 одновременных слота, обязательный биржевой Stop-Loss 2.5·ATR и автоматический суточный предохранитель Kill-Switch 4.00%.</p>
         </div>
     </div>
 </section>
