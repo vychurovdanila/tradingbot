@@ -185,8 +185,8 @@ def test_sitemap_xml_lists_public_pages(client: TestClient) -> None:
 
 # --- news portal (SEO / GEO articles) -------------------------------------
 
-# Slug of a seeded foundational article (see ``web.news_seo._DEFAULT_ARTICLES``).
-_SEEDED_SLUG = "torgovyi-bot-fyuchersy-bybit"
+# Slug of a seeded historical article (see ``web/seed_articles.json``).
+_SEEDED_SLUG = "btc-korrektsiya-87282-40769-uroki-likvidnosti-osen-zima-2026"
 
 
 def test_news_index_lists_articles_with_filters_and_cta(client: TestClient) -> None:
@@ -194,8 +194,11 @@ def test_news_index_lists_articles_with_filters_and_cta(client: TestClient) -> N
     response = client.get("/news")
     assert response.status_code == 200
     body = response.text
-    # Filter pills (Все + coin/category tags).
-    for pill in ("Все", "ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA", "MACRO"):
+    # Coin capsule filter pills.
+    for pill in ("BTC", "ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA"):
+        assert f">{pill}<" in body
+    # Topic capsule filter pills (Все + the four categories).
+    for pill in ("Все", "Макро и ФРС", "Рынок и ликвидность", "Ловушки ММ", "ИИ и алгоритмы"):
         assert f">{pill}<" in body
     # A seeded article card with its TL;DR summary link.
     assert f"/news/{_SEEDED_SLUG}" in body

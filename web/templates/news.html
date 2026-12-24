@@ -23,11 +23,24 @@
         </div>
     </div>
 
-    <!-- Category & coin filter pills -->
-    <div class="mt-8 flex flex-wrap gap-2">
-        {% for filter in filters %}
-            <a href="/news{% if filter != 'Все' %}?filter={{ filter }}{% endif %}" class="rounded-lg px-3.5 py-2 text-xs font-medium transition {% if filter == active_filter %}border border-emerald-400/60 bg-emerald-400/10 text-emerald-300{% else %}border border-white/10 bg-white/5 text-slate-300 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">{{ filter }}</a>
-        {% endfor %}
+    <!-- Topic & coin capsule filter pills -->
+    <div class="mt-8 space-y-3">
+        <!-- Row 1: topics (categories) -->
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="/news"
+               class="rounded-full border px-3.5 py-1.5 text-xs font-medium transition {% if active_filter == 'Все' %}border-emerald-400/60 bg-emerald-400/10 text-emerald-300{% else %}border-white/10 bg-white/5 text-slate-300 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">Все</a>
+            {% for label, query in topic_filters %}
+                <a href="/news?filter={{ query }}"
+                   class="rounded-full border px-3.5 py-1.5 text-xs font-medium transition {% if query == active_filter %}border-emerald-400/60 bg-emerald-400/10 text-emerald-300{% else %}border-white/10 bg-white/5 text-slate-300 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">{{ label }}</a>
+            {% endfor %}
+        </div>
+        <!-- Row 2: coins -->
+        <div class="flex flex-wrap items-center gap-2">
+            {% for coin in coin_filters %}
+                <a href="/news?filter={{ coin }}"
+                   class="rounded-full border px-3.5 py-1.5 text-xs font-medium transition {% if coin == active_filter %}border-emerald-400/60 bg-emerald-400/10 text-emerald-300{% else %}border-white/10 bg-white/5 text-slate-300 hover:border-emerald-400/60 hover:text-emerald-400{% endif %}">{{ coin }}</a>
+            {% endfor %}
+        </div>
     </div>
 
     <!-- Lead CTA banner -->

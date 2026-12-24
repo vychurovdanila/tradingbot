@@ -92,7 +92,10 @@
                 {% for item in related %}
                     <a href="/news/{{ item.slug }}"
                        class="card group flex flex-col rounded-2xl p-5 transition hover:border-emerald-400/40">
-                        <span class="rounded-full border border-cyan-400/25 bg-cyan-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-cyan-300">{{ item.coin_tag }}</span>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-300">{{ item.coin_tag }}</span>
+                            <span class="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] font-medium text-slate-400">{{ item.published_at[:10] }}</span>
+                        </div>
                         <h3 class="mt-3 text-sm font-semibold leading-snug text-slate-100 transition group-hover:text-emerald-400">{{ item.title }}</h3>
                         <p class="mt-2 flex-1 text-xs leading-relaxed text-slate-400">{{ item.summary_tldr }}</p>
                     </a>

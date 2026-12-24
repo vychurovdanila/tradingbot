@@ -64,9 +64,18 @@ _TRIAL_DAYS: Final[int] = 14
 # Alpha-7 v5.2 validated universe (display labels only).
 _UNIVERSE: Final[tuple[str, ...]] = ("ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA")
 
-# Coin/category filter pills rendered on the ``/news`` listing page.
-_NEWS_FILTERS: Final[tuple[str, ...]] = (
-    "Все",
+# Topic (category) capsule filter pills on the ``/news`` listing page, rendered
+# as ``(label, query)`` pairs where ``query`` is the ``?filter=`` value.
+_NEWS_TOPIC_FILTERS: Final[tuple[tuple[str, str], ...]] = (
+    ("Макро и ФРС", "MACRO"),
+    ("Рынок и ликвидность", "MARKET"),
+    ("Ловушки ММ", "MM_TRAPS"),
+    ("ИИ и алгоритмы", "AI_QUANT"),
+)
+
+# Coin capsule filter pills on the ``/news`` listing page (``?filter=<COIN>``).
+_NEWS_COIN_FILTERS: Final[tuple[str, ...]] = (
+    "BTC",
     "ETH",
     "SOL",
     "DOGE",
@@ -74,7 +83,6 @@ _NEWS_FILTERS: Final[tuple[str, ...]] = (
     "ARB",
     "OP",
     "ADA",
-    "MACRO",
 )
 
 # Maximum number of article URLs embedded in the dynamic sitemap.
@@ -544,7 +552,8 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
             _template_context(
                 request,
                 articles=articles,
-                filters=list(_NEWS_FILTERS),
+                topic_filters=list(_NEWS_TOPIC_FILTERS),
+                coin_filters=list(_NEWS_COIN_FILTERS),
                 active_filter=active_filter,
             ),
         )
