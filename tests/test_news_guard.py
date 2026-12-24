@@ -1,9 +1,10 @@
 """Unit tests for :mod:`bot.app.notifications.news_guard`.
 
-The network is never touched: :meth:`NewsRiskGuard._fetch_json` is replaced by
-a fake that serves fixed feed payloads, so the portfolio/keyword filters, the
-USD ``High`` impact macro window and the SQLite deduplication are verified in
-isolation, mirroring the style of ``tests/test_risk_manager.py``.
+The network is never touched: the guard's HTTP layer is replaced by a fake that
+serves fixed feed payloads (crypto headlines as public RSS XML, macro events as
+the ForexFactory JSON list), so the RSS parser, the portfolio/keyword filters,
+the USD ``High`` impact macro window and the SQLite deduplication are verified
+in isolation, mirroring the style of ``tests/test_risk_manager.py``.
 """
 
 from __future__ import annotations
@@ -49,14 +50,46 @@ def _news_item(
     source: str = "CoinDesk",
     url: str = "https://example.com/news",
 ) -> dict[str, Any]:
-    """Return a CryptoCompare-shaped news item."""
+    """Return a news item as produced by the RSS parser (``title``/``body``/``link``)."""
     return {
         "title": title,
         "body": body,
-        "source_info": {"name": source},
-        "url": url,
-        "guid": url,
+        "link": url,
+        "source": source,
     }
+
+
+def _rss_document(
+    news_items: list[dict[str, Any]],
+    channel_title: str = "CoinDesk",
+) -> str:
+    """Render ``news_items`` as a standard RSS 2.0 document.
+
+    ``title``, ``description``, ``link`` and ``pubDate`` mirror the element set
+    emitted by CoinDesk and Cointelegraph, so the guard exercises its real
+    ``xml.etree.ElementTree`` parsing path instead of a pre-parsed list.
+    """
+    published = datetime.now(UTC).strftime("%a, %d %b %Y %H:%M:%S +0000")
+    items = "".join(
+        (
+            "<item>"
+            f"<title>{item.get('title', '')}</title>"
+            f"<description>{item.get('body', '')}</description>"
+            f"<link>{item.get('link', '')}</link>"
+            f"<pubDate>{published}</pubDate>"
+            "</item>"
+        )
+        for item in news_items
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        "<rss version=\"2.0\">"
+        "<channel>"
+        f"<title>{channel_title}</title>"
+        f"{items}"
+        "</channel>"
+        "</rss>"
+    )
 
 
 def _macro_item(
@@ -81,17 +114,30 @@ def _make_guard(
     db_path: Path,
     news_items: list[dict[str, Any]],
     macro_items: list[dict[str, Any]],
+    *,
+    news_xml: str | None = None,
 ) -> NewsRiskGuard:
-    """Return a guard whose HTTP layer is a fake serving the given payloads."""
+    """Return a guard whose HTTP layer is a fake serving the given payloads.
+
+    Crypto headlines are served as an RSS XML body through ``_fetch_text`` (the
+    real parsing path); the macro calendar is served as JSON through
+    ``_fetch_json``. ``news_xml`` overrides the rendered RSS document so a test
+    can supply malformed XML.
+    """
+    document = news_xml if news_xml is not None else _rss_document(news_items)
+
+    async def fake_fetch_text(url: str) -> str:
+        if url in (news_guard._CRYPTO_NEWS_URL, news_guard._CRYPTO_NEWS_FALLBACK_URL):
+            return document
+        raise AssertionError(f"unexpected RSS URL: {url}")
 
     async def fake_fetch_json(url: str) -> Any:
-        if url == news_guard._CRYPTO_NEWS_URL:
-            return {"Data": news_items}
         if url == news_guard._MACRO_CALENDAR_URL:
             return macro_items
         raise AssertionError(f"unexpected URL: {url}")
 
     guard = NewsRiskGuard(_make_config(db_path))
+    guard._fetch_text = fake_fetch_text  # type: ignore[method-assign]
     guard._fetch_json = fake_fetch_json  # type: ignore[method-assign]
     return guard
 
@@ -219,15 +265,41 @@ def test_stale_seen_rows_pruned(tmp_path: Path) -> None:
     assert [alert.title for alert in again] == ["Bitcoin exchange hack drains hot wallets"]
 
 
+def test_rss_parser_extracts_items_and_ignores_malformed_xml() -> None:
+    """The RSS parser reads ``<item>`` children and tolerates broken XML."""
+    document = _rss_document(
+        [
+            {
+                "title": "Bitcoin ETF approved",
+                "body": "The SEC greenlights the spot product",
+                "link": "https://coindesk.com/bitcoin-etf",
+            }
+        ],
+        channel_title="CoinDesk",
+    )
+
+    items = NewsRiskGuard._parse_rss_items(document)
+
+    assert len(items) == 1
+    item = items[0]
+    assert item["title"] == "Bitcoin ETF approved"
+    assert item["body"] == "The SEC greenlights the spot product"
+    assert item["link"] == "https://coindesk.com/bitcoin-etf"
+    # The channel-level <title> becomes the alert attribution.
+    assert item["source"] == "CoinDesk"
+    # A malformed document never raises; it degrades to "no news".
+    assert NewsRiskGuard._parse_rss_items("<rss><channel><item>") == []
+
+
 def test_network_errors_are_swallowed(tmp_path: Path) -> None:
     """A failing feed is logged and yields an empty list instead of raising."""
     db_path = tmp_path / "guard.sqlite3"
 
-    async def failing_fetch(url: str) -> Any:
+    async def failing_fetch_text(url: str) -> str:
         raise OSError("connection reset")
 
     guard = NewsRiskGuard(_make_config(db_path))
-    guard._fetch_json = failing_fetch  # type: ignore[method-assign]
+    guard._fetch_text = failing_fetch_text  # type: ignore[method-assign]
 
     assert _run(guard) == []
 

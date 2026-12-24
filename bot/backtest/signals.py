@@ -356,7 +356,9 @@ def generate_signals(df: pd.DataFrame) -> pd.Series:
     # v5.0 OI confirmation: OI on the closed signal bar must be *rising*
     # (strictly above its previous bar value). Evaluated on shift(1) and a
     # permissive default so a missing OI series never blocks the signal.
-    oi_up = (df["open_interest"] > df["open_interest"].shift(1)).shift(1).fillna(True)
+    oi_up = (df["open_interest"] > df["open_interest"].shift(1)).shift(
+        1, fill_value=True
+    ).astype(bool)
     close = df["close"].shift(1)
     bb_upper = df["bb_upper"].shift(1)
     bb_lower = df["bb_lower"].shift(1)

@@ -3,9 +3,9 @@
 :class:`NewsRiskGuard` polls two public, key-less feeds and turns them into
 actionable :class:`NewsAlert` items:
 
-* CryptoCompare headlines
-  (``https://min-api.cryptocompare.com/data/v2/news/?lang=EN``) filtered by the
-  traded portfolio coins *and* crash/regulatory volatility keywords.
+* Public crypto RSS headlines (CoinDesk with a Cointelegraph fallback)
+  filtered by the traded portfolio coins *and* crash/regulatory volatility
+  keywords.
 * The ForexFactory weekly calendar
   (``https://nfs.faireconomy.media/ff_calendar_thisweek.json``) filtered to
   ``USD`` ``High`` impact events that are about to print within the next
@@ -27,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -47,9 +48,16 @@ __all__ = [
     "format_alert_ru",
 ]
 
+# NOTE: ``_CRYPTO_NEWS_URL`` / ``_CRYPTO_NEWS_FALLBACK_URL`` are intentionally
+# private module constants (not exported); the feed mock in
+# ``tests/test_news_guard.py`` still addresses them as ``news_guard._CRYPTO_NEWS_URL``.
+
 
 # --- Public feeds -----------------------------------------------------------
-_CRYPTO_NEWS_URL: Final[str] = "https://min-api.cryptocompare.com/data/v2/news/?lang=EN"
+# Crypto headlines come from key-less public RSS feeds: CoinDesk first, with
+# Cointelegraph as a fallback when the primary feed is unreachable or empty.
+_CRYPTO_NEWS_URL: Final[str] = "https://www.coindesk.com/arc/outboundfeeds/rss/"
+_CRYPTO_NEWS_FALLBACK_URL: Final[str] = "https://cointelegraph.com/rss"
 _MACRO_CALENDAR_URL: Final[str] = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
 
 # Per-request HTTP timeout (seconds) for the whole request/response cycle.
@@ -111,6 +119,9 @@ _SEEN_RETENTION_DAYS: Final[int] = 7
 # Severity labels used by the alert formatter.
 _SEVERITY_MACRO: Final[str] = "high"
 _SEVERITY_CRYPTO: Final[str] = "medium"
+
+# Attribution used when an RSS ``<channel>`` does not declare a title.
+_CRYPTO_SOURCE_FALLBACK: Final[str] = "Crypto RSS"
 
 
 @dataclass(frozen=True)
@@ -265,47 +276,102 @@ class NewsRiskGuard:
                 )
             return await response.json(content_type=None)
 
+    async def _fetch_text(self, url: str) -> str:
+        """GET ``url`` and return the decoded response body as text.
+
+        Used for the crypto RSS feeds, which return XML rather than JSON.
+        Transport errors and non-2xx responses propagate as exceptions; the
+        caller (:meth:`collect_alerts`) converts them into a logged warning.
+        """
+        session = await self._get_session()
+        kwargs: dict[str, Any] = {}
+        if self._proxy:
+            kwargs["proxy"] = self._proxy
+        async with session.get(url, **kwargs) as response:
+            if response.status != 200:
+                raise aiohttp.ClientResponseError(
+                    response.request_info,
+                    response.history,
+                    status=response.status,
+                    message=f"unexpected status for {url}",
+                )
+            return await response.text()
+
     # --- filtering --------------------------------------------------------
     @staticmethod
-    def _crypto_to_alert(item: dict[str, Any]) -> NewsAlert | None:
-        """Convert a CryptoCompare item into an alert when it passes filters.
+    def _parse_rss_items(xml_text: str) -> list[dict[str, Any]]:
+        """Parse a standard RSS 2.0 document into plain news-item dicts.
 
-        The item must mention at least one portfolio tag (ticker or coin name)
-        *and* one volatility keyword; irrelevant altcoins and low-impact fluff
-        return ``None``.
+        Every ``<item>`` is turned into ``{"title", "body", "link", "source"}``
+        using the ``<title>``, ``<description>`` and ``<link>`` elements
+        (``<pubDate>`` is part of the standard shape but unused for filtering);
+        ``source`` is the channel-level ``<title>`` (e.g. ``"CoinDesk"``) with a
+        neutral fallback when the feed omits it. Malformed XML is swallowed and
+        yields an empty list so a broken feed can never break a poll cycle.
         """
-        title = str(item.get("title") or "").strip()
-        if not title:
-            return None
-        haystack = f"{title} {item.get('body') or ''}".lower()
+        try:
+            root = ET.fromstring(xml_text)
+        except ET.ParseError:
+            return []
 
-        tags = sorted(
-            tag
-            for tag in PORTFOLIO_TAGS
-            if tag.lower() in haystack
-            or any(alias in haystack for alias in COIN_ALIASES.get(tag, ()))
-        )
-        if not tags:
-            return None
-        keywords = [word for word in VOLATILITY_KEYWORDS if word in haystack]
-        if not keywords:
-            return None
+        channel = root.find("channel")
+        source = _CRYPTO_SOURCE_FALLBACK
+        if channel is not None:
+            source = (channel.findtext("title") or "").strip() or _CRYPTO_SOURCE_FALLBACK
 
-        source_info = item.get("source_info")
-        source = "CryptoCompare"
-        if isinstance(source_info, dict) and source_info.get("name"):
-            source = str(source_info["name"])
-        elif item.get("source"):
-            source = str(item["source"])
-        url = str(item.get("url") or item.get("guid") or "")
-        return NewsAlert(
-            alert_id=_make_alert_id("crypto", title, source),
-            title=title,
-            source=source,
-            url=url,
-            matched_tags=[*tags, *keywords],
-            severity=_SEVERITY_CRYPTO,
-        )
+        items: list[dict[str, Any]] = []
+        for element in root.iter("item"):
+            items.append(
+                {
+                    "title": (element.findtext("title") or "").strip(),
+                    "body": (element.findtext("description") or "").strip(),
+                    "link": (element.findtext("link") or "").strip(),
+                    "source": source,
+                }
+            )
+        return items
+
+    @staticmethod
+    def _crypto_items_to_alerts(items: list[dict[str, Any]]) -> list[NewsAlert]:
+        """Convert RSS news items into alerts when they pass the filters.
+
+        An item must mention at least one portfolio tag (ticker or coin name)
+        *and* one volatility keyword; irrelevant altcoins and low-impact fluff
+        are dropped. The resulting :class:`NewsAlert` uses exactly the same
+        shape (title / source / url / matched tags / severity) as before.
+        """
+        alerts: list[NewsAlert] = []
+        for item in items:
+            title = str(item.get("title") or "").strip()
+            if not title:
+                continue
+            haystack = f"{title} {item.get('body') or ''}".lower()
+
+            tags = sorted(
+                tag
+                for tag in PORTFOLIO_TAGS
+                if tag.lower() in haystack
+                or any(alias in haystack for alias in COIN_ALIASES.get(tag, ()))
+            )
+            if not tags:
+                continue
+            keywords = [word for word in VOLATILITY_KEYWORDS if word in haystack]
+            if not keywords:
+                continue
+
+            source = str(item.get("source") or _CRYPTO_SOURCE_FALLBACK).strip()
+            url = str(item.get("link") or item.get("url") or "")
+            alerts.append(
+                NewsAlert(
+                    alert_id=_make_alert_id("crypto", title, source),
+                    title=title,
+                    source=source,
+                    url=url,
+                    matched_tags=[*tags, *keywords],
+                    severity=_SEVERITY_CRYPTO,
+                )
+            )
+        return alerts
 
     @staticmethod
     def _macro_to_alert(item: dict[str, Any], now: datetime) -> NewsAlert | None:
@@ -341,14 +407,27 @@ class NewsRiskGuard:
 
     # --- orchestration ----------------------------------------------------
     async def _fetch_crypto_items(self) -> list[dict[str, Any]]:
-        """Return the raw CryptoCompare news list (empty on unexpected shape)."""
-        payload = await self._fetch_json(_CRYPTO_NEWS_URL)
-        if not isinstance(payload, dict):
-            return []
-        data = payload.get("Data")
-        if not isinstance(data, list):
-            return []
-        return [item for item in data if isinstance(item, dict)]
+        """Return crypto news items from the primary RSS feed or its fallback.
+
+        CoinDesk is polled first; a transport error or an empty/malformed body
+        falls through to Cointelegraph. If both feeds fail the last error is
+        re-raised so :meth:`collect_alerts` logs it, otherwise an empty list is
+        returned (which is itself a valid "no news" result).
+        """
+        last_error: Exception | None = None
+        for feed_url in (_CRYPTO_NEWS_URL, _CRYPTO_NEWS_FALLBACK_URL):
+            try:
+                xml_text = await self._fetch_text(feed_url)
+            except (TimeoutError, aiohttp.ClientError, OSError, ValueError) as exc:
+                logger.warning("news guard: crypto RSS feed unavailable: {}", exc)
+                last_error = exc
+                continue
+            items = self._parse_rss_items(xml_text)
+            if items:
+                return items
+        if last_error is not None:
+            raise last_error
+        return []
 
     async def _fetch_macro_items(self) -> list[dict[str, Any]]:
         """Return the raw weekly calendar list (empty on unexpected shape)."""
@@ -382,10 +461,7 @@ class NewsRiskGuard:
             macro_items = []
 
         alerts: list[NewsAlert] = []
-        for item in crypto_items:
-            alert = self._crypto_to_alert(item)
-            if alert is not None:
-                alerts.append(alert)
+        alerts.extend(self._crypto_items_to_alerts(crypto_items))
         for item in macro_items:
             macro_alert = self._macro_to_alert(item, now)
             if macro_alert is not None:
