@@ -18,7 +18,7 @@
         <button
             type="button"
             id="tv-equity-toggle"
-            class="rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">
+            class="interactive-glow rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">
             Кривая эквити (90д)
         </button>
     </div>
@@ -94,7 +94,19 @@
     <!-- Per-coin trades table (visible after clicking a coin tab) -->
     <div id="tv-trades-wrap" class="hidden border-t border-white/10">
         <div class="overflow-x-auto">
-            <table class="min-w-full text-left text-sm">
+            <table class="table-fixed w-full text-left text-sm">
+                <!-- Explicit column widths lock the header/body alignment so the
+                     grid never shifts between the closed and open accordion
+                     states (previously the expanded detail row widened the
+                     table and nudged every column). -->
+                <colgroup>
+                    <col class="w-[22%]" />
+                    <col class="w-[14%]" />
+                    <col class="w-[16%]" />
+                    <col class="w-[16%]" />
+                    <col class="w-[16%]" />
+                    <col class="w-[16%]" />
+                </colgroup>
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
                         <th class="px-5 py-4 font-medium sm:px-8">Вход (UTC)</th>
@@ -121,52 +133,8 @@
                 Автоматизированная торговля<br />
                 <span class="text-emerald-400">по прорывам волатильности</span>
             </h1>
-            <!-- Компактная анимированная японская свечная сцена: сжатие диапазона
-                 и чистый пробой волатильности. Стоит справа у нижних строк h1. -->
-            <svg class="breakout-candles h-16 w-36 shrink-0" viewBox="0 0 140 64" fill="none"
-                 role="img" aria-label="Японские свечи: сжатие диапазона и пробой волатильности">
-                <!-- Канал сжатия (squeeze-диапазон) -->
-                <line x1="6" y1="28" x2="134" y2="28" stroke="rgba(52,211,153,0.35)"
-                      stroke-width="1" stroke-dasharray="4 4" stroke-linecap="round" />
-                <line x1="6" y1="44" x2="134" y2="44" stroke="rgba(244,63,94,0.30)"
-                      stroke-width="1" stroke-dasharray="4 4" stroke-linecap="round" />
-                <!-- 5 свечей консолидации внутри канала (12..68) -->
-                <g class="candle" style="animation-delay:0s">
-                    <line x1="14" y1="30" x2="14" y2="43" stroke="#34d399" stroke-opacity="0.45" stroke-width="1" />
-                    <rect x="11" y="33" width="6" height="7" rx="1" fill="#34d399" fill-opacity="0.5" />
-                </g>
-                <g class="candle" style="animation-delay:0.18s">
-                    <line x1="26" y1="31" x2="26" y2="44" stroke="#fb7185" stroke-opacity="0.45" stroke-width="1" />
-                    <rect x="23" y="34" width="6" height="7" rx="1" fill="#fb7185" fill-opacity="0.5" />
-                </g>
-                <g class="candle" style="animation-delay:0.36s">
-                    <line x1="38" y1="30" x2="38" y2="43" stroke="#34d399" stroke-opacity="0.45" stroke-width="1" />
-                    <rect x="35" y="33" width="6" height="8" rx="1" fill="#34d399" fill-opacity="0.5" />
-                </g>
-                <g class="candle" style="animation-delay:0.54s">
-                    <line x1="50" y1="31" x2="50" y2="44" stroke="#fb7185" stroke-opacity="0.45" stroke-width="1" />
-                    <rect x="47" y="34" width="6" height="7" rx="1" fill="#fb7185" fill-opacity="0.5" />
-                </g>
-                <g class="candle" style="animation-delay:0.72s">
-                    <line x1="62" y1="30" x2="62" y2="43" stroke="#34d399" stroke-opacity="0.45" stroke-width="1" />
-                    <rect x="59" y="32" width="6" height="8" rx="1" fill="#34d399" fill-opacity="0.5" />
-                </g>
-                <!-- 3 восходящие пробойные свечи над верхней границей канала -->
-                <g class="candle" style="animation-delay:0.90s">
-                    <line x1="86" y1="16" x2="86" y2="38" stroke="#34d399" stroke-width="1.2" />
-                    <rect x="83" y="22" width="6" height="12" rx="1" fill="#34d399" />
-                </g>
-                <g class="candle" style="animation-delay:1.08s">
-                    <line x1="102" y1="10" x2="102" y2="30" stroke="#34d399" stroke-width="1.2" />
-                    <rect x="99" y="14" width="6" height="12" rx="1" fill="#34d399" />
-                </g>
-                <g class="candle" style="animation-delay:1.26s">
-                    <line x1="118" y1="5" x2="118" y2="22" stroke="#34d399" stroke-width="1.2" />
-                    <rect x="115" y="8" width="6" height="11" rx="1" fill="#34d399" />
-                </g>
-            </svg>
         </div>
-        <p id="hero-subtitle" class="mt-6 max-w-xl text-base leading-relaxed text-slate-200 sm:text-lg">AI-driven система на базе Volatility Squeeze Breakout (1H) с подтверждением по Open Interest, лимитным входом на откате 0.20 · ATR, автономной защитой капитала на новостях (NewsRiskGuard) и строгой дисциплиной риска. Портфель: <span class="text-emerald-400 font-medium">ETH, SOL, DOGE, XRP, ARB, OP, ADA</span>.</p>
+        <p id="hero-subtitle" class="mt-6 max-w-xl text-base leading-relaxed text-slate-200 sm:text-lg"><span class="text-emerald-400 font-semibold">AI-driven система</span> на базе Volatility Squeeze Breakout (1H) с подтверждением по Open Interest, лимитным входом на откате 0.20 · ATR, автономной защитой капитала на новостях (NewsRiskGuard) и строгой дисциплиной риска. Портфель: <span class="text-emerald-400 font-medium">ETH, SOL, DOGE, XRP, ARB, OP, ADA</span>.</p>
         <div class="mt-8 flex flex-wrap items-center gap-3">
             <button type="button" id="open-trial-modal" class="rounded-xl bg-emerald-400 px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">Попробовать бесплатно</button>
             <a href="#strategy" class="rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-6 py-3.5 text-sm font-semibold text-emerald-300 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-400/25">
@@ -234,12 +202,12 @@
         <div class="relative mt-6 flex flex-wrap gap-2 border-t border-white/10 pt-6">
             {% for symbol in universe %}
             <button type="button" data-jump-coin="{{ symbol }}"
-                    class="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">
+                    class="interactive-glow rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">
                 <span class="text-emerald-400">{{ symbol }}</span>/USDT
             </button>
             {% endfor %}
             <button type="button" data-jump-equity="1"
-                    class="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5 font-mono text-xs font-medium text-emerald-400 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60">
+                    class="interactive-glow rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5 font-mono text-xs font-medium text-emerald-400 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60">
                 Кривая эквити
             </button>
         </div>
@@ -581,7 +549,7 @@
                 <div class="mt-4 flex flex-wrap gap-2" id="calc-deposit-chips">
                     {% for chip in [100, 1000, 10000, 100000] %}
                     <button type="button" data-deposit="{{ chip }}"
-                            class="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400 sm:px-4 sm:py-2 sm:text-sm{% if chip == 1000 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
+                            class="interactive-glow rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400 sm:px-4 sm:py-2 sm:text-sm{% if chip == 1000 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
                         {{ "{:,}".format(chip).replace(",", " ") }}$
                     </button>
                     {% endfor %}
@@ -591,7 +559,7 @@
                 <div class="mt-4 flex flex-wrap gap-2" id="calc-days-group">
                     {% for horizon, label in [(30, "30"), (60, "60"), (90, "90"), (180, "180"), (365, "1 год")] %}
                     <button type="button" data-days="{{ horizon }}"
-                            class="calc-day rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400 sm:px-4 sm:py-2 sm:text-sm{% if horizon == 60 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
+                            class="calc-day interactive-glow rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400 sm:px-4 sm:py-2 sm:text-sm{% if horizon == 60 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
                         {{ label }}
                     </button>
                     {% endfor %}
@@ -1212,9 +1180,10 @@
             tradePriceLines = [];
         }
 
-        // Sync the chart with a clicked trade: leave Equity mode, frame the
-        // move (12 four-hour bars of padding per side) and pin temporary
-        // entry/exit levels until another trade or coin is selected.
+        // Sync the chart with a clicked trade: leave Equity mode, then run a
+        // smooth 0.3s zoom-out (wide 40-bar window around the trade) followed
+        // by an animated 0.3s zoom-in onto the framed entry/exit window. The
+        // temporary entry/exit levels are pinned until another selection.
         function zoomToTrade(trade) {
             if (!dataset || !trade) {
                 return;
@@ -1229,9 +1198,23 @@
                 return;
             }
             clearTradePriceLines();
+            const timeScale = chart.timeScale();
             const from = trade.entry_time - 12 * 14400;
             const to = trade.exit_time + 12 * 14400;
-            chart.timeScale().setVisibleRange({ from: from, to: to });
+            const span = to - from;
+            const center = (from + to) / 2;
+            // Wide "zoom-out" window: ~40 four-hour bars (10 per side padding).
+            const wideHalf = 20 * 14400;
+            const wideFrom = center - wideHalf;
+            const wideTo = center + wideHalf;
+
+            // 1) Smooth 300ms zoom-out to the wide context window.
+            animateVisibleRange(timeScale, from, to, wideFrom, wideTo, 300, function () {
+                // 2) Smooth 300ms animated zoom-in onto the trade frame.
+                animateVisibleRange(timeScale, wideFrom, wideTo, from, to, 300);
+            });
+            void span;
+
             const entryLine = candleSeries.createPriceLine({
                 price: Number(trade.entry_price),
                 color: "#34d399",
@@ -1250,6 +1233,38 @@
                 title: "Выход",
             });
             tradePriceLines = [entryLine, exitLine];
+        }
+
+        // Interpolate the visible time range from [fromA,toA] to [fromB,toB]
+        // across `duration` ms using requestAnimationFrame, easing with a
+        // cubic in-out curve so the zoom reads as a smooth 0.3s transition.
+        function animateVisibleRange(timeScale, fromA, toA, fromB, toB, duration, done) {
+            const start = window.performance && window.performance.now
+                ? window.performance.now()
+                : Date.now();
+            function ease(t) {
+                return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            }
+            function step() {
+                const now = window.performance && window.performance.now
+                    ? window.performance.now()
+                    : Date.now();
+                const progress = Math.min(1, (now - start) / duration);
+                const k = ease(progress);
+                const from = fromA + (fromB - fromA) * k;
+                const to = toA + (toB - toA) * k;
+                try {
+                    timeScale.setVisibleRange({ from: from, to: to });
+                } catch (err) {
+                    // The series may not be ready yet; skip this frame.
+                }
+                if (progress < 1) {
+                    window.requestAnimationFrame(step);
+                } else if (done) {
+                    done();
+                }
+            }
+            window.requestAnimationFrame(step);
         }
 
         function renderCoin() {
@@ -1306,7 +1321,11 @@
                 // Full-width wrapper lets the expanded breakdown span the whole
                 // table container on every breakpoint, so both narratives render
                 // completely without horizontal clipping on desktop or mobile.
+                // The sticky/left-0 + vw cap keeps the panel pinned to the
+                // viewport edge on mobile so «Основание входа» and
+                // «Сопровождение и выход» stay readable without sideways scroll.
                 '<div class="w-full whitespace-normal py-2">' +
+                '<div class="trade-detail-body sticky left-0 max-w-[calc(100vw-2.25rem)] overflow-hidden whitespace-normal break-words border border-emerald-400/25 bg-[#050c0a]/95 sm:max-w-full">' +
                 '<div class="grid gap-5 px-5 py-5 sm:px-8">' +
                 '<div class="flex flex-wrap gap-2">' +
                 pill("Сжатие: " + squeeze + " ч.") +
@@ -1321,7 +1340,7 @@
                 '<div><button type="button" class="trade-zoom rounded-lg border ' +
                 'border-emerald-400/40 bg-emerald-400/10 px-3.5 py-2 text-xs font-medium ' +
                 'text-emerald-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400 hover:text-emerald-200">' +
-                "Показать на графике ↑</button></div></div></div>"
+                "Показать на графике ↑</button></div></div></div></div>"
             );
         }
 
@@ -1382,7 +1401,7 @@
                     const sideClass = pnl >= 0 ? "text-emerald-400" : "text-rose-400";
                     const key = activeCoin + ":" + idx;
                     return (
-                        '<tr data-trade-key="' + key + '" class="cursor-pointer transition hover:bg-white/[0.03]">' +
+                        '<tr data-trade-key="' + key + '" class="interactive-glow cursor-pointer transition hover:bg-white/[0.03]">' +
                         // 1 · Вход (UTC) — date/time only, with the expand chevron.
                         '<td class="num px-5 py-4 font-mono text-xs text-slate-400 sm:px-8">' +
                         '<span class="inline-flex items-center gap-2">' +
@@ -1406,7 +1425,7 @@
                         (trade.reason || "—") + "</td>" +
                         "</tr>" +
                         '<tr data-detail-key="' + key + '" class="trade-detail hidden">' +
-                        '<td colspan="6" class="bg-white/[0.02] p-0">' +
+                        '<td colspan="6" class="p-0 align-top">' +
                         tradeDetailHtml(trade) + "</td></tr>"
                     );
                 })
@@ -1514,7 +1533,7 @@
                 btn.type = "button";
                 btn.dataset.coin = coin;
                 btn.className =
-                    "rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400";
+                    "interactive-glow rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400";
                 btn.textContent = coin;
                 btn.addEventListener("click", function () {
                     activeCoin = coin;
@@ -1744,6 +1763,45 @@
         box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35) !important;
     }
 
+    /* Interactive glow: the hover state mirrors the wave highlight so coin
+       pills, trade rows, deposit chips and horizon buttons all share the same
+       emerald halo. 0.25s keeps the response snappy but not abrupt. */
+    .interactive-glow {
+        transition: all 0.25s ease;
+    }
+    .interactive-glow:hover {
+        border-color: rgba(52, 211, 153, 0.8);
+        background-color: rgba(16, 185, 129, 0.2);
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3);
+    }
+
+    /* Smooth trade accordion body: animates max-height + opacity over 300ms so
+       the expanded breakdown grows in instead of snapping open. */
+    .trade-detail-body {
+        max-height: 0;
+        opacity: 0;
+        transition: max-height 0.3s ease, opacity 0.3s ease;
+    }
+    .trade-detail:not(.hidden) .trade-detail-body {
+        max-height: 1400px;
+        opacity: 1;
+    }
+
+    /* Smooth FAQ accordion: the answer body fades + grows over 300ms while the
+       exclusive single-open behaviour is preserved by the toggle handler. */
+    #faq details > p {
+        max-height: 0;
+        opacity: 0;
+        overflow: hidden;
+        transition: max-height 0.3s ease, opacity 0.3s ease, margin-top 0.3s ease;
+        margin-top: 0;
+    }
+    #faq details[open] > p {
+        max-height: 600px;
+        opacity: 1;
+        margin-top: 1rem;
+    }
+
     /* Hero candlestick breakout scene: each candle pops in with a soft
        scaleY + fade, then the whole sequence loops gently every 5.5s. */
     .breakout-candles .candle {
@@ -1789,7 +1847,7 @@
         // by 150ms so the glow visibly flows across the section.
         const WAVE_STAGGER = 150;
         const WAVE_HOLD = 100;
-        const isFirstVisit = !safeGetStorage("botbybit_first_demo_v4");
+        const isFirstVisit = !safeGetStorage("botbybit_first_demo_v5");
 
         function safeGetStorage(key) {
             try {
@@ -1871,6 +1929,40 @@
             observer.observe(target);
         }
 
+        // Anchor 1 needs a precise geometric trigger: the tall #tv-chart block
+        // must be centered in the viewport while the #tv-coins tab bar still
+        // sits in the upper band. A scroll listener (rather than a coarse
+        // IntersectionObserver) lets us match those exact bounds and fire the
+        // wave once, then detach itself.
+        function observeAnchor1(handler) {
+            const chart = document.getElementById("tv-chart");
+            const coins = document.getElementById("tv-coins");
+            if (!chart || !coins) {
+                return;
+            }
+            let fired = false;
+            function check() {
+                if (fired) {
+                    return;
+                }
+                const chartRect = chart.getBoundingClientRect();
+                const coinsRect = coins.getBoundingClientRect();
+                const vh = window.innerHeight;
+                const chartCentered =
+                    chartRect.top <= vh * 0.58 && chartRect.bottom >= vh * 0.42;
+                const coinsUpTop = coinsRect.top >= 0 && coinsRect.top <= vh * 0.45;
+                if (chartCentered && coinsUpTop) {
+                    fired = true;
+                    window.removeEventListener("scroll", check);
+                    window.removeEventListener("resize", check);
+                    handler();
+                }
+            }
+            window.addEventListener("scroll", check, { passive: true });
+            window.addEventListener("resize", check);
+            check();
+        }
+
         // Anchor 1 · coins + equity curve in the chart tab bar.
         const COIN_WAVE = ["ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA", "__EQUITY__"];
 
@@ -1896,18 +1988,22 @@
             });
         }
 
-        // Anchor 2 · the first four trade rows in the per-coin table.
+        // Anchor 2 · every trade row of the active coin (e.g. all 7 DOGE rows).
+        // The full list ripples; on the first visit we wait 600ms after the
+        // last row's wave finishes before smoothly expanding the first row.
         function anchor2Wave() {
-            const rows = Array.prototype.slice
-                .call(document.querySelectorAll("#tv-trades [data-trade-key]"))
-                .slice(0, 4);
+            const rows = Array.prototype.slice.call(
+                document.querySelectorAll("#tv-trades [data-trade-key]")
+            );
             playWave(rows, function () {
                 if (isFirstVisit) {
-                    const first = document.querySelector("#tv-trades [data-trade-key]");
-                    if (first) {
-                        first.scrollIntoView({ behavior: "smooth", block: "center" });
-                        first.click();
-                    }
+                    window.setTimeout(function () {
+                        const first = document.querySelector("#tv-trades [data-trade-key]");
+                        if (first) {
+                            first.scrollIntoView({ behavior: "smooth", block: "center" });
+                            first.click();
+                        }
+                    }, 600);
                 }
             });
         }
@@ -1921,16 +2017,16 @@
                 if (isFirstVisit) {
                     window.setTimeout(function () {
                         showCta();
-                        safeSetStorage("botbybit_first_demo_v4", "1");
+                        safeSetStorage("botbybit_first_demo_v5", "1");
                     }, 3000);
                 }
             });
         }
 
-        // Anchor 1 · the main chart block. Watching the tall #tv-chart
-        // container (not the tiny coin bar) makes the wave fire reliably as
-        // soon as the user scrolls the chart into view.
-        observeSection("tv-chart", anchor1Wave);
+        // Anchor 1 · the main chart block. The wave fires once the #tv-chart
+        // container is centered in the viewport while #tv-coins is still in the
+        // upper band (see observeAnchor1 for the exact bounds).
+        observeAnchor1(anchor1Wave);
         observeSection("tv-trades-wrap", anchor2Wave);
         observeSection("calculator", anchor3Wave);
     })();
