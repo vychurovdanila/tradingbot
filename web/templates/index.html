@@ -23,8 +23,8 @@
         </button>
     </div>
 
-    <div id="tv-chart" class="m-5 h-72 sm:m-8 sm:h-96"></div>
-    <p id="tv-status" class="px-5 pb-2 text-xs text-slate-600 sm:px-8">Загрузка данных…</p>
+    <div id="tv-chart" class="mx-2 my-5 h-[350px] sm:mx-6 sm:my-8 sm:h-[430px]"></div>
+    <p id="tv-status" class="px-2 pb-2 text-xs text-slate-600 sm:px-6">Загрузка данных…</p>
 
     <!-- 90-day portfolio & NewsRiskGuard summary (visible while the Equity Curve tab is active) -->
     <div id="equity-summary-panel" class="border-t border-white/10 px-5 pb-6 pt-6 sm:px-8 sm:pb-8">
@@ -36,8 +36,8 @@
             </div>
             <div class="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.04] p-4 sm:p-5">
                 <p class="text-xs uppercase tracking-wide text-slate-500">Итоговый капитал</p>
-                <p class="num mt-2 font-mono text-xl font-semibold text-emerald-400">1 434.53 <span class="text-sm text-slate-500">USDT</span></p>
-                <p class="num mt-1 text-xs text-emerald-400/80">+43.45% за 90 дней</p>
+                <p class="num mt-2 font-mono text-xl font-semibold text-emerald-400">1 482.28 <span class="text-sm text-slate-500">USDT</span></p>
+                <p class="num mt-1 text-xs text-emerald-400/80">+48.23% за 90 дней · PF 3.56 · Max DD 5.7%</p>
             </div>
             <div class="rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
                 <p class="text-xs uppercase tracking-wide text-slate-500">Всего сделок</p>
@@ -142,28 +142,28 @@
             <p class="text-xs font-medium uppercase tracking-widest text-emerald-300/80">Ключевые метрики стратегии</p>
             <div class="mt-4 grid grid-cols-2 gap-4">
                 <button type="button" data-metric="oos" aria-expanded="false"
-                        class="group rounded-xl border border-emerald-400/25 bg-slate-950/60 p-4 text-left transition hover:border-emerald-400/60 focus:outline-none focus-visible:border-emerald-400/60">
+                        class="wave-glow group rounded-xl border border-emerald-400/25 bg-slate-950/60 p-4 text-left transition hover:border-emerald-400/60 focus:outline-none focus-visible:border-emerald-400/60">
                     <span class="block text-xs uppercase tracking-wide text-slate-400">Доходность OOS</span>
                     <span class="num mt-1 block font-mono text-2xl font-semibold text-emerald-400">+43.45%</span>
                     <span class="mt-1 block text-xs text-slate-500">за 60 дней</span>
                     <span class="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400/80 transition group-hover:text-emerald-300">Как считается <span class="text-[9px]">▾</span></span>
                 </button>
                 <button type="button" data-metric="pf" aria-expanded="false"
-                        class="group rounded-xl border border-emerald-400/25 bg-slate-950/60 p-4 text-left transition hover:border-emerald-400/60 focus:outline-none focus-visible:border-emerald-400/60">
+                        class="wave-glow group rounded-xl border border-emerald-400/25 bg-slate-950/60 p-4 text-left transition hover:border-emerald-400/60 focus:outline-none focus-visible:border-emerald-400/60">
                     <span class="block text-xs uppercase tracking-wide text-slate-400">Profit Factor</span>
                     <span class="num mt-1 block font-mono text-2xl font-semibold text-slate-100">5.06</span>
                     <span class="mt-1 block text-xs text-slate-500">на out-of-sample</span>
                     <span class="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400/80 transition group-hover:text-emerald-300">Как считается <span class="text-[9px]">▾</span></span>
                 </button>
                 <button type="button" data-metric="dd" aria-expanded="false"
-                        class="group rounded-xl border border-emerald-400/25 bg-slate-950/60 p-4 text-left transition hover:border-emerald-400/60 focus:outline-none focus-visible:border-emerald-400/60">
+                        class="wave-glow group rounded-xl border border-emerald-400/25 bg-slate-950/60 p-4 text-left transition hover:border-emerald-400/60 focus:outline-none focus-visible:border-emerald-400/60">
                     <span class="block text-xs uppercase tracking-wide text-slate-400">Max Drawdown</span>
                     <span class="num mt-1 block font-mono text-2xl font-semibold text-rose-400">2.1%</span>
                     <span class="mt-1 block text-xs text-slate-500">граница риска</span>
                     <span class="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400/80 transition group-hover:text-emerald-300">Как считается <span class="text-[9px]">▾</span></span>
                 </button>
                 <button type="button" data-metric="risk" aria-expanded="false"
-                        class="group rounded-xl border border-emerald-400/25 bg-slate-950/60 p-4 text-left transition hover:border-emerald-400/60 focus:outline-none focus-visible:border-emerald-400/60">
+                        class="wave-glow group rounded-xl border border-emerald-400/25 bg-slate-950/60 p-4 text-left transition hover:border-emerald-400/60 focus:outline-none focus-visible:border-emerald-400/60">
                     <span class="block text-xs uppercase tracking-wide text-slate-400">Риск на сделку</span>
                     <span class="num mt-1 block font-mono text-2xl font-semibold text-slate-100">2.00%</span>
                     <span class="mt-1 block text-xs text-slate-500">kill-switch 4.00%</span>
@@ -267,20 +267,44 @@
             }
         }
 
+        // One-time startup cascade: the same gentle .wave-glow highlight ripples
+        // across the four Hero metric cards (Доходность OOS -> Profit Factor ->
+        // Max Drawdown -> Риск на сделку) with a 150ms stagger on page load.
+        function playHeroMetricWave() {
+            const order = ["oos", "pf", "dd", "risk"];
+            order.forEach((key, index) => {
+                const btn = popoverByKey[key]
+                    ? document.querySelector('[data-metric="' + key + '"]')
+                    : null;
+                if (!btn) {
+                    return;
+                }
+                window.setTimeout(() => {
+                    btn.classList.add("wave-glow-active");
+                    window.setTimeout(() => {
+                        btn.classList.remove("wave-glow-active");
+                    }, 100);
+                }, index * 150);
+            });
+        }
+        if (document.readyState === "complete" || document.readyState === "interactive") {
+            window.setTimeout(playHeroMetricWave, 120);
+        } else {
+            window.addEventListener("DOMContentLoaded", () => {
+                window.setTimeout(playHeroMetricWave, 120);
+            });
+        }
+
         metricButtons.forEach((btn) => {
             const key = btn.dataset.metric;
             const popover = popoverByKey[key];
             if (!popover) {
                 return;
             }
+            // Single tap on touch (and click on desktop) reveals this metric's
+            // annotation immediately and replaces any previously open one.
             btn.addEventListener("click", function (event) {
                 event.stopPropagation();
-                // Single tap should toggle immediately on mobile. On desktop the
-                // explanation already lives in the Hero subtitle on hover, so the
-                // click only keeps the highlight state.
-                if (isDesktop()) {
-                    return;
-                }
                 const isOpen = !popover.classList.contains("hidden");
                 hideAll(null);
                 if (!isOpen) {
@@ -288,7 +312,13 @@
                     btn.setAttribute("aria-expanded", "true");
                 }
             });
-            btn.addEventListener("mouseenter", function () {
+            // Desktop hover only: pointerenter/pointerleave check the pointer
+            // type so a touch tap can never fire the hover branch (which caused
+            // the mobile double-tap bug). Touch uses the click handler above.
+            btn.addEventListener("pointerenter", function (event) {
+                if (event.pointerType !== "mouse") {
+                    return;
+                }
                 if (isDesktop()) {
                     hideAll(null);
                     showSubtitleExplanation(key);
@@ -299,7 +329,10 @@
                 popover.classList.remove("hidden");
                 btn.setAttribute("aria-expanded", "true");
             });
-            btn.addEventListener("mouseleave", function () {
+            btn.addEventListener("pointerleave", function (event) {
+                if (event.pointerType !== "mouse") {
+                    return;
+                }
                 if (isDesktop()) {
                     restoreSubtitle();
                     btn.setAttribute("aria-expanded", "false");
@@ -1023,8 +1056,6 @@
         let equityMode = true;
         // Key (<coin>:<index>) of the currently expanded trade detail row.
         let openTradeKey = null;
-        // Temporary entry/exit price levels pinned to the candle series.
-        let tradePriceLines = [];
 
         const fmtPrice = (value) => {
             const abs = Math.abs(value);
@@ -1054,7 +1085,7 @@
                         horzLines: { color: "rgba(148,163,184,0.08)" },
                     },
                     rightPriceScale: { borderColor: "rgba(148,163,184,0.2)" },
-                    timeScale: { borderColor: "rgba(148,163,184,0.2)", timeVisible: true, secondsVisible: false },
+                    timeScale: { borderColor: "rgba(148,163,184,0.2)", timeVisible: true, secondsVisible: false, rightOffset: 2 },
                     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
                     autoSize: true,
                 });
@@ -1072,6 +1103,8 @@
                     borderDownColor: DOWN_COLOR,
                     wickUpColor: UP_COLOR,
                     wickDownColor: DOWN_COLOR,
+                    lastValueVisible: false,
+                    priceLineVisible: false,
                 });
             }
             if (!equitySeries) {
@@ -1081,6 +1114,8 @@
                     bottomColor: "rgba(16,185,129,0.02)",
                     lineWidth: 2,
                     priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+                    lastValueVisible: false,
+                    priceLineVisible: false,
                 });
             }
         }
@@ -1248,21 +1283,6 @@
             return markers.sort((a, b) => a.time - b.time);
         }
 
-        function clearTradePriceLines() {
-            if (!candleSeries) {
-                tradePriceLines = [];
-                return;
-            }
-            tradePriceLines.forEach((line) => {
-                try {
-                    candleSeries.removePriceLine(line);
-                } catch (err) {
-                    // The level was already detached from the series.
-                }
-            });
-            tradePriceLines = [];
-        }
-
         // Sync the chart with a clicked trade: leave Equity mode, then fly the
         // camera out to a wide ±70-bar overview (550ms easeInOutCubic) and
         // seamlessly zoom back in (650ms easeInOutCubic) onto the trade window
@@ -1286,7 +1306,6 @@
             if (!chart || !candleSeries) {
                 return;
             }
-            clearTradePriceLines();
             const timeScale = chart.timeScale();
             // Derive the real candle step from the active coin's feed. Raw candle
             // timestamps are in kiloseconds, so scale the step onto the same
@@ -1358,25 +1377,6 @@
                 // 2) Seamless 650ms zoom-in onto the framed trade window.
                 animateVisibleRange(timeScale, wideFrom, wideTo, targetFrom, targetTo, 650);
             });
-
-            const entryLine = candleSeries.createPriceLine({
-                price: Number(trade.entry_price),
-                color: "#34d399",
-                lineWidth: 1,
-                lineStyle: LightweightCharts.LineStyle.Dashed,
-                axisLabelVisible: true,
-                title: "Вход",
-            });
-            const exitColor = Number(trade.pnl) >= 0 ? UP_COLOR : DOWN_COLOR;
-            const exitLine = candleSeries.createPriceLine({
-                price: Number(trade.exit_price),
-                color: exitColor,
-                lineWidth: 1,
-                lineStyle: LightweightCharts.LineStyle.Dashed,
-                axisLabelVisible: true,
-                title: "Выход",
-            });
-            tradePriceLines = [entryLine, exitLine];
         }
 
         // Interpolate the visible time range from [fromA,toA] to [fromB,toB]
@@ -1414,7 +1414,6 @@
         function renderCoin() {
             const coin = dataset.coins[activeCoin];
             ensureSeries();
-            clearTradePriceLines();
             equitySeries.applyOptions({ visible: false });
             candleSeries.applyOptions({ visible: true });
             // Reset any pinch/zoom/swipe panning left over from the previous
@@ -1672,6 +1671,19 @@
 
         window.alpha7ShowEquity = function () {
             if (!dataset) {
+                return;
+            }
+            equityMode = true;
+            render();
+        };
+
+        // Fires the 1000ms left-to-right equity curve reveal on demand. Called
+        // from the Anchor 1 observer once #tv-chart is centered in the viewport
+        // (before the first-visit coin wave switches to DOGE), and whenever the
+        // Equity Curve tab is viewed. A no-op before the feed has loaded so the
+        // reveal never runs against an empty dataset.
+        window.alpha7RevealEquity = function () {
+            if (!dataset || !dataset.equity_curve) {
                 return;
             }
             equityMode = true;
@@ -2145,6 +2157,12 @@
                     fired = true;
                     window.removeEventListener("scroll", check);
                     window.removeEventListener("resize", check);
+                    // Trigger the 1000ms left-to-right Equity curve reveal the
+                    // moment the chart block reaches the center of the viewport,
+                    // before the first-visit coin wave switches the tab to DOGE.
+                    if (window.alpha7RevealEquity) {
+                        window.alpha7RevealEquity();
+                    }
                     handler();
                 }
             }
