@@ -1258,11 +1258,15 @@
         }
 
         // Sync the chart with a clicked trade: leave Equity mode, then fly the
-        // camera out to a wide ±140-bar 4H overview (550ms easeInOutCubic) and
+        // camera out to a wide ±70-bar overview (550ms easeInOutCubic) and
         // seamlessly zoom back in (650ms easeInOutCubic) onto the trade window
-        // [entry - 12 bars, exit + 12 bars]. Both target windows are clamped to
-        // the loaded candle bounds so the flight never overshoots the data. The
-        // temporary entry/exit levels are pinned until another selection.
+        // [entry - 14 bars, exit + 14 bars] (~28 crisp candles). The bar step is
+        // derived dynamically from the active coin's candles instead of assuming
+        // a hardcoded 14400 step, so the framing stays correct on any timeframe.
+        // Both target windows are clamped strictly inside the loaded candle
+        // bounds and kept at least 12 bars wide, so the flight can never
+        // over-zoom into a couple of giant candles. The temporary entry/exit
+        // levels are pinned until another selection.
         function zoomToTrade(trade) {
             if (!dataset || !trade) {
                 return;
@@ -1278,23 +1282,54 @@
             }
             clearTradePriceLines();
             const timeScale = chart.timeScale();
-            const BAR = 14400;
-            const from = trade.entry_time - 12 * BAR;
-            const to = trade.exit_time + 12 * BAR;
-            // Wide "zoom-out" overview: ±140 four-hour bars around the trade.
-            let wideFrom = trade.entry_time - 140 * BAR;
-            let wideTo = trade.exit_time + 140 * BAR;
-            // Clamp both target windows to the available candle bounds.
+            // Derive the real candle step from the active coin's feed. Raw candle
+            // timestamps are in kiloseconds, so scale the step onto the same
+            // millisecond axis that renderCoin() uses for the series and that
+            // entry_time/exit_time already live on.
             const coin = dataset.coins[activeCoin];
             const candles = (coin && coin.candles) || [];
-            if (candles.length) {
-                const minTime = candles[0].time;
-                const maxTime = candles[candles.length - 1].time;
-                wideFrom = Math.max(minTime, wideFrom);
-                wideTo = Math.min(maxTime, wideTo);
-            }
-            const targetFrom = Math.max(from, wideFrom);
-            const targetTo = Math.min(to, wideTo);
+            const rawStep = candles.length > 1 ? candles[1].time - candles[0].time : 14400;
+            const barStep = Math.max(1, rawStep) * (TIME_UNIT_MS / 1000);
+            // Hard bounds of the loaded data on the chart's millisecond axis.
+            const minT = candles.length ? candles[0].time * (TIME_UNIT_MS / 1000) : 0;
+            const maxT = candles.length
+                ? candles[candles.length - 1].time * (TIME_UNIT_MS / 1000)
+                : 0;
+            // Never let the window collapse below 12 bars so the chart cannot
+            // over-zoom into a pair of oversized candles.
+            const minSpan = 12 * barStep;
+            const clampWindow = (from, to) => {
+                let lo = Math.max(minT, from);
+                let hi = Math.min(maxT, to);
+                if (hi - lo < minSpan) {
+                    const mid = (lo + hi) / 2;
+                    lo = mid - minSpan / 2;
+                    hi = mid + minSpan / 2;
+                    if (lo < minT) {
+                        lo = minT;
+                        hi = Math.min(maxT, minT + minSpan);
+                    }
+                    if (hi > maxT) {
+                        hi = maxT;
+                        lo = Math.max(minT, maxT - minSpan);
+                    }
+                }
+                return { from: lo, to: hi };
+            };
+            // Phase 1 target: wide "zoom-out" overview, ±70 bars around the trade.
+            const wide = clampWindow(
+                trade.entry_time - 70 * barStep,
+                trade.exit_time + 70 * barStep
+            );
+            // Phase 2 target: framed trade window, ±14 bars around the trade.
+            const framed = clampWindow(
+                trade.entry_time - 14 * barStep,
+                trade.exit_time + 14 * barStep
+            );
+            const wideFrom = wide.from;
+            const wideTo = wide.to;
+            const targetFrom = framed.from;
+            const targetTo = framed.to;
             // Current visible range = starting point of the camera flight.
             let curFrom = wideFrom;
             let curTo = wideTo;
@@ -1414,7 +1449,7 @@
                 'bg-white/5 px-3 py-1 font-mono text-[11px] font-medium text-slate-300">' +
                 label + "</span>";
             const narrative = (accent, title, text) =>
-                '<div class="rounded-xl border border-white/10 bg-white/[0.02] p-4">' +
+                '<div class="rounded-xl border border-white/[0.05] bg-white/[0.015] p-4">' +
                 '<div class="mb-2 flex items-center gap-2 text-xs font-semibold uppercase ' +
                 'tracking-wide ' + accent + '">' +
                 '<span class="h-1.5 w-1.5 rounded-full ' + accent.replace("text-", "bg-") + '"></span>' +
@@ -1434,7 +1469,7 @@
                 '<div class="w-full whitespace-normal">' +
                 '<div class="trade-detail-inner">' +
                 '<div class="trade-detail-card border-0 my-0">' +
-                '<div class="sticky left-0 w-[calc(100vw-2rem)] sm:w-full max-w-full whitespace-normal bg-[#0d1917]/95 px-4 py-4 sm:px-8 sm:py-5">' +
+                '<div class="sticky left-0 w-[calc(100vw-2rem)] sm:w-full max-w-full whitespace-normal bg-transparent px-4 py-4 sm:px-8 sm:py-5">' +
                 '<div class="grid gap-5">' +
                 '<div class="flex flex-wrap gap-2">' +
                 pill("Сжатие: " + squeeze + " ч.") +
