@@ -353,6 +353,16 @@ def _get_stats(request: Request) -> BotStatsReader:
     return request.app.state.stats
 
 
+def _get_bot_db_path(request: Request) -> str:
+    """Return the shared live bot SQLite path from ``app.state``.
+
+    The Auto News Guard toggle must always target the exact database read by the
+    trading bot (``app.state.bot_db_path``) so a change from ``/cabinet`` or
+    ``/admin`` persists to the same store the bot polls.
+    """
+    return request.app.state.bot_db_path
+
+
 @contextmanager
 def _open_store(request: Request) -> Iterator[WebUserStore]:
     """Yield a :class:`WebUserStore` opened in the current worker thread.
@@ -572,6 +582,10 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
     app = FastAPI(title="botbybit.ru", docs_url=None, redoc_url=None)
     app.state.config = config
     app.state.stats = BotStatsReader(config.bot_db_path)
+    # The exact SQLite DB read by the trading bot; shared so the Auto News Guard
+    # toggle written from ``/cabinet`` or ``/admin`` persists to the same store
+    # the bot reads on its next poll.
+    app.state.bot_db_path = config.bot_db_path
     _seed_news_store(config.web_db_path)
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
     if _STATIC_DIR.is_dir():
@@ -818,7 +832,7 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                 open_positions=positions,
                 closed_trades=stats.get_closed_trades(),
                 summary=stats.get_summary(),
-                auto_news_guard=_read_auto_news_guard(_get_config(request).bot_db_path),
+                auto_news_guard=_read_auto_news_guard(_get_bot_db_path(request)),
                 message=request.query_params.get("message"),
             ),
         )
@@ -873,7 +887,7 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
             return RedirectResponse(url="/", status_code=302)
         cfg = _get_config(request)
         turn_on = int(enabled) == 1
-        _write_auto_news_guard(cfg.bot_db_path, turn_on)
+        _write_auto_news_guard(_get_bot_db_path(request), turn_on)
         _enqueue_bot_command(cfg.web_db_path, "auto_news_on" if turn_on else "auto_news_off")
         if turn_on:
             message = quote_plus("Авто-защита от новостей включена")
@@ -911,7 +925,7 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                 recent_articles=recent_articles,
                 bot_command=bot_command,
                 users=users,
-                auto_news_guard=_read_auto_news_guard(cfg.bot_db_path),
+                auto_news_guard=_read_auto_news_guard(_get_bot_db_path(request)),
                 message=request.query_params.get("message"),
             ),
         )

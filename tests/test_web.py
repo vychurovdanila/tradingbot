@@ -527,7 +527,7 @@ def test_cabinet_auto_news_requires_auth_and_persists(
     # The cabinet renders the enabled state and the confirmation modal copy.
     page = client.get("/cabinet")
     assert page.status_code == 200
-    assert "Включена (Авто)" in page.text
+    assert "• Авто-защита включена" in page.text
     assert "Подтверждаю риски и включаю Авто" in page.text
 
     # Disabling clears the persisted toggle and the confirmation timestamp.
@@ -537,6 +537,30 @@ def test_cabinet_auto_news_requires_auth_and_persists(
     assert disable.status_code == 302
     assert _read_setting(config.bot_db_path, "auto_news_guard") is None
     assert _read_setting(config.bot_db_path, "auto_news_confirmed_at") is None
+
+
+def test_cabinet_auto_news_reflects_immediately_on_get(
+    config: WebConfig, client: TestClient
+) -> None:
+    """Enabling the guard from the cabinet is visible on the very next ``GET``.
+
+    ``POST /cabinet/auto-news`` (``enabled=1``) writes into the shared bot
+    database (``config.bot_db_path``); the subsequent render must immediately
+    show the emerald status pill and the disable button without a reload of the
+    application.
+    """
+    _auth_cookie(client, _USER_ID)
+
+    enable = client.post(
+        "/cabinet/auto-news", data={"enabled": "1"}, follow_redirects=False
+    )
+    assert enable.status_code == 302
+    assert _read_setting(config.bot_db_path, "auto_news_guard") == "1"
+
+    page = client.get("/cabinet")
+    assert page.status_code == 200
+    assert "• Авто-защита включена" in page.text
+    assert "Выключить Авто-защиту" in page.text
 
 
 def test_landing_shows_auto_news_pill(client: TestClient) -> None:
