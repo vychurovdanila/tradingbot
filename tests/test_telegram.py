@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -26,13 +27,14 @@ pytestmark = pytest.mark.filterwarnings(
 )
 
 # Expected inline keyboard payload for news alerts (Russian captions, stable
-# English ``callback_data``).
+# English ``callback_data``). Four action buttons: pause, kill, auto-guard, ignore.
 EXPECTED_KEYBOARD = [
     [
         {"text": "⏸ Пауза 2ч", "callback_data": "news_pause_2h"},
         {"text": "🚨 Закрыть всё", "callback_data": "news_kill_all"},
     ],
     [
+        {"text": "🤖 Авто-защита", "callback_data": "news_auto_prompt"},
         {"text": "✅ Игнорировать", "callback_data": "news_ignore"},
     ],
 ]
@@ -203,4 +205,112 @@ def test_callback_from_unauthorised_sender_is_ignored() -> None:
 
     assert calls == []
     assert runner.paused_hours is None
+
+
+# --- auto news-guard: mandatory 2-step disclaimer flow --------------------
+
+
+def test_status_button_opens_disclaimer(tmp_path: Path) -> None:
+    """``news_auto_prompt`` sends the step-1 disclaimer with confirm/cancel."""
+    notifier = TelegramNotifier(_make_config(db_path=str(tmp_path / "bot.sqlite3")))
+    calls = _record_calls(notifier)
+
+    _dispatch(notifier, _callback_update("news_auto_prompt"), _FakeRunner())
+
+    methods = [method for method, _ in calls]
+    assert "answerCallbackQuery" in methods
+    assert "sendMessage" in methods
+    disclaimer = next(
+        payload
+        for method, payload in calls
+        if method == "sendMessage"
+        and payload.get("reply_markup", {}).get("inline_keyboard") == [
+            [
+                {
+                    "text": "✅ Подтверждаю и включаю Авто",
+                    "callback_data": "news_auto_confirm",
+                },
+                {"text": "❌ Отмена", "callback_data": "news_auto_cancel"},
+            ]
+        ]
+    )
+    # The disclaimer explains the mechanism (2h auto-expiry) and the risks.
+    assert "Механизм работы" in disclaimer["text"]
+    assert "автоматически" in disclaimer["text"]
+    assert "Риски и ответственность" in disclaimer["text"]
+    # Nothing is persisted by the prompt alone (step 1).
+    assert notifier.is_auto_news_guard_enabled() is False
+
+
+def test_auto_confirm_persists_toggle_and_off_clears_it(tmp_path: Path) -> None:
+    """``news_auto_confirm`` persists the toggle; ``news_auto_off`` clears it."""
+    notifier = TelegramNotifier(_make_config(db_path=str(tmp_path / "bot.sqlite3")))
+    calls = _record_calls(notifier)
+
+    _dispatch(notifier, _callback_update("news_auto_confirm"), _FakeRunner())
+    assert notifier.is_auto_news_guard_enabled() is True
+    confirm = next(payload for method, payload in calls if method == "sendMessage")
+    assert "Авто-защита новостей включена" in confirm["text"]
+    assert confirm["reply_markup"]["inline_keyboard"] == [
+        [{"text": "🔴 Выключить Авто-защиту", "callback_data": "news_auto_off"}]
+    ]
+
+    calls.clear()
+    _dispatch(notifier, _callback_update("news_auto_off"), _FakeRunner())
+    assert notifier.is_auto_news_guard_enabled() is False
+    off = next(payload for method, payload in calls if method == "sendMessage")
+    assert "выключена" in off["text"]
+
+
+def test_auto_cancel_leaves_toggle_disabled(tmp_path: Path) -> None:
+    """``news_auto_cancel`` declines the disclaimer and keeps it disabled."""
+    notifier = TelegramNotifier(_make_config(db_path=str(tmp_path / "bot.sqlite3")))
+    calls = _record_calls(notifier)
+
+    _dispatch(notifier, _callback_update("news_auto_cancel"), _FakeRunner())
+
+    assert notifier.is_auto_news_guard_enabled() is False
+    message = next(payload for method, payload in calls if method == "sendMessage")
+    assert "не включена" in message["text"]
+
+
+def test_status_command_attaches_auto_guard_button(tmp_path: Path) -> None:
+    """The ``/status`` reply carries the ``🤖 Авто-защита`` button."""
+    notifier = TelegramNotifier(_make_config(db_path=str(tmp_path / "bot.sqlite3")))
+    calls = _record_calls(notifier)
+
+    update = {
+        "update_id": 2,
+        "message": {"chat": {"id": 1}, "from": {"id": 1}, "text": "/status"},
+    }
+
+    _dispatch(notifier, update, _FakeRunner())
+
+    payload = next(payload for method, payload in calls if method == "sendMessage")
+    assert payload["reply_markup"]["inline_keyboard"] == [
+        [{"text": "🤖 Авто-защита", "callback_data": "news_auto_prompt"}]
+    ]
+
+
+def test_web_command_auto_news_on_off(tmp_path: Path) -> None:
+    """``auto_news_on`` / ``auto_news_off`` set and clear the persisted toggle."""
+    notifier = TelegramNotifier(_make_config(db_path=str(tmp_path / "bot.sqlite3")))
+    _record_calls(notifier)
+
+    async def enable() -> None:
+        await notifier._apply_web_command(
+            "auto_news_on", RiskManager(notifier.config), _noop_kill, None
+        )
+
+    asyncio.run(enable())
+    assert notifier.is_auto_news_guard_enabled() is True
+
+    async def disable() -> None:
+        await notifier._apply_web_command(
+            "auto_news_off", RiskManager(notifier.config), _noop_kill, None
+        )
+
+    asyncio.run(disable())
+    assert notifier.is_auto_news_guard_enabled() is False
+
 

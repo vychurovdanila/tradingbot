@@ -27,6 +27,7 @@ import os
 import sqlite3
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 import aiohttp
@@ -68,14 +69,15 @@ _HTTP_TIMEOUT: Final[int] = 60
 
 # Inline action keyboard attached to every news-risk alert. Button captions are
 # Russian (user-facing) while ``callback_data`` stays English/stable. The layout
-# is two rows: [pause, kill] then [ignore], so the destructive action never sits
-# next to the safe "ignore" tap.
+# is two rows of two buttons so the destructive action never sits next to the
+# safe "ignore" tap: [pause, kill] then [auto-guard, ignore].
 _NEWS_ACTION_KEYBOARD: Final[list[list[dict[str, str]]]] = [
     [
         {"text": "⏸ Пауза 2ч", "callback_data": "news_pause_2h"},
         {"text": "🚨 Закрыть всё", "callback_data": "news_kill_all"},
     ],
     [
+        {"text": "🤖 Авто-защита", "callback_data": "news_auto_prompt"},
         {"text": "✅ Игнорировать", "callback_data": "news_ignore"},
     ],
 ]
@@ -89,6 +91,14 @@ _BOT_COMMANDS_TABLE: Final[str] = "bot_commands"
 
 # Hours the ``pause_2h`` web command suspends trading for.
 _PAUSE_WEB_COMMAND_HOURS: Final[float] = 2.0
+
+# Key/value settings table (in the live trading SQLite DB) that persists the
+# auto news-guard toggle across restarts.
+_BOT_SETTINGS_TABLE: Final[str] = "bot_settings"
+
+# Setting keys used by the mandatory 2-step auto news-guard confirmation flow.
+_AUTO_NEWS_GUARD_KEY: Final[str] = "auto_news_guard"
+_AUTO_NEWS_CONFIRMED_KEY: Final[str] = "auto_news_confirmed_at"
 
 
 class TelegramNotifier:
@@ -233,6 +243,103 @@ class TelegramNotifier:
             },
         )
 
+    # --- auto news-guard (2-step disclaimer flow) -------------------------
+    @staticmethod
+    def _auto_news_disclaimer_text() -> str:
+        """Return the Russian risk & responsibility warning for Auto-защита.
+
+        Step 1 of the mandatory 2-step flow: it explains the mechanism (local vs
+        global macro pause, automatic 2h expiry) and the user's responsibility
+        before the toggle can be enabled.
+        """
+        return (
+            "🤖 <b>Авто-защита новостей — подтверждение</b>\n"
+            "\n"
+            "<b>1) Механизм работы</b>\n"
+            "• Локальная новость по монете — бот сам ставит на паузу на 2 часа "
+            "только затронутую монету.\n"
+            "• Глобальная/макро-новость — на паузу 2 часа ставится весь портфель.\n"
+            "• По истечении 2 часов пауза снимается автоматически, придёт "
+            "спокойное уведомление о продолжении торговли. Вручную включать "
+            "ничего не нужно.\n"
+            "\n"
+            "<b>2) Риски и ответственность</b>\n"
+            "• Во время паузы возможен пропуск сильных движений рынка.\n"
+            "• Включая автономный режим, вы принимаете эти риски и подтверждаете "
+            "согласие с автоматическими паузами торговли.\n"
+            "\n"
+            "Подтвердите включение:"
+        )
+
+    @staticmethod
+    def _auto_news_disclaimer_keyboard() -> list[list[dict[str, str]]]:
+        """Return the confirm/cancel inline keyboard for the disclaimer (step 1)."""
+        return [
+            [
+                {
+                    "text": "✅ Подтверждаю и включаю Авто",
+                    "callback_data": "news_auto_confirm",
+                },
+                {"text": "❌ Отмена", "callback_data": "news_auto_cancel"},
+            ]
+        ]
+
+    async def send_auto_news_disclaimer(self) -> None:
+        """Send the step-1 disclaimer with confirm/cancel buttons to the admin.
+
+        No setting is changed here; the toggle is only persisted once the admin
+        taps ``news_auto_confirm`` (step 2).
+        """
+        if self.config.dry_run:
+            logger.info(
+                "DRY_RUN telegram auto-news disclaimer to admin {}",
+                self.config.telegram_admin_id,
+            )
+            return
+        await self._call(
+            "sendMessage",
+            {
+                "chat_id": self.config.telegram_admin_id,
+                "text": self._auto_news_disclaimer_text(),
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+                "reply_markup": {"inline_keyboard": self._auto_news_disclaimer_keyboard()},
+            },
+        )
+
+    async def _send_status_with_auto_button(self, text: str) -> None:
+        """Send the ``/status`` summary with the ``🤖 Авто-защита`` button.
+
+        Mirrors :meth:`send_message` but attaches a single inline button whose
+        ``callback_data`` (``news_auto_prompt``) opens the 2-step disclaimer flow.
+        """
+        if self.config.dry_run:
+            logger.info(
+                "DRY_RUN telegram status to admin {}: {}",
+                self.config.telegram_admin_id,
+                text,
+            )
+            return
+        await self._call(
+            "sendMessage",
+            {
+                "chat_id": self.config.telegram_admin_id,
+                "text": text,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+                "reply_markup": {
+                    "inline_keyboard": [
+                        [
+                            {
+                                "text": "🤖 Авто-защита",
+                                "callback_data": "news_auto_prompt",
+                            }
+                        ]
+                    ]
+                },
+            },
+        )
+
     async def _answer_callback(self, callback_id: str, text: str) -> None:
         """Acknowledge an inline-button callback (dismisses the spinner)."""
         if self.config.dry_run:
@@ -273,6 +380,89 @@ class TelegramNotifier:
     def _site_url(self) -> str:
         """Return the public portal origin (``WEB_SITE_URL`` or botbybit.ru)."""
         return os.getenv("WEB_SITE_URL", _DEFAULT_SITE_URL).rstrip("/")
+
+    # --- bot settings (live SQLite DB) ------------------------------------
+    def _settings_db_path(self) -> str:
+        """Return the live trading SQLite path that stores ``bot_settings``."""
+        return self.config.db_path
+
+    def _set_bot_setting(self, key: str, value: str) -> None:
+        """Upsert ``key`` -> ``value`` in ``bot_settings`` (never raises).
+
+        The table is created on first use. Storage failures are logged and
+        swallowed so a broken database can never crash the control loop.
+        """
+        conn: sqlite3.Connection | None = None
+        try:
+            path = Path(self._settings_db_path())
+            if path.parent and str(path.parent) not in ("", "."):
+                path.parent.mkdir(parents=True, exist_ok=True)
+            conn = sqlite3.connect(str(path), timeout=5.0)
+            conn.execute(
+                f"CREATE TABLE IF NOT EXISTS {_BOT_SETTINGS_TABLE} ("
+                "key TEXT PRIMARY KEY, "
+                "value TEXT NOT NULL, "
+                "updated_at TEXT NOT NULL)"
+            )
+            conn.execute(
+                f"INSERT INTO {_BOT_SETTINGS_TABLE} (key, value, updated_at) "
+                "VALUES (?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
+                "updated_at = excluded.updated_at",
+                (str(key), str(value), datetime.now(UTC).isoformat()),
+            )
+            conn.commit()
+        except (sqlite3.Error, OSError) as exc:
+            logger.warning("telegram: bot setting write failed ({}): {}", key, exc)
+        finally:
+            if conn is not None:
+                conn.close()
+
+    def _get_bot_setting(self, key: str) -> str | None:
+        """Return the stored ``key`` value, or ``None`` when absent/unreadable."""
+        db_path = self._settings_db_path()
+        if not os.path.exists(db_path):
+            return None
+        conn: sqlite3.Connection | None = None
+        try:
+            conn = sqlite3.connect(db_path, timeout=5.0)
+            cursor = conn.execute(
+                f"SELECT value FROM {_BOT_SETTINGS_TABLE} WHERE key = ?", (str(key),)
+            )
+            row = cursor.fetchone()
+            return str(row[0]) if row is not None else None
+        except (sqlite3.Error, OSError) as exc:
+            logger.warning("telegram: bot setting read failed ({}): {}", key, exc)
+            return None
+        finally:
+            if conn is not None:
+                conn.close()
+
+    def _delete_bot_setting(self, key: str) -> None:
+        """Remove ``key`` from ``bot_settings`` (never raises)."""
+        db_path = self._settings_db_path()
+        if not os.path.exists(db_path):
+            return
+        conn: sqlite3.Connection | None = None
+        try:
+            conn = sqlite3.connect(db_path, timeout=5.0)
+            conn.execute(
+                f"DELETE FROM {_BOT_SETTINGS_TABLE} WHERE key = ?", (str(key),)
+            )
+            conn.commit()
+        except (sqlite3.Error, OSError) as exc:
+            logger.warning("telegram: bot setting delete failed ({}): {}", key, exc)
+        finally:
+            if conn is not None:
+                conn.close()
+
+    def is_auto_news_guard_enabled(self) -> bool:
+        """Return ``True`` when the persisted auto news-guard toggle is on.
+
+        Read by :func:`bot.main._news_watcher` before every automatic pause. Any
+        missing table/row is treated as "disabled".
+        """
+        return self._get_bot_setting(_AUTO_NEWS_GUARD_KEY) == "1"
 
     async def _send_login_button(self, chat_id: int, token: str) -> None:
         """Reply with the inline button opening ``/auth/magic?token=<token>``.
@@ -431,6 +621,20 @@ class TelegramNotifier:
             await self.send_message(
                 "🚨 <b>Команда из кабинета: закрываю все позиции.</b>"
             )
+        elif action == "auto_news_on":
+            self._set_bot_setting(_AUTO_NEWS_GUARD_KEY, "1")
+            self._set_bot_setting(
+                _AUTO_NEWS_CONFIRMED_KEY, datetime.now(UTC).isoformat()
+            )
+            await self.send_message(
+                "✅ <b>Авто-защита новостей включена из кабинета botbybit.ru.</b>"
+            )
+        elif action == "auto_news_off":
+            self._delete_bot_setting(_AUTO_NEWS_GUARD_KEY)
+            self._delete_bot_setting(_AUTO_NEWS_CONFIRMED_KEY)
+            await self.send_message(
+                "🔴 <b>Авто-защита новостей выключена из кабинета botbybit.ru.</b>"
+            )
         else:
             logger.warning("telegram: unknown web command {!r}", action)
 
@@ -547,7 +751,7 @@ class TelegramNotifier:
 
         command = text.split()[0].split("@")[0].lower()
         if command == "/status":
-            await self.send_message(status_provider())
+            await self._send_status_with_auto_button(status_provider())
         elif command == "/pause":
             risk_manager.paused = True
             await self.send_message("⏸️ Торговля приостановлена вручную.")
@@ -574,9 +778,13 @@ class TelegramNotifier:
         Only callbacks sent by :attr:`LiveConfig.telegram_admin_id` are honoured.
         Recognised ``callback_data`` values:
 
-        * ``news_pause_2h`` — pause trading for two hours via ``runner`` and confirm.
-        * ``news_kill_all`` — close every position via ``runner`` (or ``on_kill``).
-        * ``news_ignore``   — acknowledge and continue trading.
+        * ``news_pause_2h``     — pause trading for two hours via ``runner``.
+        * ``news_kill_all``     — close every position via ``runner`` (or ``on_kill``).
+        * ``news_ignore``       — acknowledge and continue trading.
+        * ``news_auto_prompt``  — send the 2-step Auto-защита disclaimer (step 1).
+        * ``news_auto_confirm`` — persist ``auto_news_guard = 1`` (step 2).
+        * ``news_auto_cancel``  — decline the disclaimer; nothing is persisted.
+        * ``news_auto_off``     — clear the persisted ``auto_news_guard`` toggle.
         """
         data = str(callback.get("data") or "")
         callback_id = str(callback.get("id") or "")
@@ -616,6 +824,51 @@ class TelegramNotifier:
         elif data == "news_ignore":
             await self._answer_callback(
                 callback_id, "✅ Игнорировано, торговля продолжается"
+            )
+        elif data == "news_auto_prompt":
+            await self._answer_callback(callback_id, "🤖 Авто-защита: подтверждение")
+            await self.send_auto_news_disclaimer()
+        elif data == "news_auto_confirm":
+            now = datetime.now(UTC).isoformat()
+            self._set_bot_setting(_AUTO_NEWS_GUARD_KEY, "1")
+            self._set_bot_setting(_AUTO_NEWS_CONFIRMED_KEY, now)
+            await self._answer_callback(callback_id, "🤖 Авто-защита включена")
+            await self._call(
+                "sendMessage",
+                {
+                    "chat_id": self.config.telegram_admin_id,
+                    "text": (
+                        "✅ <b>Авто-защита новостей включена.</b>\n"
+                        "Локальная новость ставит на паузу 2ч только затронутую "
+                        "монету, глобальная/макро — весь портфель. По истечении "
+                        "2 часов пауза снимается автоматически."
+                    ),
+                    "parse_mode": "HTML",
+                    "disable_web_page_preview": True,
+                    "reply_markup": {
+                        "inline_keyboard": [
+                            [
+                                {
+                                    "text": "🔴 Выключить Авто-защиту",
+                                    "callback_data": "news_auto_off",
+                                }
+                            ]
+                        ]
+                    },
+                },
+            )
+        elif data == "news_auto_cancel":
+            await self._answer_callback(callback_id, "❌ Отменено")
+            await self.send_message(
+                "❌ <b>Авто-защита не включена.</b> Режим остаётся выключенным."
+            )
+        elif data == "news_auto_off":
+            self._delete_bot_setting(_AUTO_NEWS_GUARD_KEY)
+            self._delete_bot_setting(_AUTO_NEWS_CONFIRMED_KEY)
+            await self._answer_callback(callback_id, "🔴 Авто-защита выключена")
+            await self.send_message(
+                "🔴 <b>Авто-защита новостей выключена.</b> "
+                "Автоматические паузы по новостям больше не применяются."
             )
         else:
             logger.warning("telegram: unknown callback data {}", data)

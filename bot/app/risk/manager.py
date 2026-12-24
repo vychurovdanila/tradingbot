@@ -13,6 +13,7 @@ take-profit measured from that limit entry.
 
 from __future__ import annotations
 
+import time
 from datetime import date, datetime
 from typing import Literal, final
 
@@ -41,6 +42,10 @@ _PULLBACK_ATR_MULT: float = 0.20
 
 # Side literal shared by the trade plan and sizing branch.
 _Side = Literal["LONG", "SHORT"]
+
+# Human-readable label used by :meth:`RiskManager.pop_expired_pauses` when the
+# *portfolio-wide* pause (macro/global news) expires.
+_PORTFOLIO_LABEL: str = "весь портфель"
 
 
 @final
@@ -82,6 +87,17 @@ class RiskManager:
         self.current_utc_day: date | None = None
         self.paused: bool = False
         self.killed: bool = False
+        # Automatic news-guard state (see ``bot/main.py``). ``paused_until`` is a
+        # portfolio-wide deadline (a macro/global headline) while
+        # ``_symbol_paused_until`` holds one deadline per coin-specific headline.
+        # Both are epoch-second floats so a caller can pass an explicit ``now``
+        # and tests stay deterministic.
+        self.paused_until: float | None = None
+        self._symbol_paused_until: dict[str, float] = {}
+        # Labels whose pause expired during cleanup; drained once by
+        # :meth:`pop_expired_pauses` so the scheduler sends a single calm
+        # "trading resumed" notice per expiry.
+        self._expired_labels: list[str] = []
 
     # --- equity tracking -------------------------------------------------
     def update_equity(self, equity: float, now_utc: datetime) -> None:
@@ -103,17 +119,116 @@ class RiskManager:
             if drawdown <= -self.config.daily_stop_pct:
                 self.killed = True
 
+    # --- automatic news-guard pauses --------------------------------------
+    @staticmethod
+    def _symbol_label(symbol: str) -> str:
+        """Return the short human-readable coin label for ``symbol``.
+
+        ``"XRP/USDT:USDT"`` becomes ``"XRP"`` so an expiry notice reads
+        naturally in Russian without the exchange suffix.
+        """
+        base = symbol.split("/", 1)[0].strip()
+        return base.upper() if base else symbol
+
+    def pause_for(self, seconds: int) -> float:
+        """Pause the *whole portfolio* for ``seconds``; return the deadline.
+
+        Used for macro/global headlines. The deadline is an epoch-second float
+        and is cleared automatically by :meth:`pop_expired_pauses` once elapsed.
+        """
+        self.paused_until = time.time() + float(seconds)
+        return self.paused_until
+
+    def pause_symbol_for(self, symbol: str, seconds: int) -> float:
+        """Pause a single ``symbol`` for ``seconds``; return the deadline.
+
+        Used for coin-specific headlines. Repeated calls for the same symbol
+        extend the deadline to the latest value.
+        """
+        deadline = time.time() + float(seconds)
+        self._symbol_paused_until[symbol] = deadline
+        return deadline
+
+    def resume_symbol(self, symbol: str) -> None:
+        """Clear any coin-specific pause for ``symbol`` (no-op when absent)."""
+        self._symbol_paused_until.pop(symbol, None)
+
+    def is_paused(self, now: float | None = None) -> bool:
+        """Return ``True`` while trading is halted manually or by a timed pause.
+
+        A manual :attr:`paused` flag always wins. A timed portfolio pause
+        (:attr:`paused_until`) blocks trading until it elapses; the expired entry
+        is cleaned up here and buffered for the next :meth:`pop_expired_pauses`.
+        """
+        moment = time.time() if now is None else now
+        if self.paused:
+            return True
+        if self.paused_until is None:
+            return False
+        if self.paused_until <= moment:
+            self.paused_until = None
+            self._expired_labels.append(_PORTFOLIO_LABEL)
+            return False
+        return True
+
+    def is_symbol_paused(self, symbol: str, now: float | None = None) -> bool:
+        """Return ``True`` while ``symbol`` (or the whole portfolio) is paused.
+
+        Returns ``True`` when the global :meth:`is_paused` is active *or* a
+        coin-specific deadline for ``symbol`` has not yet elapsed. An expired
+        symbol entry is removed here (and buffered for :meth:`pop_expired_pauses`)
+        so the pause is automatically lifted with no manual re-enable.
+        """
+        moment = time.time() if now is None else now
+        if self.is_paused(moment):
+            return True
+        deadline = self._symbol_paused_until.get(symbol)
+        if deadline is None:
+            return False
+        if deadline <= moment:
+            del self._symbol_paused_until[symbol]
+            self._expired_labels.append(self._symbol_label(symbol))
+            return False
+        return True
+
+    def pop_expired_pauses(self, now: float | None = None) -> list[str]:
+        """Return labels whose 2h pause just expired and clear them.
+
+        Collects every deadline (portfolio-wide and per-symbol) that has elapsed
+        as of ``now``, removes it and returns human-readable Russian labels such
+        as ``"весь портфель"`` or ``"XRP"``. Returns at most one entry per target
+        so the scheduler can send a single calm "trading resumed" notice. Labels
+        buffered by :meth:`is_paused` / :meth:`is_symbol_paused` are drained too.
+        """
+        moment = time.time() if now is None else now
+        if self.paused_until is not None and self.paused_until <= moment:
+            self.paused_until = None
+            self._expired_labels.append(_PORTFOLIO_LABEL)
+        for symbol, deadline in list(self._symbol_paused_until.items()):
+            if deadline <= moment:
+                del self._symbol_paused_until[symbol]
+                self._expired_labels.append(self._symbol_label(symbol))
+        labels = list(dict.fromkeys(self._expired_labels))
+        self._expired_labels.clear()
+        return labels
+
     # --- trade admission -------------------------------------------------
-    def can_open_trade(self, open_positions_count: int) -> tuple[bool, str]:
+    def can_open_trade(
+        self, open_positions_count: int, symbol: str | None = None
+    ) -> tuple[bool, str]:
         """Return ``(allowed, reason)`` for a new entry given the open count.
 
         ``reason`` is an empty string when the trade is allowed and a Russian
-        human-readable explanation when it is blocked.
+        human-readable explanation when it is blocked. When ``symbol`` is
+        provided a coin-specific (or portfolio-wide) news pause also blocks it.
         """
         if self.killed:
             return False, "Достигнут дневной лимит убытка — торговля остановлена."
         if self.paused:
             return False, "Торговля приостановлена вручную."
+        if symbol is not None and self.is_symbol_paused(symbol):
+            label = self._symbol_label(symbol)
+            return False, f"Новостная пауза: вход по {label} временно заблокирован."
         if open_positions_count >= self.config.max_open_positions:
             reason = f"Достигнут лимит одновременно открытых позиций ({self.config.max_open_positions})."
             return False, reason

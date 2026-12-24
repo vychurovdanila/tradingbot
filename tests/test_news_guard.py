@@ -25,6 +25,7 @@ from bot.app.notifications.news_guard import (
     NewsRiskGuard,
     format_alert_ru,
 )
+from bot.app.risk.manager import RiskManager
 
 pytestmark = pytest.mark.filterwarnings(
     "ignore::pytest.PytestDeprecationWarning",
@@ -321,3 +322,95 @@ def test_proxy_is_applied_and_close_releases_state(tmp_path: Path) -> None:
         assert guard._conn is None
 
     asyncio.run(lifecycle())
+
+
+# --- auto news-guard: per-symbol pause & auto-expiry -----------------------
+
+
+def _risk_manager() -> RiskManager:
+    """Return a ``RiskManager`` bound to a test config (no DB needed)."""
+    return RiskManager(
+        LiveConfig(
+            _env_file=None,
+            bybit_api_key="test-key",
+            bybit_api_secret="test-secret",
+            telegram_bot_token="test-token",
+            telegram_admin_id=1,
+        )
+    )
+
+
+def test_pause_symbol_for_blocks_only_that_symbol() -> None:
+    """A coin-specific pause blocks the paused pair and nothing else."""
+    manager = _risk_manager()
+    manager.pause_symbol_for("XRP/USDT:USDT", 7200)
+
+    assert manager.is_symbol_paused("XRP/USDT:USDT") is True
+    assert manager.is_symbol_paused("ETH/USDT:USDT") is False
+
+    allowed, reason = manager.can_open_trade(0, symbol="XRP/USDT:USDT")
+    assert allowed is False
+    assert "XRP" in reason
+
+    allowed_other, _ = manager.can_open_trade(0, symbol="ETH/USDT:USDT")
+    assert allowed_other is True
+
+
+def test_resume_symbol_clears_pause() -> None:
+    """``resume_symbol`` removes a coin-specific pause immediately."""
+    manager = _risk_manager()
+    manager.pause_symbol_for("XRP/USDT:USDT", 7200)
+    manager.resume_symbol("XRP/USDT:USDT")
+
+    assert manager.is_symbol_paused("XRP/USDT:USDT") is False
+    allowed, _ = manager.can_open_trade(0, symbol="XRP/USDT:USDT")
+    assert allowed is True
+
+
+def test_symbol_pause_expires_automatically() -> None:
+    """An expired symbol pause is lifted with no manual re-enable."""
+    manager = _risk_manager()
+    deadline = manager.pause_symbol_for("XRP/USDT:USDT", 7200)
+
+    # Still paused one second before expiry, lifted one second after.
+    assert manager.is_symbol_paused("XRP/USDT:USDT", now=deadline - 1) is True
+    assert manager.is_symbol_paused("XRP/USDT:USDT", now=deadline + 1) is False
+    assert manager.can_open_trade(0, symbol="XRP/USDT:USDT")[0] is True
+
+
+def test_pop_expired_pauses_reports_symbol_and_portfolio() -> None:
+    """Expired pauses surface once as labels; globals as ``весь портфель``."""
+    manager = _risk_manager()
+    manager.pause_for(7200)
+    manager.pause_symbol_for("XRP/USDT:USDT", 7200)
+
+    # Nothing expired yet.
+    assert manager.pop_expired_pauses() == []
+
+    # Force both deadlines into the past.
+    assert manager.paused_until is not None
+    assert manager._symbol_paused_until["XRP/USDT:USDT"] is not None
+    past = 1.0
+    manager.paused_until = past
+    manager._symbol_paused_until["XRP/USDT:USDT"] = past
+
+    labels = manager.pop_expired_pauses()
+    assert sorted(labels) == ["XRP", "весь портфель"]
+    # A second drain returns nothing (single notice per expiry).
+    assert manager.pop_expired_pauses() == []
+    assert manager.is_paused() is False
+    assert manager.is_symbol_paused("XRP/USDT:USDT") is False
+
+
+def test_global_pause_blocks_every_symbol_and_cleans_up() -> None:
+    """A portfolio-wide pause blocks all symbols and auto-lifts on expiry."""
+    manager = _risk_manager()
+    deadline = manager.pause_for(7200)
+
+    assert manager.is_symbol_paused("ETH/USDT:USDT", now=deadline - 1) is True
+    assert manager.can_open_trade(0, symbol="ETH/USDT:USDT")[0] is False
+
+    # After expiry the global pause is cleaned up and buffered for a notice.
+    assert manager.is_paused(now=deadline + 1) is False
+    assert manager.pop_expired_pauses() == ["весь портфель"]
+

@@ -55,6 +55,9 @@ _HOUR_TICK_OFFSET_SECONDS: Final[int] = 5
 # Background news-risk poll cadence (seconds); 10 minutes per the task spec.
 _NEWS_POLL_INTERVAL_SECONDS: Final[int] = 600
 
+# Duration (seconds) of an automatic news pause — 2 hours per the task spec.
+_AUTO_NEWS_PAUSE_SECONDS: Final[int] = 7200
+
 # Portal SQLite database where live news alerts are published as SEO articles.
 _WEB_DB_PATH_ENV: Final[str] = "WEB_DB_PATH"
 _WEB_DB_PATH_DEFAULT: Final[str] = "/app/data/web/users.db"
@@ -105,8 +108,11 @@ async def _hourly_scheduler(runner: LiveRunner) -> None:
 
     The very first cycle runs immediately so the bot acts on the last closed
     candle right after startup instead of waiting for the next hour boundary.
+    Before each cycle any news-guard pause whose 2h timer has elapsed is reported
+    with a single calm "trading resumed" notice.
     """
     logger.info("scheduler: first hourly cycle on startup")
+    await _notify_expired_pauses(runner.risk_manager, runner.notifier)
     await runner.run_hourly_cycle()
 
     while True:
@@ -114,9 +120,27 @@ async def _hourly_scheduler(runner: LiveRunner) -> None:
         logger.info("scheduler: next cycle in {:.1f}s", delay)
         await asyncio.sleep(delay)
         try:
+            await _notify_expired_pauses(runner.risk_manager, runner.notifier)
             await runner.run_hourly_cycle()
         except Exception as exc:  # noqa: BLE001 - a bad cycle must not kill the scheduler
             logger.exception("scheduler: hourly cycle failed: {}", exc)
+
+
+async def _notify_expired_pauses(
+    risk_manager: RiskManager, notifier: TelegramNotifier
+) -> None:
+    """Send one calm "trading resumed" notice per just-expired news pause.
+
+    Called from the hourly scheduler and the news watcher so a 2h pause is
+    lifted automatically (no manual re-enable) and the operator is told trading
+    continues as usual.
+    """
+    for target in risk_manager.pop_expired_pauses():
+        logger.info("news guard: pause expired for {} — trading resumed", target)
+        await notifier.send_message(
+            "✅ 2-часовая новостная пауза "
+            f"(<b>{target}</b>) завершена, торговля продолжается в штатном режиме."
+        )
 
 
 def _site_url() -> str:
@@ -156,7 +180,31 @@ def _format_news_alert_ru(alert: NewsAlert) -> str:
     return "\n".join(lines)
 
 
-async def _news_watcher(news_guard: NewsRiskGuard, notifier: TelegramNotifier) -> None:
+def _portfolio_pairs() -> list[str]:
+    """Return the configured portfolio pairs (7 by default) as a list."""
+    return list(LiveConfig().pairs)
+
+
+def _affected_pairs(alert: NewsAlert, pairs: list[str]) -> list[str]:
+    """Return the portfolio ``pairs`` whose base coin is tagged in ``alert``.
+
+    ``alert.matched_tags`` holds short tags such as ``"XRP"`` or ``"BTC"``; a
+    pair like ``"XRP/USDT:USDT"`` matches when its base coin (``XRP``) is present.
+    """
+    tags = {str(tag).upper() for tag in alert.matched_tags}
+    affected: list[str] = []
+    for pair in pairs:
+        base = pair.split("/", 1)[0].strip().upper()
+        if base and base in tags:
+            affected.append(pair)
+    return affected
+
+
+async def _news_watcher(
+    news_guard: NewsRiskGuard,
+    notifier: TelegramNotifier,
+    risk_manager: RiskManager,
+) -> None:
     """Poll the news guard every :data:`_NEWS_POLL_INTERVAL_SECONDS` and alert.
 
     The first poll runs after one interval (not on startup) so a fresh deploy
@@ -165,13 +213,20 @@ async def _news_watcher(news_guard: NewsRiskGuard, notifier: TelegramNotifier) -
     to the portal's :class:`web.news_seo.SeoNewsStore` first to obtain its slug,
     then rendered to clean Russian HTML and pushed with action buttons plus a
     direct link to ``/news/{slug}`` and the ``/admin`` control panel via
-    :meth:`TelegramNotifier.send_news_alert`. Feed errors are logged and never
-    terminate the loop; :class:`asyncio.CancelledError` is re-raised so shutdown
-    works.
+    :meth:`TelegramNotifier.send_news_alert`.
+
+    When the persisted ``auto_news_guard`` toggle is on (see
+    :meth:`TelegramNotifier.is_auto_news_guard_enabled`) a global/macro headline
+    pauses the whole portfolio for two hours and a coin-specific headline pauses
+    only the affected pairs, each announced with a calm notice. Expired pauses
+    are lifted automatically with a single "trading resumed" message. Feed errors
+    are logged and never terminate the loop; :class:`asyncio.CancelledError` is
+    re-raised so shutdown works.
     """
     logger.info(
         "news watcher: started (interval={}s)", _NEWS_POLL_INTERVAL_SECONDS
     )
+    pairs = notifier.config.pairs
     while True:
         await asyncio.sleep(_NEWS_POLL_INTERVAL_SECONDS)
         try:
@@ -183,12 +238,56 @@ async def _news_watcher(news_guard: NewsRiskGuard, notifier: TelegramNotifier) -
             continue
         slugs = _publish_alerts_to_portal(alerts) if alerts else {}
         base = _site_url()
+        auto_guard = notifier.is_auto_news_guard_enabled()
         for alert in alerts:
             slug = slugs.get(alert.alert_id)
             article_url = f"{base}/news/{slug}" if slug else None
             await notifier.send_news_alert(
                 _format_news_alert_ru(alert), article_url=article_url
             )
+            if auto_guard:
+                await _apply_auto_news_pause(alert, notifier, risk_manager, pairs)
+        await _notify_expired_pauses(risk_manager, notifier)
+
+
+async def _apply_auto_news_pause(
+    alert: NewsAlert,
+    notifier: TelegramNotifier,
+    risk_manager: RiskManager,
+    pairs: list[str],
+) -> None:
+    """Apply an automatic 2h news pause for ``alert`` under the auto-guard.
+
+    A global/macro headline (``severity`` of ``high``/``critical`` or every
+    portfolio coin affected) pauses the whole portfolio; otherwise only the
+    affected pairs are paused. Each case sends one calm Russian notice that
+    trading resumes automatically after two hours.
+    """
+    window = _AUTO_NEWS_PAUSE_SECONDS
+    affected = _affected_pairs(alert, pairs)
+    is_global = alert.severity in {"high", "critical"} or (
+        pairs and len(affected) == len(pairs)
+    )
+    if is_global:
+        risk_manager.pause_for(window)
+        logger.info("news guard: portfolio paused for {}s (auto)", window)
+        await notifier.send_message(
+            "🤖 <b>Авто-защита: глобальная/макро-новость.</b>\n"
+            "Весь портфель поставлен на паузу 2 часа. По истечении торговля "
+            "возобновится автоматически — вручную включать ничего не нужно."
+        )
+        return
+    if not affected:
+        return
+    for pair in affected:
+        risk_manager.pause_symbol_for(pair, window)
+    labels = ", ".join(sorted({pair.split("/", 1)[0] for pair in affected}))
+    logger.info("news guard: paused pairs for {}s (auto): {}", window, affected)
+    await notifier.send_message(
+        "🤖 <b>Авто-защита: локальная новость.</b>\n"
+        f"Пары <b>{labels}</b> поставлены на паузу 2 часа. По истечении "
+        "торговля возобновится автоматически — вручную включать ничего не нужно."
+    )
 
 
 def _publish_alerts_to_portal(alerts: list[NewsAlert]) -> dict[str, str]:
@@ -330,7 +429,7 @@ async def _run_stack() -> None:
                 name="hourly-scheduler",
             ),
             asyncio.create_task(
-                _news_watcher(news_guard, telegram),
+                _news_watcher(news_guard, telegram, risk_manager),
                 name="news-watcher",
             ),
         ]
