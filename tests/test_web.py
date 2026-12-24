@@ -106,7 +106,7 @@ def test_landing_renders_public_page(client: TestClient) -> None:
     body = response.text
     assert "/login/telegram" in body
     assert "Войти через Telegram" in body
-    assert "Alpha-7 v5.2" in body
+    assert "Alpha-7 v5.3" in body
     assert "Калькулятор доходности депозита" in body
     assert "Тарифы подписки" in body
     # The embedded Telegram Login Widget was removed from the landing page.
@@ -162,7 +162,9 @@ def test_llms_txt_exposes_ai_friendly_summary(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.text
     assert "botbybit.ru" in body
-    assert "Alpha-7 v5.2" in body
+    assert "Alpha-7 v5.3" in body
+    assert "Smart Money Crowd Guard" in body
+    assert "Long/Short Account Ratio" in body
     assert "NewsRiskGuard" in body
     for coin in ("ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA"):
         assert coin in body

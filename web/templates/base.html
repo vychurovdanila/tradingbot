@@ -4,12 +4,12 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{% block title %}botbybit.ru — Alpha-7 v5.2{% endblock %}</title>
-    <meta name="description" content="{% block description %}Торговый бот Alpha-7 v5.2 для Bybit: ETH, SOL, DOGE, XRP, ARB, OP, ADA. Мониторинг, сигналы и управление.{% endblock %}" />
+    <title>{% block title %}botbybit.ru — Alpha-7 v5.3{% endblock %}</title>
+    <meta name="description" content="{% block description %}Торговый бот Alpha-7 v5.3 для Bybit: ETH, SOL, DOGE, XRP, ARB, OP, ADA. Мониторинг, сигналы и управление.{% endblock %}" />
     <link rel="canonical" href="https://botbybit.ru{{ request.url.path }}" />
     <!-- OpenGraph -->
-    <meta property="og:title" content="{% block og_title %}botbybit.ru — Alpha-7 v5.2{% endblock %}" />
-    <meta property="og:description" content="{% block og_description %}Торговый бот Alpha-7 v5.2 для Bybit: ETH, SOL, DOGE, XRP, ARB, OP, ADA. Мониторинг, сигналы и управление.{% endblock %}" />
+    <meta property="og:title" content="{% block og_title %}botbybit.ru — Alpha-7 v5.3{% endblock %}" />
+    <meta property="og:description" content="{% block og_description %}Торговый бот Alpha-7 v5.3 для Bybit: ETH, SOL, DOGE, XRP, ARB, OP, ADA. Мониторинг, сигналы и управление.{% endblock %}" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://botbybit.ru{{ request.url.path }}" />
     <meta property="og:site_name" content="botbybit.ru" />
@@ -18,10 +18,10 @@
     {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
-        "name": "botbybit.ru — Alpha-7 v5.2",
+        "name": "botbybit.ru — Alpha-7 v5.3",
         "applicationCategory": "FinanceApplication",
         "operatingSystem": "Web",
-        "description": "Alpha-7 v5.2 — некастодиальные торговые сигналы для фьючерсов Bybit USDT-Perpetual: ETH, SOL, DOGE, XRP, ARB, OP, ADA. Стратегия 1H Volatility Squeeze Breakout, подтверждение по Open Interest и защита NewsRiskGuard от новостных штормов.",
+        "description": "Alpha-7 v5.3 — некастодиальные торговые сигналы для фьючерсов Bybit USDT-Perpetual: ETH, SOL, DOGE, XRP, ARB, OP, ADA. Стратегия 1H Volatility Squeeze Breakout, подтверждение по Open Interest, защита NewsRiskGuard от новостных штормов и фильтр Smart Money Crowd Guard по Bybit V5 Long/Short Account Ratio.",
         "url": "https://botbybit.ru/",
         "inLanguage": "ru",
         "offers": [
@@ -37,7 +37,7 @@
                 "name": "Monthly",
                 "price": "490",
                 "priceCurrency": "RUB",
-                "description": "Месячная подписка на сигналы Alpha-7 v5.2"
+                "description": "Месячная подписка на сигналы Alpha-7 v5.3"
             },
             {
                 "@type": "Offer",
@@ -238,7 +238,7 @@
                             <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/70"></span>
                             <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
                         </span>
-                        <span class="num font-mono text-[11px] font-medium text-emerald-300">Engine v5.2 · Bybit V5 API</span>
+                        <span class="num font-mono text-[11px] font-medium text-emerald-300">Engine v5.3 · Bybit V5 API</span>
                     </p>
                     <p class="mt-4 max-w-sm text-xs leading-relaxed text-slate-400">
                         Информационно-аналитическая SaaS-платформа для мониторинга рыночной волатильности
@@ -389,7 +389,7 @@
                     title: "Регламент информационно-аналитического сервиса botbybit.ru",
                     paragraphs: [
                         "Настоящий Регламент определяет порядок предоставления доступа и правила использования информационно-аналитического сервиса botbybit.ru (далее — «Сервис»).",
-                        "1. Назначение Сервиса. Сервис предоставляет аналитические инструменты: технические сигналы алгоритмической системы Alpha-7 v5.2, телеметрию, карточки инструментов, калькулятор объёма позиции и сопутствующие информационные материалы по фьючерсам USDT-Perpetual биржи Bybit.",
+                        "1. Назначение Сервиса. Сервис предоставляет аналитические инструменты: технические сигналы алгоритмической системы Alpha-7 v5.3, телеметрию, карточки инструментов, калькулятор объёма позиции и сопутствующие информационные материалы по фьючерсам USDT-Perpetual биржи Bybit.",
                         "2. Правовой статус. Сервис является информационно-аналитической SaaS-платформой. Он не является брокером, дилером, доверительным управляющим, инвестиционным советником и не осуществляет торговлю от имени и за счёт пользователей.",
                         "3. Некастодиальность. Сервис не принимает, не хранит и не распоряжается денежными средствами пользователя, не запрашивает API-ключи с правом на вывод и не имеет доступа к балансу пользователя на бирже.",
                         "4. Порядок доступа. Доступ предоставляется после авторизации через Telegram. Пользователю может быть доступен бесплатный пробный период и платные тарифы, условия которых публикуются на странице тарифов.",
@@ -403,7 +403,7 @@
                     title: "Публичная оферта",
                     paragraphs: [
                         "Настоящий документ является публичной офертой botbybit.ru (далее — «Сервис») и определяет условия предоставления доступа к информационно-аналитической SaaS-платформе.",
-                        "1. Предмет. Сервис предоставляет платный доступ к информационно-аналитическим материалам: сигналам алгоритмической системы Alpha-7 v5.2, телеметрии, калькулятору риска и сопутствующим инструментам. Сервис не является брокером, дилером, доверительным управляющим или инвестиционным советником.",
+                        "1. Предмет. Сервис предоставляет платный доступ к информационно-аналитическим материалам: сигналам алгоритмической системы Alpha-7 v5.3, телеметрии, калькулятору риска и сопутствующим инструментам. Сервис не является брокером, дилером, доверительным управляющим или инвестиционным советником.",
                         "2. Отсутствие доступа к средствам. Архитектура Сервиса является non-custodial: Сервис не принимает, не хранит и не распоряжается денежными средствами пользователя. Все сделки пользователь совершает самостоятельно на своей бирже Bybit.",
                         "3. Акцепт. Оплата подписки или активация пробного доступа означает полное и безоговорочное принятие условий настоящей оферты.",
                         "4. Стоимость. Актуальные тарифы публикуются на странице тарифов. Оплата производится за период подписки; по окончании периода доступ автоматически не продлевается без новой оплаты.",

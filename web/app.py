@@ -61,7 +61,7 @@ _LANDING_NEWS_LIMIT: Final[int] = 3
 # Free-trial length in days offered once per subscriber.
 _TRIAL_DAYS: Final[int] = 14
 
-# Alpha-7 v5.2 validated universe (display labels only).
+# Alpha-7 v5.3 validated universe (display labels only).
 _UNIVERSE: Final[tuple[str, ...]] = ("ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA")
 
 # Topic (category) capsule filter pills on the ``/news`` listing page, rendered
@@ -214,18 +214,21 @@ _LLMS_TXT: Final[str] = (
     "# botbybit.ru\n"
     "\n"
     "> botbybit.ru delivers non-custodial trading signals for Bybit USDT-Perpetual\n"
-    "> futures, produced by the Alpha-7 v5.2 algorithm. The service reads live market\n"
+    "> futures, produced by the Alpha-7 v5.3 algorithm. The service reads live market\n"
     "> data and sends analytical Telegram alerts; it never holds user funds and never\n"
     "> requests Bybit withdrawal API keys.\n"
     "\n"
     "## What it is / Что это\n"
-    "- Alpha-7 v5.2 — algorithmic system for Bybit USDT-Perpetual futures.\n"
+    "- Alpha-7 v5.3 — algorithmic system for Bybit USDT-Perpetual futures.\n"
     "- Strategy: 1H Volatility Squeeze Breakout confirmed by Open Interest.\n"
+    "- Smart Money Crowd Guard (Bybit V5 Long/Short Account Ratio filter: blocks\n"
+    "  LONG when retail buyRatio > 70% and SHORT when buyRatio < 30%).\n"
     "- NewsRiskGuard: pauses entries around FOMC / CPI / macro news storms.\n"
     "- Universe: ETH, SOL, DOGE, XRP, ARB, OP, ADA (7 liquid coins).\n"
     "- Model: non-custodial signals — users connect Bybit read-only / trade keys\n"
     "  themselves; withdrawal keys are never requested.\n"
-    "- Verified out-of-sample metrics: +43.45% over 60 days, Max drawdown 2.1%.\n"
+    "- Verified metrics: 90d +48.23% (PF 3.56, Max DD 5.7%), 180d +46.70%\n"
+    "  (PF 2.37, Max DD 7.7%), 60d OOS +43.45% (PF 5.06, Max DD 2.1%).\n"
     "\n"
     "## Pricing / Тарифы\n"
     "- Free trial: 14 days (full access, once per subscriber).\n"

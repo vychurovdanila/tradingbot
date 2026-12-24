@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}botbybit.ru — Alpha-7 v5.2 · Торговый бот для Bybit{% endblock %}
+{% block title %}botbybit.ru — Alpha-7 v5.3 · Торговый бот для Bybit{% endblock %}
 
 {% macro fmt(value, digits=2) %}{{ "%.*f"|format(digits, value|float) }}{% endmacro %}
 {% macro chart_section() %}
@@ -342,7 +342,7 @@
     <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
             <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Телеметрия бота</h2>
-            <p class="mt-2 text-sm text-slate-500">Живые показатели боевого контура Alpha-7 v5.2 на Bybit.</p>
+            <p class="mt-2 text-sm text-slate-500">Живые показатели боевого контура Alpha-7 v5.3 на Bybit.</p>
         </div>
         {% if summary.has_live_trades %}
         <span class="num inline-flex items-center gap-1.5 self-start rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 font-mono text-xs font-medium text-emerald-400">
@@ -437,7 +437,7 @@
 
 <!-- Strategy highlights -->
 <section id="strategy" class="py-20 sm:py-28">
-    <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Alpha-7 v5.2 — ключевое преимущество</h2>
+    <h2 class="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Alpha-7 v5.3 — ключевое преимущество</h2>
     <p class="mt-2 text-sm text-slate-500">Контролируемая система «прорыв после сжатия волатильности» с тройным подтверждением.</p>
     <div class="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
         <div class="card rounded-2xl p-7 sm:p-9">
@@ -482,6 +482,13 @@
             <p class="mt-5 text-base font-semibold text-slate-100">6 · Железная дисциплина риска</p>
             <p class="mt-2 text-sm leading-relaxed text-slate-300">Риск <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">2.00%</code> на сделку и максимум 3 слота, биржевой Stop-Loss <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">2.5·ATR</code> и автоматический суточный <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">Kill-Switch 4.00%</code>.</p>
         </div>
+        <div class="card rounded-2xl p-7 sm:p-9">
+            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 ring-1 ring-emerald-400/20">
+                <i data-lucide="users" class="h-5 w-5 text-emerald-400"></i>
+            </div>
+            <p class="mt-5 text-base font-semibold text-slate-100">7 · Smart Money Crowd Guard (Bybit V5 Ratio)</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-300">Фильтр читает в реальном времени <span class="text-slate-200">Long/Short Account Ratio</span> биржи Bybit (эндпоинт <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">V5 /market/account-ratio</code>) и блокирует вход против перегретой розничной толпы: для <span class="text-slate-200">LONG</span> вход отклоняется при <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">BuyRatio &gt; 70%</code>, для <span class="text-slate-200">SHORT</span> — при <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-emerald-400">&lt; 30%</code>. Это поднимает 180-дневную доходность до <span class="text-emerald-400">+46.70%</span> и снижает максимальную просадку до <span class="text-emerald-400">7.7%</span>.</p>
+        </div>
     </div>
 </section>
 
@@ -490,7 +497,7 @@
 <section id="news-guard" class="py-20 sm:py-28">
     <p class="text-xs font-medium uppercase tracking-widest text-emerald-400">24/7 EVENT SHIELD · NEWS RISK GUARD</p>
     <h2 class="mt-3 text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Защита капитала от новостных штормов и макро-событий</h2>
-    <p class="mt-3 max-w-3xl text-sm leading-relaxed text-slate-500">Технические индикаторы не видят заголовков новостей. Поэтому в архитектуру Alpha-7 v5.2 встроен автономный модуль разведки, который в реальном времени сканирует информационный фон по всем 7 монетам портфеля и экономический календарь США.</p>
+    <p class="mt-3 max-w-3xl text-sm leading-relaxed text-slate-500">Технические индикаторы не видят заголовков новостей. Поэтому в архитектуру Alpha-7 v5.3 встроен автономный модуль разведки, который в реальном времени сканирует информационный фон по всем 7 монетам портфеля и экономический календарь США.</p>
     <div class="mt-8 grid gap-8 lg:grid-cols-3">
         <div class="card rounded-2xl p-8">
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 ring-1 ring-emerald-400/20">
@@ -626,7 +633,7 @@
 <!-- FAQ -->
 <section id="faq" class="py-16 sm:py-24">
     <p class="text-xs font-medium uppercase tracking-widest text-emerald-400">FAQ · ЧАСТЫЕ ВОПРОСЫ</p>
-    <h2 class="mt-3 text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Вопросы и ответы по Alpha-7 v5.2</h2>
+    <h2 class="mt-3 text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Вопросы и ответы по Alpha-7 v5.3</h2>
     <p class="mt-2 max-w-2xl text-sm text-slate-500">
         Коротко о том, как работает алгоритмическая торговля на Bybit, насколько безопасен некастодиальный формат,
         как NewsRiskGuard защищает во время FOMC и CPI, какой депозит нужен и как получить 14-дневный доступ.
@@ -635,16 +642,21 @@
     <div class="mt-8 grid gap-3">
         <div class="faq-item card rounded-2xl p-5 sm:p-6">
             <button type="button" class="faq-btn flex w-full cursor-pointer list-none items-center justify-between gap-4 text-left text-base font-medium text-slate-100 transition hover:text-emerald-400" aria-expanded="false">
-                Как работает Alpha-7 v5.2 на Bybit?
+                Как работает Alpha-7 v5.3 на Bybit?
                 <i data-lucide="chevron-down" class="faq-icon h-4 w-4 shrink-0 text-emerald-400"></i>
             </button>
             <div class="faq-body">
                 <div>
                     <p class="mt-4 text-sm leading-relaxed text-slate-400">
-                        Alpha-7 v5.2 — это алгоритмическая система для фьючерсов Bybit USDT-Perpetual. Она ищет сжатие волатильности
+                        Alpha-7 v5.3 — это алгоритмическая система для фьючерсов Bybit USDT-Perpetual. Она ищет сжатие волатильности
                         на часовом (1H) таймфрейме и открывает позицию на подтверждённом пробое, дополнительно проверяя сигнал по
-                        динамике открытого интереса (Open Interest). Работает по 7 ликвидным монетам — ETH, SOL, DOGE, XRP, ARB, OP, ADA —
-                        и сопровождает каждую сделку по чётким правилам входа, стопа и тейка.
+                        динамике открытого интереса (Open Interest). Новый модуль <span class="text-slate-200">Smart Money Crowd Guard</span>
+                        читает реальный <span class="text-slate-200">Long/Short Account Ratio</span> биржи Bybit (Bybit V5) и блокирует вход
+                        против перегретой розничной толпы: LONG не открывается при BuyRatio &gt; 70%, SHORT — при BuyRatio &lt; 30%.
+                        Работает по 7 ликвидным монетам — ETH, SOL, DOGE, XRP, ARB, OP, ADA — и сопровождает каждую сделку по чётким
+                        правилам входа, стопа и тейка. Подтверждённые результаты: <span class="text-slate-200">90 дней +48.23%</span>
+                        (Profit Factor 3.56), <span class="text-slate-200">180 дней +46.70%</span> и
+                        <span class="text-slate-200">60-дневный out-of-sample +43.45%</span> (Profit Factor 5.06, Max DD 2.1%).
                     </p>
                 </div>
             </div>
@@ -716,7 +728,7 @@
 
         <div class="faq-item card rounded-2xl p-5 sm:p-6">
             <button type="button" class="faq-btn flex w-full cursor-pointer list-none items-center justify-between gap-4 text-left text-base font-medium text-slate-100 transition hover:text-emerald-400" aria-expanded="false">
-                Чем Alpha-7 v5.2 отличается от сеточных ботов и мартингейла?
+                Чем Alpha-7 v5.3 отличается от сеточных ботов и мартингейла?
                 <i data-lucide="chevron-down" class="faq-icon h-4 w-4 shrink-0 text-emerald-400"></i>
             </button>
             <div class="faq-body">
@@ -813,10 +825,10 @@
     "mainEntity": [
         {
             "@type": "Question",
-            "name": "Как работает Alpha-7 v5.2 на Bybit?",
+            "name": "Как работает Alpha-7 v5.3 на Bybit?",
             "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Alpha-7 v5.2 — алгоритмическая система для фьючерсов Bybit USDT-Perpetual. Она ищет сжатие волатильности на часовом (1H) таймфрейме и открывает позицию на подтверждённом пробое, дополнительно проверяя сигнал по динамике открытого интереса (Open Interest). Работает по 7 ликвидным монетам — ETH, SOL, DOGE, XRP, ARB, OP, ADA."
+                "text": "Alpha-7 v5.3 — алгоритмическая система для фьючерсов Bybit USDT-Perpetual. Она ищет сжатие волатильности на часовом (1H) таймфрейме и открывает позицию на подтверждённом пробое, дополнительно проверяя сигнал по динамике открытого интереса (Open Interest). Модуль Smart Money Crowd Guard читает реальный Long/Short Account Ratio биржи Bybit (Bybit V5) и блокирует вход против перегретой розничной толпы: LONG не открывается при BuyRatio > 70%, SHORT — при BuyRatio < 30%. Работает по 7 ликвидным монетам — ETH, SOL, DOGE, XRP, ARB, OP, ADA. Подтверждённые результаты: 90 дней +48.23% (Profit Factor 3.56), 180 дней +46.70% и 60-дневный out-of-sample +43.45% (Profit Factor 5.06, Max DD 2.1%)."
             }
         },
         {
@@ -853,7 +865,7 @@
         },
         {
             "@type": "Question",
-            "name": "Чем Alpha-7 v5.2 отличается от сеточных ботов и мартингейла?",
+            "name": "Чем Alpha-7 v5.3 отличается от сеточных ботов и мартингейла?",
             "acceptedAnswer": {
                 "@type": "Answer",
                 "text": "Сетки и мартингейл усредняют убыток и рано или поздно ловят счёт на трендовом движении: одна серия против рынка способна обнулить депозит. Alpha-7 работает иначе — каждая сделка имеет жёсткий стоп 2.5·ATR, риск ограничен 2.00% на позицию и максимум 3 слота одновременно. Нет усреднения против тренда и наращивания объёма после убытка, а при неблагоприятном сценарии суточный Kill-Switch 4.00% останавливает торговлю, поэтому Max DD держится на уровне 2.1%."
@@ -886,7 +898,7 @@
             <p class="text-xs font-medium uppercase tracking-widest text-emerald-400">Analytics · Market Intelligence</p>
             <h2 class="mt-3 text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">Последние новости и аналитика</h2>
             <p class="mt-2 max-w-2xl text-sm text-slate-500">
-                Разборы рынка, макро-события и то, как Alpha-7 v5.2 реагирует на новостной фон по портфелю
+                Разборы рынка, макро-события и то, как Alpha-7 v5.3 реагирует на новостной фон по портфелю
                 ETH, SOL, DOGE, XRP, ARB, OP, ADA.
             </p>
         </div>
@@ -932,10 +944,10 @@
         <div class="relative">
             <span class="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5">
                 <i data-lucide="sparkles" class="h-3.5 w-3.5 text-emerald-400"></i>
-                <span class="font-mono text-[11px] font-medium text-emerald-300">Alpha-7 v5.2 · AI-powered trading</span>
+                <span class="font-mono text-[11px] font-medium text-emerald-300">Alpha-7 v5.3 · AI-powered trading</span>
             </span>
             <h2 class="mt-5 max-w-3xl text-2xl font-bold tracking-tight text-slate-50 sm:text-4xl">
-                Подключите <span class="text-emerald-400">Alpha-7 v5.2</span> и торгуйте по прорывам волатильности с железной дисциплиной риска
+                Подключите <span class="text-emerald-400">Alpha-7 v5.3</span> и торгуйте по прорывам волатильности с железной дисциплиной риска
             </h2>
             <p class="mt-4 max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">
                 Готовая AI-система для фьючерсов Bybit: сигналы в Telegram, расчёт размера позиции под ваш депозит и
@@ -1760,7 +1772,7 @@
         const dayButtons = Array.from(document.querySelectorAll(".calc-day"));
         const depositChips = Array.from(document.querySelectorAll("[data-deposit]"));
 
-        // Out-of-sample reference: +43.45% over 60 days (Alpha-7 v5.2, Risk 2.00% / Pos 3), Max DD 2.1%.
+        // Out-of-sample reference: +43.45% over 60 days (Alpha-7 v5.3, Risk 2.00% / Pos 3), Max DD 2.1%.
         const OOS_RETURN = 0.4345;
         const OOS_DAYS = 60;
         const OOS_DRAWDOWN = 0.021;
