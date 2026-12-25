@@ -27,8 +27,52 @@
 <div class="mt-8 rounded-2xl border border-emerald-400/40 bg-emerald-400/10 px-6 py-4 text-sm text-emerald-300">{{ message }}</div>
 {% endif %}
 
+<!-- Guest preview onboarding -->
+{% if guest_preview %}
+<section class="mt-8 rounded-2xl border border-emerald-400/40 bg-emerald-400/10 p-4 sm:mt-10 sm:p-8">
+    <div class="flex flex-wrap items-center gap-3">
+        <span class="inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-400/15 px-3.5 py-1.5 font-mono text-xs font-medium text-emerald-300">
+            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>
+            Демо-режим · гостевой просмотр
+        </span>
+        <span class="text-xs text-emerald-200/80">Депозит 1000 USDT · риск 2% · калькулятор интерактивен</span>
+    </div>
+    <h2 class="mt-4 text-lg font-semibold text-slate-50 sm:text-2xl">Попробуйте кабинет без регистрации</h2>
+    <p class="mt-2 max-w-3xl text-sm leading-relaxed text-slate-300">
+        Вы видите демонстрационные данные: настройки, открытые позиции и калькулятор размера позиции работают в реальном времени — меняйте депозит, риск и стоп, чтобы посчитать сайз. Это лишь предпросмотр: реальные сигналы, привязка ключей и торговля требуют входа.
+    </p>
+    <ul class="mt-5 grid gap-3 text-sm text-slate-300 sm:grid-cols-3">
+        <li class="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+            <p class="font-semibold text-emerald-300">🔑 Вход за 1 клик</p>
+            <p class="mt-1 text-slate-400">Вход через Telegram или Email открывает привязку API-ключей Bybit V5 и активацию 14-дневного пробного периода.</p>
+        </li>
+        <li class="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+            <p class="font-semibold text-emerald-300">🔗 Привязка Bybit V5</p>
+            <p class="mt-1 text-slate-400">Подключение ключей Bybit V5 API для реальной торговли доступно только после авторизации.</p>
+        </li>
+        <li class="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+            <p class="font-semibold text-emerald-300">🎁 14 дней бесплатно</p>
+            <p class="mt-1 text-slate-400">Пробный период даёт полный доступ к живым сигналам бота. Активация — сразу после входа.</p>
+        </li>
+    </ul>
+    <div class="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/5 p-4 text-sm text-slate-300">
+        <p class="font-semibold text-emerald-300">Что происходит после окончания пробного периода</p>
+        <p class="mt-1 text-slate-400">
+            Новостные дайджесты <span class="font-medium text-emerald-300">продолжают приходить</span> — вы остаётесь в курсе рынка. Торговые сигналы <span class="font-medium text-rose-300">ставятся на паузу</span> до продления подписки. Продлите доступ, чтобы возобновить живые сигналы.
+        </p>
+    </div>
+    <div class="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <a href="/login/telegram"
+           class="rounded-xl bg-emerald-400 px-6 py-3.5 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
+            Войти через Telegram и активировать 14 дней
+        </a>
+        <span class="text-xs text-slate-400">Быстрый вход через Telegram или Email — привязка Bybit V5 API и пробный период станут доступны сразу.</span>
+    </div>
+</section>
+{% endif %}
+
 <!-- Trial -->
-{% if trial_available %}
+{% if trial_available and not guest_preview %}
 <section class="mt-8 sm:mt-10">
     <div class="card rounded-2xl p-4 sm:p-8">
         <h2 class="text-lg font-semibold text-slate-100">Бесплатный пробный период</h2>
@@ -52,17 +96,25 @@
                 <label class="block text-sm font-medium text-slate-300" for="deposit_usd">Депозит, USDT</label>
                 <input id="deposit_usd" name="deposit_usd" type="number" min="0" step="10"
                        value="{{ settings.deposit_usd }}"
+                       {% if guest_preview %}readonly{% endif %}
                        class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
             </div>
             <div class="min-w-0">
                 <label class="block text-sm font-medium text-slate-300" for="risk_pct">Риск на сделку, %</label>
                 <input id="risk_pct" name="risk_pct" type="number" min="0" max="100" step="0.1"
                        value="{{ settings.risk_pct }}"
+                       {% if guest_preview %}readonly{% endif %}
                        class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
             </div>
+            {% if guest_preview %}
+            <p class="rounded-xl border border-emerald-400/30 bg-emerald-400/5 px-4 py-3 text-xs text-slate-400">
+                Сохранение параметров доступно после входа. Демо-значения: 1000 USDT · риск 2%.
+            </p>
+            {% else %}
             <button type="submit" class="w-full rounded-xl bg-emerald-400 px-4 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
                 Сохранить
             </button>
+            {% endif %}
         </form>
     </div>
 
@@ -167,7 +219,12 @@
             </span>
         </div>
         <div class="mt-6">
-            {% if auto_news_guard %}
+            {% if guest_preview %}
+            <a href="/login/telegram"
+               class="inline-block rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-6 py-3.5 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-400/25">
+                Войти, чтобы включить Авто-защиту
+            </a>
+            {% elif auto_news_guard %}
             <form method="post" action="/cabinet/auto-news">
                 <input type="hidden" name="enabled" value="0" />
                 <button type="submit" class="rounded-xl border border-white/10 bg-white/5 px-6 py-3.5 text-sm font-semibold text-slate-200 transition hover:bg-white/10">

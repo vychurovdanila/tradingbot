@@ -805,12 +805,39 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
 
     @app.get("/cabinet", response_class=HTMLResponse)
     def cabinet(request: Request) -> Response:
-        """Render the subscriber cabinet (redirects when unauthenticated)."""
-        payload = _session_or_none(request)
-        if payload is None:
-            return RedirectResponse(url="/", status_code=302)
+        """Render the subscriber cabinet.
 
+        Authenticated subscribers see their live data. Unauthenticated visitors
+        get an interactive **guest preview** (``guest_preview=True``) rendered
+        with demo settings instead of a redirect, so they can explore the
+        position-size calculator and understand the trial before signing in.
+        The ``POST`` routes remain protected (``302`` to ``/``).
+        """
+        payload = _session_or_none(request)
         stats = _get_stats(request)
+        if payload is None:
+            return templates.TemplateResponse(
+                request,
+                "cabinet.html",
+                _template_context(
+                    request,
+                    guest_preview=True,
+                    user={"first_name": "", "username": ""},
+                    settings={"deposit_usd": 1000.0, "risk_pct": 2.0},
+                    subscription={
+                        "active": False,
+                        "expires_display": "—",
+                        "days_left": 0,
+                    },
+                    trial_available=True,
+                    open_positions=[],
+                    closed_trades=[],
+                    summary={},
+                    auto_news_guard=False,
+                    message=None,
+                ),
+            )
+
         with _open_store(request) as store:
             user = store.get_user(int(payload["telegram_id"]))
         if user is None:

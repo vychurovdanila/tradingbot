@@ -499,11 +499,32 @@ def test_summary_reports_has_live_trades_false_without_db(config: WebConfig) -> 
 # --- cabinet --------------------------------------------------------------
 
 
-def test_cabinet_redirects_when_unauthenticated(client: TestClient) -> None:
-    """Anonymous visitors are bounced back to the landing page."""
+def test_cabinet_guest_preview_when_unauthenticated(client: TestClient) -> None:
+    """Anonymous visitors see an interactive guest preview instead of a redirect.
+
+    ``GET /cabinet`` renders ``cabinet.html`` with ``guest_preview=True`` (demo
+    deposit 1000, risk 2%) and an emerald onboarding banner explaining that
+    Telegram / Email login unlocks Bybit V5 API binding and the 14-day trial,
+    and that after the trial news digests continue while trading signals pause.
+    Protected ``POST`` routes still bounce anonymous callers to ``/``.
+    """
     response = client.get("/cabinet", follow_redirects=False)
-    assert response.status_code == 302
-    assert response.headers["location"] == "/"
+    assert response.status_code == 200
+    body = response.text
+    assert "Личный кабинет" in body
+    # Onboarding banner with trial & post-trial behaviour.
+    assert "Попробуйте кабинет без регистрации" in body
+    assert "14" in body
+    # Login CTA for the 1-click auth flow.
+    assert "/login/telegram" in body
+    # The position-size calculator stays interactive for guests.
+    assert "Калькулятор размера позиции" in body
+    # Protected POST routes remain guarded (302 to the landing page).
+    anon_post = client.post(
+        "/cabinet/auto-news", data={"enabled": "1"}, follow_redirects=False
+    )
+    assert anon_post.status_code == 302
+    assert anon_post.headers["location"] == "/"
 
 
 def test_cabinet_renders_when_authenticated(client: TestClient) -> None:
