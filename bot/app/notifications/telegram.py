@@ -85,6 +85,16 @@ _NEWS_ACTION_KEYBOARD: Final[list[list[dict[str, str]]]] = [
 # Public admin terminal URL referenced by the news alert keyboard.
 _DEFAULT_ADMIN_URL: Final[str] = "https://botbybit.ru/admin"
 
+# Bybit USDT-perpetual terminal deep link. ``{base}`` is the base asset of the
+# traded pair (e.g. ``ETH`` for ``ETH/USDT``); the inline button opens the
+# matching futures terminal so the admin can mirror the entry in one tap.
+_BYBIT_FUTURES_URL_TEMPLATE: Final[str] = "https://www.bybit.com/trade/usdt/{base}USDT"
+
+# Initial protective stop distance expressed in ATR units (mirrors the live
+# engine's ``ATR_STOP_MULT``); used to derive the trailing-stop distance shown
+# on the entry card when the caller does not provide it explicitly.
+_SIGNAL_TRAIL_ATR_MULT: Final[float] = 1.2
+
 # Portal database (shared with the web application) where the admin terminal
 # writes control commands polled by :meth:`TelegramNotifier.poll_commands`.
 _BOT_COMMANDS_TABLE: Final[str] = "bot_commands"
@@ -199,6 +209,75 @@ class TelegramNotifier:
                 "text": text,
                 "parse_mode": "HTML",
                 "disable_web_page_preview": True,
+            },
+        )
+
+    @staticmethod
+    def _bybit_futures_url(symbol: str) -> str:
+        """Return the Bybit USDT-perpetual terminal URL for ``symbol``.
+
+        ``symbol`` is a pair such as ``"ETH/USDT"``; the base asset is extracted
+        (``"ETH"``) and upper-cased so ``ETH/USDT`` and ``eth/usdt`` both map to
+        ``https://www.bybit.com/trade/usdt/ETHUSDT``.
+        """
+        base = symbol.split("/")[0].upper()
+        return _BYBIT_FUTURES_URL_TEMPLATE.format(base=base)
+
+    @staticmethod
+    def _signal_trailing_distance(atr_1h: float) -> float:
+        """Return the trailing-stop distance shown on the entry card.
+
+        Mirrors the live engine's ratcheting stop: ``1.2 * ATR`` expressed in
+        price units (absolute distance, not a percentage of the entry).
+        """
+        return _SIGNAL_TRAIL_ATR_MULT * atr_1h
+
+    async def send_signal_card(
+        self,
+        symbol: str,
+        side: str,
+        entry_price: float,
+        stop_loss: float,
+        tp1_price: float,
+        trail_distance: float,
+    ) -> None:
+        """Send a Russian entry-signal card with 1-tap copy and Bybit deep link.
+
+        Price levels (entry, Stop-Loss, TP1, trailing distance) are wrapped in
+        ``<code>`` tags so a single tap on mobile Telegram copies the exact
+        value. An inline URL button opens the matching Bybit USDT-perpetual
+        terminal for ``symbol`` so the admin can mirror the entry instantly.
+
+        Never raises: in ``DRY_RUN`` the card is logged instead of being sent,
+        mirroring :meth:`send_message`.
+        """
+        direction = "ЛОНГ" if side == "LONG" else "ШОРТ"
+        text = (
+            f"🚀 <b>Сигнал на вход</b> {direction} {symbol}\n"
+            f"Вход: <code>{entry_price:.6g}</code>\n"
+            f"Стоп-лосс: <code>{stop_loss:.6g}</code>\n"
+            f"Тейк-профит 1: <code>{tp1_price:.6g}</code>\n"
+            f"Дистанция трейлинга: <code>{trail_distance:.6g}</code>"
+        )
+        button_text = f"⚡ Открыть {symbol.split('/')[0].upper()}USDT на Bybit"
+        keyboard = [
+            [{"text": button_text, "url": self._bybit_futures_url(symbol)}],
+        ]
+        if self.config.dry_run:
+            logger.info(
+                "DRY_RUN telegram signal card to admin {}: {}",
+                self.config.telegram_admin_id,
+                text,
+            )
+            return
+        await self._call(
+            "sendMessage",
+            {
+                "chat_id": self.config.telegram_admin_id,
+                "text": text,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+                "reply_markup": {"inline_keyboard": keyboard},
             },
         )
 

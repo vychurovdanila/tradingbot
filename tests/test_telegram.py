@@ -145,6 +145,91 @@ def test_send_news_alert_dry_run_skips_request() -> None:
     assert calls == []
 
 
+# --- send_signal_card: 1-tap copy prices + Bybit deep link ----------------
+
+# Expected inline keyboard for entry-signal cards: a single URL button that
+# opens the matching Bybit USDT-perpetual terminal for the traded base asset.
+EXPECTED_SIGNAL_KEYBOARD = [
+    [
+        {
+            "text": "⚡ Открыть ETHUSDT на Bybit",
+            "url": "https://www.bybit.com/trade/usdt/ETHUSDT",
+        }
+    ]
+]
+
+
+def test_send_signal_card_wraps_prices_in_code_tags() -> None:
+    """Entry, stop, TP1 and trailing distance are wrapped in ``<code>`` tags."""
+    notifier = TelegramNotifier(_make_config())
+    calls = _record_calls(notifier)
+
+    asyncio.run(
+        notifier.send_signal_card(
+            "ETH/USDT",
+            "LONG",
+            entry_price=1650.5,
+            stop_loss=1600.25,
+            tp1_price=1725.75,
+            trail_distance=12.5,
+        )
+    )
+
+    assert len(calls) == 1
+    method, payload = calls[0]
+    assert method == "sendMessage"
+    assert payload["parse_mode"] == "HTML"
+    text = payload["text"]
+    assert "<code>1650.5</code>" in text
+    assert "<code>1600.25</code>" in text
+    assert "<code>1725.75</code>" in text
+    assert "<code>12.5</code>" in text
+    # Every price level is tappable-to-copy, not left as plain text.
+    assert "Вход: 1650.5" not in text
+    assert "Стоп-лосс: 1600.25" not in text
+
+
+def test_send_signal_card_attaches_bybit_terminal_button() -> None:
+    """The card carries a deep-link button to the Bybit USDT-perp terminal."""
+    notifier = TelegramNotifier(_make_config())
+    calls = _record_calls(notifier)
+
+    asyncio.run(
+        notifier.send_signal_card(
+            "ETH/USDT",
+            "LONG",
+            entry_price=1650.5,
+            stop_loss=1600.25,
+            tp1_price=1725.75,
+            trail_distance=12.5,
+        )
+    )
+
+    _, payload = calls[0]
+    assert payload["reply_markup"] == {"inline_keyboard": EXPECTED_SIGNAL_KEYBOARD}
+    button = payload["reply_markup"]["inline_keyboard"][0][0]
+    assert button["url"] == "https://www.bybit.com/trade/usdt/ETHUSDT"
+
+
+def test_send_signal_card_dry_run_skips_request() -> None:
+    """In ``DRY_RUN`` mode the signal card is logged, never sent."""
+    notifier = TelegramNotifier(_make_config(dry_run=True))
+    calls = _record_calls(notifier)
+
+    asyncio.run(
+        notifier.send_signal_card(
+            "ETH/USDT",
+            "SHORT",
+            entry_price=1650.5,
+            stop_loss=1700.0,
+            tp1_price=1575.0,
+            trail_distance=12.5,
+        )
+    )
+
+    assert calls == []
+
+
 # --- callback_query handling ----------------------------------------------
 
 
