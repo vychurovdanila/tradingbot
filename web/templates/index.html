@@ -360,14 +360,13 @@
             if (!popover) {
                 return;
             }
-            // Desktop mouse click reveals this metric's annotation immediately
-            // and replaces any previously open one. Touch is handled on
-            // pointerup below, so the trailing synthetic click it would emit is
-            // ignored here (never toggling the just-revealed popover closed).
+            // Single clean click handler for BOTH mouse and touch: it reveals
+            // this metric's annotation on the very first tap/click and swaps
+            // out any other open one. Acting only on `click` (no pointerup
+            // sibling) means there is no second handler racing the browser's
+            // synthetic click, so the popover can never flash for 1ms and
+            // close again on a mobile tap.
             btn.addEventListener("click", function (event) {
-                if (event.pointerType === "touch" || event.detail === 0) {
-                    return;
-                }
                 event.stopPropagation();
                 const isOpen = !popover.classList.contains("hidden");
                 hideAll(null);
@@ -384,31 +383,10 @@
                     btn.setAttribute("aria-expanded", "true");
                 }
             });
-            // Radical single-tap fix for touch: act directly on pointerup when a
-            // finger lifts on this card, and swallow the event so the browser
-            // never turns the first tap into a synthetic hover + delayed click.
-            // The annotation is therefore revealed on the VERY first tap. The
-            // click handler above still serves desktop mouse input.
-            btn.addEventListener("pointerup", function (event) {
-                if (event.pointerType !== "touch") {
-                    return;
-                }
-                event.preventDefault();
-                event.stopPropagation();
-                const isOpen = !popover.classList.contains("hidden");
-                hideAll(null);
-                if (!isOpen) {
-                    const panel = document.getElementById("hero-metric-panel");
-                    if (panel) {
-                        panel.classList.remove("hidden");
-                    }
-                    popover.classList.remove("hidden");
-                    btn.setAttribute("aria-expanded", "true");
-                }
-            });
             // Desktop hover only: pointerenter/pointerleave check the pointer
             // type so a touch tap can never fire the hover branch (which caused
-            // the mobile double-tap bug). Touch uses the pointerup handler above.
+            // the mobile double-tap bug). Touch input is served by the click
+            // handler above.
             btn.addEventListener("pointerenter", function (event) {
                 if (event.pointerType !== "mouse") {
                     return;
@@ -457,8 +435,18 @@
             });
         });
 
-        document.addEventListener("click", function () {
+        // Clicking anywhere outside the metric buttons and the annotation panel
+        // collapses the panel; a click inside either is left alone so the tap
+        // that opened an annotation never immediately closes it.
+        document.addEventListener("click", function (event) {
+            if (event.target.closest("[data-metric], #hero-metric-panel")) {
+                return;
+            }
             hideAll(null);
+            const panel = document.getElementById("hero-metric-panel");
+            if (panel) {
+                panel.classList.add("hidden");
+            }
         });
     })();
 </script>
@@ -684,7 +672,6 @@
                     </button>
                     {% endfor %}
                 </div>
-                <button type="button" id="calc-trial-cta" data-open-trial-modal class="mt-6 w-full rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-5 py-3 text-sm font-semibold text-emerald-300 hover:bg-emerald-400/25 transition-all duration-500 opacity-0 pointer-events-none">Попробовать бесплатно</button>
                 <input id="calc-days" type="hidden" value="90" />
             </div>
             <div class="rounded-2xl border border-white/10 bg-white/[0.02] p-8">
@@ -703,6 +690,7 @@
                     </div>
                 </dl>
                 <p id="calc-compound" class="num mt-6 font-mono text-xs text-emerald-400/80">—</p>
+                <button type="button" id="calc-trial-cta" data-open-trial-modal class="mt-6 w-full rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-5 py-3 text-sm font-semibold text-emerald-300 hover:bg-emerald-400/25 transition-all duration-500 opacity-0 pointer-events-none">Попробовать бесплатно</button>
                 <p class="mt-4 text-xs leading-relaxed text-slate-500">
                     Расчёт основан на доходности +48.23% за 90 дней (PF 3.56, Max DD 5.7%, 31 сделка) из верифицированного журнала сделок.
                     Out-of-sample проверка на 60 днях: +43.45% (PF 5.06, Max DD 2.1%). Прошлые результаты не гарантируют будущую доходность.
@@ -2228,6 +2216,7 @@
 
         <div class="mt-6 flex flex-col items-center gap-3">
             <a href="/login/telegram" class="w-full rounded-xl bg-emerald-400 px-6 py-3.5 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">Войти через Telegram и активировать 14 дней</a>
+            <a href="/cabinet?demo=1" class="rounded-full border border-white/15 bg-white/[0.04] px-5 py-2 text-center text-xs font-medium text-slate-200 transition hover:border-emerald-400/50">Демо-режим ЛК (без регистрации)</a>
             <p class="text-xs text-slate-500">Закрывается по Esc или клику вне окна</p>
         </div>
     </div>
