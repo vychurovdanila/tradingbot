@@ -120,10 +120,34 @@ class _FakeRiskManager:
 
 
 class _FakeNotifier:
-    """Notifier stub that discards every message."""
+    """Notifier stub that records signal cards and discards plain messages."""
+
+    def __init__(self) -> None:
+        self.signal_cards: list[dict[str, Any]] = []
 
     async def send_message(self, text: str) -> None:
         return None
+
+    async def send_signal_card(
+        self,
+        symbol: str,
+        side: str,
+        *,
+        entry_price: float,
+        stop_loss: float,
+        tp1_price: float,
+        trail_distance: float,
+    ) -> None:
+        self.signal_cards.append(
+            {
+                "symbol": symbol,
+                "side": side,
+                "entry_price": entry_price,
+                "stop_loss": stop_loss,
+                "tp1_price": tp1_price,
+                "trail_distance": trail_distance,
+            }
+        )
 
 
 def _make_runner(
@@ -199,3 +223,27 @@ def test_short_entry_proceeds_when_crowd_is_neutral(
     runner, _ = _make_runner(tmp_path, signal=-1, monkeypatch=monkeypatch)
     gateway = _run_process_pair(runner, monkeypatch, buy_ratio=0.55)
     assert [entry[1] for entry in gateway.entries] == ["sell"]
+
+
+def test_open_position_sends_signal_card_with_plan_levels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A live ``LONG`` entry emits a signal card carrying the plan's levels.
+
+    The card must carry the symbol, side, entry, stop-loss, TP1 and the ATR
+    derived trailing distance so the admin gets 1-tap copyable levels plus the
+    Bybit deep link on every entry.
+    """
+    runner, _ = _make_runner(tmp_path, signal=1, monkeypatch=monkeypatch)
+    _run_process_pair(runner, monkeypatch, buy_ratio=0.55)
+
+    notifier = runner.notifier
+    assert len(notifier.signal_cards) == 1  # type: ignore[attr-defined]
+    card = notifier.signal_cards[0]  # type: ignore[attr-defined]
+    assert card["symbol"] == _SYMBOL
+    assert card["side"] == "LONG"
+    assert card["entry_price"] == _LAST_BAR["close"]
+    assert card["stop_loss"] == _LAST_BAR["close"] * 0.99
+    assert card["tp1_price"] == _LAST_BAR["close"] * 1.01
+    # Trailing distance mirrors the engine's ``1.2 * ATR`` ratchet.
+    assert card["trail_distance"] == 1.2 * _LAST_BAR["atr_1h"]

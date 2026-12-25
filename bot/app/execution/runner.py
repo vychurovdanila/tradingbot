@@ -433,15 +433,28 @@ class LiveRunner:
         )
         self._save_position(position)
 
-        direction = "ЛОНГ" if plan.side == "LONG" else "ШОРТ"
-        await self.notifier.send_message(
-            f"🚀 <b>Открыта позиция</b> {direction} {symbol}\n"
-            f"Вход: {plan.entry_price:.6g}\n"
-            f"Объём: {plan.qty:.6g}\n"
-            f"Стоп-лосс: {plan.stop_loss:.6g}\n"
-            f"Тейк-профит 1: {plan.tp1_price:.6g}\n"
-            f"Время (UTC): {now_utc:%Y-%m-%d %H:%M}"
-        )
+        # Prefer the rich entry card (1-tap copyable <code> levels + a Bybit
+        # deep-link button); fall back to the plain message for notifier stand-ins
+        # that predate ``send_signal_card`` (e.g. older test fakes).
+        if hasattr(self.notifier, "send_signal_card"):
+            await self.notifier.send_signal_card(
+                symbol,
+                plan.side,
+                entry_price=plan.entry_price,
+                stop_loss=plan.stop_loss,
+                tp1_price=plan.tp1_price,
+                trail_distance=_TRAIL_ATR_MULT * plan.atr_1h,
+            )
+        else:
+            direction = "ЛОНГ" if plan.side == "LONG" else "ШОРТ"
+            await self.notifier.send_message(
+                f"🚀 <b>Открыта позиция</b> {direction} {symbol}\n"
+                f"Вход: {plan.entry_price:.6g}\n"
+                f"Объём: {plan.qty:.6g}\n"
+                f"Стоп-лосс: {plan.stop_loss:.6g}\n"
+                f"Тейк-профит 1: {plan.tp1_price:.6g}\n"
+                f"Время (UTC): {now_utc:%Y-%m-%d %H:%M}"
+            )
 
     # --- position management ---------------------------------------------
     async def _update_position(
