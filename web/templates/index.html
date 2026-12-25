@@ -221,6 +221,33 @@
     </div>
 </section>
 
+<!-- Hero metric hover-scoping: any :hover styling on the four [data-metric]
+     buttons is applied ONLY on true pointer devices (hover: hover and
+     pointer: fine). On touch/coarse devices the browser can no longer
+     synthesise a hover from the first tap, so the very first tap always
+     reaches the pointerup/click handler and reveals the annotation at once. -->
+<style>
+    @media (hover: hover) and (pointer: fine) {
+        [data-metric]:hover {
+            border-color: rgba(52, 211, 153, 0.6);
+        }
+        [data-metric]:hover .group-hover\:text-emerald-300 {
+            color: #6ee7b7;
+        }
+    }
+    /* Coarse-pointer fallback: undo any Tailwind hover: utility on the metric
+       buttons so a synthetic hover can never latch the border/colour on tap. */
+    @media not all and (hover: hover) and (pointer: fine) {
+        [data-metric]:hover,
+        [data-metric]:focus:hover {
+            border-color: rgba(16, 185, 129, 0.25) !important;
+        }
+        [data-metric]:hover .group-hover\:text-emerald-300 {
+            color: inherit !important;
+        }
+    }
+</style>
+
 <script>
     (function () {
         // Interactive Hero metrics: hover reveals the popover on desktop,
@@ -333,9 +360,14 @@
             if (!popover) {
                 return;
             }
-            // Single tap on touch (and click on desktop) reveals this metric's
-            // annotation immediately and replaces any previously open one.
+            // Desktop mouse click reveals this metric's annotation immediately
+            // and replaces any previously open one. Touch is handled on
+            // pointerup below, so the trailing synthetic click it would emit is
+            // ignored here (never toggling the just-revealed popover closed).
             btn.addEventListener("click", function (event) {
+                if (event.pointerType === "touch" || event.detail === 0) {
+                    return;
+                }
                 event.stopPropagation();
                 const isOpen = !popover.classList.contains("hidden");
                 hideAll(null);
@@ -352,9 +384,31 @@
                     btn.setAttribute("aria-expanded", "true");
                 }
             });
+            // Radical single-tap fix for touch: act directly on pointerup when a
+            // finger lifts on this card, and swallow the event so the browser
+            // never turns the first tap into a synthetic hover + delayed click.
+            // The annotation is therefore revealed on the VERY first tap. The
+            // click handler above still serves desktop mouse input.
+            btn.addEventListener("pointerup", function (event) {
+                if (event.pointerType !== "touch") {
+                    return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                const isOpen = !popover.classList.contains("hidden");
+                hideAll(null);
+                if (!isOpen) {
+                    const panel = document.getElementById("hero-metric-panel");
+                    if (panel) {
+                        panel.classList.remove("hidden");
+                    }
+                    popover.classList.remove("hidden");
+                    btn.setAttribute("aria-expanded", "true");
+                }
+            });
             // Desktop hover only: pointerenter/pointerleave check the pointer
             // type so a touch tap can never fire the hover branch (which caused
-            // the mobile double-tap bug). Touch uses the click handler above.
+            // the mobile double-tap bug). Touch uses the pointerup handler above.
             btn.addEventListener("pointerenter", function (event) {
                 if (event.pointerType !== "mouse") {
                     return;
@@ -1198,8 +1252,13 @@
         // The normalized equity points of the current view, kept so the reveal
         // animation can re-draw growing slices of the exact same series.
         let equityPoints = [];
+        // Set when alpha7RevealEquity() is called before the equity feed has
+        // loaded (equityPoints still empty). loadDataset() then fires the
+        // 1400ms reveal immediately once the points are populated, so the
+        // Equity curve can never stay stuck on an empty whitespace grid.
+        let pendingEquityReveal = false;
         // The locked vertical [min, max] bounds of the current full series.
-        // Both axes are pinned to these bounds for the whole 1300ms reveal so
+        // Both axes are pinned to these bounds for the whole 1400ms reveal so
         // the grid and price labels never jitter while the line/candles grow.
         let equityBounds = null;
 
@@ -1272,7 +1331,7 @@
             }
             // On initial load the Equity Curve must start COMPLETELY BLANK: paint
             // ONLY the locked 90-day whitespace grid (no line) so the grid and
-            // both axes are already framed and motionless. The single 1300ms
+            // both axes are already framed and motionless. The single 1400ms
             // left-to-right draw is fired later (after the top coin-button wave
             // finishes, or on the #tv-equity-toggle click), never here — so the
             // curve can never animate twice on load.
@@ -1561,7 +1620,7 @@
             const startedAt = window.performance && window.performance.now
                 ? window.performance.now()
                 : Date.now();
-            const REVEAL_MS = 1300;
+            const REVEAL_MS = 1400;
             function easeInOutCubic(t) {
                 return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
             }
@@ -1848,21 +1907,29 @@
             render();
         };
 
-        // Fires the 1300ms left-to-right equity curve reveal on demand. Called
+        // Fires the 1400ms left-to-right equity curve reveal on demand. Called
         // from the IntersectionObserver once #tv-chart enters the viewport, from
         // the Anchor 1 observer, and whenever the Equity Curve tab is clicked.
-        // A no-op before the feed has loaded so the reveal never runs against an
-        // empty dataset.
+        // If the feed has not loaded yet (equityPoints still empty) it parks the
+        // request in pendingEquityReveal and loadDataset() replays it the moment
+        // the points arrive, so the curve is never left stuck on an empty grid.
         window.alpha7RevealEquity = function () {
             if (!dataset || !dataset.equity_curve) {
+                // Feed missing: remember to fire the reveal right after load.
+                pendingEquityReveal = true;
                 return;
             }
             // Make sure the Equity tab is the active view; render() -> renderEquity()
             // paints the locked blank 90-day whitespace grid and computes the
             // locked vertical bounds, then the sweep below draws the line in
-            // left-to-right over 1300ms.
+            // left-to-right over 1400ms.
             equityMode = true;
             render();
+            if (equityPoints.length === 0) {
+                // render() ran before the points were populated; replay after load.
+                pendingEquityReveal = true;
+                return;
+            }
             if (!equitySeries || !chart) {
                 return;
             }
@@ -1876,6 +1943,7 @@
             if (total <= 2) {
                 lockVerticalRange(equitySeries, equityBounds);
                 equitySeries.setData(full);
+                pendingEquityReveal = false;
                 return;
             }
             // Lock BOTH axes before the animation starts: the full 90-day
@@ -1883,7 +1951,7 @@
             // the same range from frame 0 to frame N (fitContent() is called
             // ONCE here, never again), and the vertical price scale is pinned to
             // the exact global [minVal, maxVal] range via autoscaleInfoProvider.
-            // Nothing on either axis can move during the 1300ms draw.
+            // Nothing on either axis can move during the 1400ms draw.
             if (!equityBounds) {
                 equityBounds = computeRange(full, (point) => [point.value]);
             }
@@ -1894,10 +1962,12 @@
             // the only horizontal framing that ever runs.
             equitySeries.setData(full.map((point) => ({ time: point.time })));
             chart.timeScale().fitContent();
+            // The reveal is now genuinely running; clear the parked request.
+            pendingEquityReveal = false;
             const startedAt = window.performance && window.performance.now
                 ? window.performance.now()
                 : Date.now();
-            const REVEAL_MS = 1300;
+            const REVEAL_MS = 1400;
             function easeInOutCubic(t) {
                 return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
             }
@@ -1966,18 +2036,19 @@
         if (equityToggle) {
             // Single-tap friendly (touch-action: manipulation is set inline on the
             // button): a tap always switches the active state to the Equity curve
-            // and replays the 1000ms left-to-right reveal, on desktop and mobile.
+            // and replays the 1400ms left-to-right reveal, on desktop and mobile.
             equityToggle.addEventListener("click", function () {
                 equityMode = true;
                 window.alpha7RevealEquity();
             });
         }
 
-        // The Equity Curve reveal is driven exclusively from the top coin-button
-        // wave (first visit) and the Equity Curve tab click, so it never plays
-        // twice on load. The observer below only ensures the curve is painted
-        // (without animating) when the chart first scrolls into view on a
-        // repeat visit, where the wave no longer fires.
+        // The Equity Curve reveal is driven from the top coin-button wave (which
+        // now fires on EVERY visit) and the Equity Curve tab click, so it never
+        // plays twice on load. The observer below is a defensive net: if the
+        // curve is still blank when the chart first scrolls into view it paints
+        // the series without animating, so a stalled feed never leaves the grid
+        // empty on screen.
         if (container && "IntersectionObserver" in window) {
             let initialRevealDone = false;
             const equityObserver = new IntersectionObserver(function (entries) {
@@ -1985,9 +2056,9 @@
                     if (entry.isIntersecting && !initialRevealDone) {
                         initialRevealDone = true;
                         equityObserver.disconnect();
-                        // First visit: leave the reveal to the coin-button wave
-                        // so it runs exactly once. Repeat visits: the curve is
-                        // already painted by renderEquity, so no animation here.
+                        // Leave the reveal to the coin-button wave so it runs
+                        // exactly once; the curve is already painted by
+                        // renderEquity, so no animation is started here.
                     }
                 });
             }, { threshold: 0.15 });
@@ -2007,6 +2078,13 @@
                 activeCoin = first;
                 buildCoinButtons();
                 render();
+                // The equity points are now populated by render() -> renderEquity().
+                // If the coin-button wave (or any earlier call) requested the
+                // reveal before the feed arrived, fire it now so the curve never
+                // stays stuck on the empty whitespace grid.
+                if (pendingEquityReveal && window.alpha7RevealEquity) {
+                    window.alpha7RevealEquity();
+                }
             })
             .catch(() => {
                 if (statusEl) {
@@ -2479,9 +2557,9 @@
                     fired = true;
                     window.removeEventListener("scroll", check);
                     window.removeEventListener("resize", check);
-                    // The 1300ms left-to-right Equity curve reveal is NOT fired
-                    // here: on the first visit it runs once after the top
-                    // coin-button wave completes (see anchor1Wave), so the curve
+                    // The 1400ms left-to-right Equity curve reveal is NOT fired
+                    // here: it runs once after the top coin-button wave
+                    // completes (see anchor1Wave) on every visit, so the curve
                     // never animates twice on load. Only the wave is triggered.
                     handler();
                 }
@@ -2510,10 +2588,13 @@
                 }
             });
             playWave(nodes, function () {
-                // First visit: the top coin-button wave just finished, so play
-                // the 1300ms left-to-right Equity curve reveal exactly once.
-                // Repeat visits skip it (the curve is already painted).
-                if (isFirstVisit && window.alpha7RevealEquity) {
+                // The top coin-button wave just finished, so play the 1400ms
+                // left-to-right Equity curve reveal. This runs on EVERY visit
+                // (the localStorage gate was removed) so the curve reliably
+                // animates once the chart enters the viewport, even on repeat
+                // visits. If the feed has not loaded yet the call parks itself
+                // in pendingEquityReveal and loadDataset() replays it.
+                if (window.alpha7RevealEquity) {
                     window.alpha7RevealEquity();
                 }
             });
