@@ -88,23 +88,47 @@
 
 <div class="mt-6 grid gap-4 sm:mt-10 sm:gap-8 lg:grid-cols-3">
     <!-- Settings -->
-    <div class="card min-w-0 max-w-full rounded-2xl p-4 sm:p-8 lg:col-span-1">
+    <div class="card min-w-0 max-w-full overflow-hidden rounded-2xl p-4 sm:p-8 lg:col-span-1">
         <h2 class="text-lg font-semibold text-slate-100">Параметры</h2>
         <p class="mt-2 text-sm text-slate-400">Размер позиции рассчитывается под ваш депозит и риск.</p>
         <form method="post" action="/cabinet/settings" class="mt-6 min-w-0 max-w-full space-y-5">
             <div class="min-w-0">
                 <label class="block text-sm font-medium text-slate-300" for="deposit_usd">Депозит, USDT</label>
-                <input id="deposit_usd" name="deposit_usd" type="number" min="0" step="10"
-                       value="{{ settings.deposit_usd }}"
-                       {% if guest_preview %}readonly{% endif %}
-                       class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                <div class="relative mt-2">
+                    <input id="deposit_usd" name="deposit_usd" type="number" min="0" step="10"
+                           value="{{ settings.deposit_usd }}"
+                           {% if guest_preview %}readonly disabled{% endif %}
+                           class="num w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 pr-10 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                    <div class="pointer-events-none absolute inset-y-0 right-0 flex flex-col items-stretch justify-center pr-1">
+                        <button type="button" data-step="up" tabindex="-1" aria-label="Увеличить Депозит"
+                                class="pointer-events-auto flex h-1/2 items-center justify-center px-1.5 text-emerald-400 transition hover:text-emerald-300 hover:bg-emerald-400/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-emerald-400">
+                            <svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
+                        </button>
+                        <button type="button" data-step="down" tabindex="-1" aria-label="Уменьшить Депозит"
+                                class="pointer-events-auto flex h-1/2 items-center justify-center px-1.5 text-emerald-400 transition hover:text-emerald-300 hover:bg-emerald-400/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-emerald-400">
+                            <svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                        </button>
+                    </div>
+                </div>
             </div>
             <div class="min-w-0">
                 <label class="block text-sm font-medium text-slate-300" for="risk_pct">Риск на сделку, %</label>
-                <input id="risk_pct" name="risk_pct" type="number" min="0" max="100" step="0.1"
-                       value="{{ settings.risk_pct }}"
-                       {% if guest_preview %}readonly{% endif %}
-                       class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                <div class="relative mt-2">
+                    <input id="risk_pct" name="risk_pct" type="number" min="0" max="100" step="0.1"
+                           value="{{ settings.risk_pct }}"
+                           {% if guest_preview %}readonly disabled{% endif %}
+                           class="num w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 pr-10 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                    <div class="pointer-events-none absolute inset-y-0 right-0 flex flex-col items-stretch justify-center pr-1">
+                        <button type="button" data-step="up" tabindex="-1" aria-label="Увеличить Риск"
+                                class="pointer-events-auto flex h-1/2 items-center justify-center px-1.5 text-emerald-400 transition hover:text-emerald-300 hover:bg-emerald-400/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-emerald-400">
+                            <svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
+                        </button>
+                        <button type="button" data-step="down" tabindex="-1" aria-label="Уменьшить Риск"
+                                class="pointer-events-auto flex h-1/2 items-center justify-center px-1.5 text-emerald-400 transition hover:text-emerald-300 hover:bg-emerald-400/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-emerald-400">
+                            <svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                        </button>
+                    </div>
+                </div>
             </div>
             {% if guest_preview %}
             <p class="rounded-xl border border-emerald-400/30 bg-emerald-400/5 px-4 py-3 text-xs text-slate-400">
@@ -120,7 +144,7 @@
 
     <!-- Signals -->
     <div class="space-y-4 sm:space-y-8 lg:col-span-2 min-w-0 max-w-full">
-        <div class="card rounded-2xl">
+        <div class="card min-w-0 max-w-full overflow-hidden rounded-2xl">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
                 <h2 class="text-sm font-semibold text-slate-200">Открытые позиции (live)</h2>
                 <span class="num font-mono text-xs text-slate-500">{{ open_positions|length }} шт.</span>
@@ -168,19 +192,43 @@
         </div>
 
         <!-- Live position size calculator -->
-        <div class="card min-w-0 max-w-full rounded-2xl p-4 sm:p-8">
+        <div class="card min-w-0 max-w-full overflow-hidden rounded-2xl p-4 sm:p-8">
             <h2 class="text-sm font-semibold text-slate-200">Калькулятор размера позиции</h2>
             <p class="mt-2 text-sm text-slate-400">Мгновенный расчёт сайза по вашему депозиту, риску и расстоянию до стопа.</p>
             <div class="mt-6 grid min-w-0 max-w-full gap-6 sm:grid-cols-3">
                 <div class="min-w-0">
                     <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="pos-deposit">Депозит, USDT</label>
-                    <input id="pos-deposit" type="number" min="0" step="10" value="{{ settings.deposit_usd }}"
-                           class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                    <div class="relative mt-2">
+                        <input id="pos-deposit" type="number" min="0" step="10" value="{{ settings.deposit_usd }}"
+                               class="num w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 pr-10 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                        <div class="pointer-events-none absolute inset-y-0 right-0 flex flex-col items-stretch justify-center pr-1">
+                            <button type="button" data-step="up" tabindex="-1" aria-label="Увеличить Депозит"
+                                    class="pointer-events-auto flex h-1/2 items-center justify-center px-1.5 text-emerald-400 transition hover:text-emerald-300 hover:bg-emerald-400/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-emerald-400">
+                                <svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
+                            </button>
+                            <button type="button" data-step="down" tabindex="-1" aria-label="Уменьшить Депозит"
+                                    class="pointer-events-auto flex h-1/2 items-center justify-center px-1.5 text-emerald-400 transition hover:text-emerald-300 hover:bg-emerald-400/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-emerald-400">
+                                <svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                            </button>
+                        </div>
+                    </div>
                 </div>
                 <div class="min-w-0">
                     <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="pos-risk">Риск, %</label>
-                    <input id="pos-risk" type="number" min="0" max="100" step="0.1" value="{{ settings.risk_pct }}"
-                           class="num mt-2 w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                    <div class="relative mt-2">
+                        <input id="pos-risk" type="number" min="0" max="100" step="0.1" value="{{ settings.risk_pct }}"
+                               class="num w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 pr-10 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+                        <div class="pointer-events-none absolute inset-y-0 right-0 flex flex-col items-stretch justify-center pr-1">
+                            <button type="button" data-step="up" tabindex="-1" aria-label="Увеличить Риск"
+                                    class="pointer-events-auto flex h-1/2 items-center justify-center px-1.5 text-emerald-400 transition hover:text-emerald-300 hover:bg-emerald-400/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-emerald-400">
+                                <svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
+                            </button>
+                            <button type="button" data-step="down" tabindex="-1" aria-label="Уменьшить Риск"
+                                    class="pointer-events-auto flex h-1/2 items-center justify-center px-1.5 text-emerald-400 transition hover:text-emerald-300 hover:bg-emerald-400/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-emerald-400">
+                                <svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                            </button>
+                        </div>
+                    </div>
                 </div>
                 <div class="min-w-0">
                     <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="pos-stop">Стоп, % от входа</label>
@@ -277,13 +325,13 @@
 
 <!-- Closed trades -->
 <section class="mt-8 sm:mt-10">
-    <div class="card rounded-2xl">
+    <div class="card min-w-0 max-w-full overflow-hidden rounded-2xl">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
             <h2 class="text-sm font-semibold text-slate-200">История закрытых сделок</h2>
             <span class="num font-mono text-xs text-slate-500">Всего: {{ summary.total_trades }}</span>
         </div>
-        <div class="no-scrollbar w-full max-w-full overflow-x-auto">
-            <table class="min-w-full text-left text-sm">
+        <div class="no-scrollbar overflow-x-auto w-full max-w-full">
+            <table class="min-w-[640px] w-full text-left text-sm">
                 <thead class="text-xs uppercase tracking-wide text-slate-500">
                     <tr class="border-b border-white/10">
                         <th class="px-5 py-4 font-medium sm:px-8">Инструмент</th>
@@ -354,6 +402,53 @@
                 }
             });
         }
+    })();
+
+    // Вертикальные emerald-степперы внутри number-инпутов (замена нативных спиннеров).
+    (function () {
+        function toNumber(value) {
+            const parsed = Number.parseFloat(value);
+            return Number.isFinite(parsed) ? parsed : 0;
+        }
+
+        function applyStep(input, direction) {
+            if (input.disabled || input.readOnly) {
+                return;
+            }
+            const step = toNumber(input.getAttribute("step")) || 1;
+            const min = input.hasAttribute("min") ? toNumber(input.getAttribute("min")) : null;
+            const max = input.hasAttribute("max") ? toNumber(input.getAttribute("max")) : null;
+
+            let next = toNumber(input.value) + direction * step;
+            // Убираем накопление ошибок плавающей точки для дробных шагов.
+            const decimals = (input.getAttribute("step") || "").split(".")[1];
+            if (decimals) {
+                next = Number(next.toFixed(decimals.length));
+            }
+            if (min !== null && next < min) {
+                next = min;
+            }
+            if (max !== null && next > max) {
+                next = max;
+            }
+
+            input.value = String(next);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+
+        document.querySelectorAll("[data-step]").forEach((button) => {
+            const container = button.closest(".relative");
+            const input = container ? container.querySelector('input[type="number"]') : null;
+            if (!input) {
+                return;
+            }
+            if (input.disabled || input.readOnly) {
+                button.disabled = true;
+            }
+            button.addEventListener("click", () => {
+                applyStep(input, button.getAttribute("data-step") === "up" ? 1 : -1);
+            });
+        });
     })();
 
     (function () {

@@ -108,9 +108,16 @@
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: rgba(16, 185, 129, 0.45); border-radius: 9999px; }
         ::-webkit-scrollbar-thumb:hover { background: rgba(52, 211, 153, 0.75); }
-        input[type=number]::-webkit-inner-spin-button,
-        input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-        input[type=number] { -moz-appearance: textfield; }
+        /* Прячем нативные спиннеры number-инпутов — вместо них свои emerald-степперы. */
+        input[type="number"] {
+            -moz-appearance: textfield;
+            appearance: textfield;
+        }
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
     </style>
 </head>
 <body class="grid-glow min-h-screen flex flex-col overflow-x-hidden text-slate-200 antialiased">

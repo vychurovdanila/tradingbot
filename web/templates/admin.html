@@ -237,7 +237,7 @@
         <ul class="divide-y divide-white/5">
             {% for art in recent_articles %}
             <li class="px-5 py-4 sm:px-8">
-                <a href="/news/{{ art.slug }}" target="_blank" rel="noopener" class="text-sm font-medium text-emerald-400 hover:underline" title="{{ art.summary_tldr }}">{{ art.title }}</a>
+                <a href="/news/{{ art.slug }}" target="_blank" rel="noopener" class="break-words whitespace-normal text-sm font-medium text-emerald-400 hover:underline" title="{{ art.summary_tldr }}">{{ art.title }}</a>
                 <p class="mt-1 flex flex-wrap items-center gap-2">
                     {% if art.coin_tag %}
                     <span class="num inline-flex items-center rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-slate-400">{{ art.coin_tag }}</span>
