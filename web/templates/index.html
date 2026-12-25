@@ -127,7 +127,7 @@
                 <span class="text-emerald-400">по прорывам волатильности</span>
             </h1>
         </div>
-        <p id="hero-subtitle" class="mt-6 max-w-xl text-base leading-relaxed text-slate-200 sm:text-lg"><span class="text-emerald-400 font-semibold">AI-driven система</span> на базе Volatility Squeeze Breakout (1H) с подтверждением по Open Interest, лимитным входом на откате 0.20 · ATR (скидка входа; стоп-лосс — 2.5 × ATR), автономной защитой капитала на новостях (NewsRiskGuard) и строгой дисциплиной риска. Поддерживаются <span class="text-emerald-400 font-medium">оба режима исполнения</span>: автоматический через ограниченный Bybit V5 API (без права вывода средств) и ручной — по мгновенным Telegram-карточкам сигналов. Портфель: <span class="text-emerald-400 font-medium">ETH, SOL, DOGE, XRP, ARB, OP, ADA</span>.</p>
+        <p id="hero-subtitle" class="mt-6 max-w-xl text-base leading-relaxed text-slate-200 sm:text-lg lg:min-h-[132px]"><span class="text-emerald-400 font-semibold">AI-driven система</span> на базе Volatility Squeeze Breakout (1H) с подтверждением по Open Interest, лимитным входом на откате 0.20 · ATR (скидка входа; стоп-лосс — 2.5 × ATR), автономной защитой капитала на новостях (NewsRiskGuard) и строгой дисциплиной риска. Поддерживаются <span class="text-emerald-400 font-medium">оба режима исполнения</span>: автоматический через ограниченный Bybit V5 API (без права вывода средств) и ручной — по мгновенным Telegram-карточкам сигналов. Портфель: <span class="text-emerald-400 font-medium">ETH, SOL, DOGE, XRP, ARB, OP, ADA</span>.</p>
         <div class="mt-8 flex flex-wrap items-center gap-3">
             <button type="button" id="open-trial-modal" class="rounded-xl bg-emerald-400 px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">Попробовать бесплатно</button>
             <a href="#strategy" class="rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-6 py-3.5 text-sm font-semibold text-emerald-300 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-400/25">
@@ -177,19 +177,19 @@
         <div id="hero-metric-panel" class="relative mt-4 lg:hidden" data-metric-popovers>
             <div data-metric-popover="oos" class="hidden rounded-xl border border-emerald-400/30 bg-slate-950/95 p-4 shadow-xl shadow-emerald-500/10 backdrop-blur-md">
                 <p class="text-xs font-semibold uppercase tracking-wide text-emerald-300">Доходность · 90 дней +48.23%</p>
-                <p class="mt-2 text-sm leading-relaxed text-slate-300">Это прирост капитала на верифицированном 90-дневном окне (4H-свечи): (итоговый баланс / начальный − 1) × 100% с учётом комиссий 0.02% Maker / 0.055% Taker, проскальзывания и NewsRiskGuard. Как out-of-sample проверку система прошла 60-дневный период без переобучения: +43.45%, PF 5.06, Max DD 2.1% — данные, которых стратегия не видела при обучении.</p>
+                <p class="mt-2 text-sm leading-relaxed text-slate-300">Прирост капитала на 90-дневном окне (4H) с учётом комиссий; OOS 60д: +43.45%.</p>
             </div>
             <div data-metric-popover="pf" class="hidden rounded-xl border border-emerald-400/30 bg-slate-950/95 p-4 shadow-xl shadow-emerald-500/10 backdrop-blur-md">
                 <p class="text-xs font-semibold uppercase tracking-wide text-emerald-300">Profit Factor · 3.56</p>
-                <p class="mt-2 text-sm leading-relaxed text-slate-300">Отношение суммы прибыльных сделок к сумме убыточных: PF = валовая прибыль / валовой убыток. Значение выше 1 означает прибыльность, 3.56 за 90 дней — что на каждый убыток приходится более трёх единиц прибыли. Расчёт ведётся на 31 сделке 90-дневного журнала с учётом комиссий и проскальзывания; на 60-дневном out-of-sample периоде PF составил 5.06.</p>
+                <p class="mt-2 text-sm leading-relaxed text-slate-300">Вал. прибыль / вал. убыток по 31 сделке журнала: на каждый убыток 3.56 единицы прибыли; OOS: PF 5.06.</p>
             </div>
             <div data-metric-popover="dd" class="hidden rounded-xl border border-emerald-400/30 bg-slate-950/95 p-4 shadow-xl shadow-emerald-500/10 backdrop-blur-md">
                 <p class="text-xs font-semibold uppercase tracking-wide text-emerald-300">Max Drawdown · 5.7%</p>
-                <p class="mt-2 text-sm leading-relaxed text-slate-300">Максимальная просадка — наибольшее падение капитала от пика до последующего минимума за период. 5.7% за 90 дней значит, что худший откат не превысил шести процентов, что говорит о контролируемом риске портфеля и подтверждается журналом сделок и кривой эквити. На 60-дневном out-of-sample периоде просадка была ещё ниже — 2.1%.</p>
+                <p class="mt-2 text-sm leading-relaxed text-slate-300">Наибольший откат капитала от пика до минимума за 90 дней: риск контролируемый; OOS 60д: 2.1%.</p>
             </div>
             <div data-metric-popover="risk" class="hidden rounded-xl border border-emerald-400/30 bg-slate-950/95 p-4 shadow-xl shadow-emerald-500/10 backdrop-blur-md">
                 <p class="text-xs font-semibold uppercase tracking-wide text-emerald-300">Риск на сделку · 2.00%</p>
-                <p class="mt-2 text-sm leading-relaxed text-slate-300">Доля депозита, которой рискует бот в одной позиции. Размер позиции рассчитывается от стоп-лосса на уровне 2.5 × ATR (0.20 × ATR — это скидка лимитного входа на откате, а не стоп) так, чтобы потеря при срабатывании стопа не превышала 2.00% капитала. При достижении суммарного риска 4.00% срабатывает kill-switch и новые сделки блокируются.</p>
+                <p class="mt-2 text-sm leading-relaxed text-slate-300">Стоп 2.5 × ATR (0.20 × ATR — это скидка лимитного входа); при риске 4.00% срабатывает kill-switch.</p>
             </div>
         </div>
         <div class="relative mt-6 flex flex-wrap gap-2 border-t border-white/10 pt-6">
@@ -289,7 +289,7 @@
             });
         }
         // Fire the one-time wave the moment the Hero metric cards actually
-        // enter the viewport (threshold 0.35) instead of on a fixed timer, so
+        // enter the viewport (threshold 0.15) instead of on a fixed timer, so
         // the cascade always plays while the cards are visible. Falls back to
         // the original timed trigger when IntersectionObserver is unavailable.
         const heroMetricGrid = metricButtons.length
@@ -303,7 +303,7 @@
                         waveObserver.disconnect();
                     }
                 });
-            }, { threshold: 0.35 });
+            }, { threshold: 0.15 });
             waveObserver.observe(heroMetricGrid);
         } else if (document.readyState === "complete" || document.readyState === "interactive") {
             window.setTimeout(playHeroMetricWave, 120);
@@ -621,17 +621,17 @@
             </div>
             <div class="rounded-2xl border border-white/10 bg-white/[0.02] p-8">
                 <dl class="space-y-6">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-3">
                         <dt class="text-sm text-slate-400">Примерная прибыль</dt>
-                        <dd id="calc-profit" class="num whitespace-nowrap font-mono text-xl font-semibold text-emerald-400">—</dd>
+                        <dd id="calc-profit" class="num shrink-0 whitespace-nowrap font-mono text-xl font-semibold text-emerald-400">—</dd>
                     </div>
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-3">
                         <dt class="text-sm text-slate-400">Итоговый баланс</dt>
-                        <dd id="calc-final" class="num whitespace-nowrap font-mono text-xl font-semibold text-slate-100">—</dd>
+                        <dd id="calc-final" class="num shrink-0 whitespace-nowrap font-mono text-xl font-semibold text-slate-100">—</dd>
                     </div>
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-3">
                         <dt class="text-sm text-slate-400">Макс. просадка (оценка)</dt>
-                        <dd id="calc-dd" class="num font-mono text-xl font-semibold text-rose-400">—</dd>
+                        <dd id="calc-dd" class="num shrink-0 whitespace-nowrap font-mono text-xl font-semibold text-rose-400">—</dd>
                     </div>
                 </dl>
                 <p id="calc-compound" class="num mt-6 font-mono text-xs text-emerald-400/80">—</p>
@@ -957,7 +957,7 @@
                 ETH, SOL, DOGE, XRP, ARB, OP, ADA.
             </p>
         </div>
-        <a href="/news" class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-slate-200 transition hover:border-emerald-400/60 hover:text-emerald-400">
+        <a href="/news" class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-400/50 bg-emerald-400/15 px-4 py-2 text-sm font-medium text-emerald-300 transition hover:bg-emerald-400/25">
             Все 14 статей и аналитика →
         </a>
     </div>
@@ -1004,7 +1004,7 @@
             <h2 class="mt-5 max-w-3xl text-2xl font-bold tracking-tight text-slate-50 sm:text-4xl">
                 Подключите <span class="text-emerald-400">Alpha-7 v5.3</span> и торгуйте по прорывам волатильности с железной дисциплиной риска
             </h2>
-            <p id="final-cta-subtitle" class="mt-4 max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">
+            <p id="final-cta-subtitle" class="mt-4 max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base lg:min-h-[104px]">
                 Готовая AI-система для фьючерсов Bybit: автоматическое исполнение через ограниченный Bybit V5 API (без права вывода) или ручное — по мгновенным Telegram-карточкам сигналов, расчёт размера позиции под ваш депозит и
                 автономная защита капитала от новостных штормов. Ваши средства остаются на вашем счёте Bybit.
                 Верифицированный 90-дневный журнал сделок (4H): +48.23%, PF 3.56, Max DD 5.7%; out-of-sample 60 дней: +43.45%, PF 5.06, Max DD 2.1%.
@@ -1012,25 +1012,25 @@
 
             <div class="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <button type="button" data-cta-pill
-                        data-cta-detail="<span class='text-emerald-400 font-medium'>7 ликвидных монет</span> — портфель ограничен самыми ликвидными фьючерсами Bybit: ETH, SOL, DOGE, XRP, ARB, OP и ADA. Узкий набор монет с высокой глубиной стакана даёт минимальное проскальзывание и стабильное исполнение лимитных входов даже в часы низкой волатильности."
+                        data-cta-detail="<span class='text-emerald-400 font-medium'>7 ликвидных монет</span> — портфель ограничен самыми ликвидными фьючерсами Bybit: ETH, SOL, DOGE, XRP, ARB, OP, ADA."
                         class="interactive-glow flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60">
                     <i data-lucide="coins" class="h-5 w-5 shrink-0 text-emerald-400"></i>
                     <span class="text-sm font-medium text-slate-200">7 ликвидных монет</span>
                 </button>
                 <button type="button" data-cta-pill
-                        data-cta-detail="<span class='text-emerald-400 font-medium'>+48.23% (90д) · PF 3.56</span> — результат верифицированного 90-дневного журнала сделок на 4H-свечах с учётом комиссий Maker/Taker (0.02% / 0.055%), проскальзывания и NewsRiskGuard. Profit Factor 3.56 означает, что на каждый рубль убытка приходится 3.56 рубля прибыли. Out-of-sample проверка на 60 днях без переобучения: +43.45%, PF 5.06, Max DD 2.1%."
+                        data-cta-detail="<span class='text-emerald-400 font-medium'>+48.23% (90д) · PF 3.56</span> — результат верифицированного 90-дневного журнала сделок с учётом комиссий; OOS 60д: +43.45%."
                         class="interactive-glow flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60">
                     <i data-lucide="trending-up" class="h-5 w-5 shrink-0 text-emerald-400"></i>
                     <span class="text-sm font-medium text-slate-200">+48.23% 90д · PF 3.56</span>
                 </button>
                 <button type="button" data-cta-pill
-                        data-cta-detail="<span class='text-emerald-400 font-medium'>NewsRiskGuard 24/7</span> — автономный контур защиты капитала, который круглосуточно отслеживает новостные штормы и волатильность рынка. При всплеске риска бот автоматически ставит новые сделки на паузу, а затем возобновляет работу после нормализации — без вашего участия и без ручных подтверждений."
+                        data-cta-detail="<span class='text-emerald-400 font-medium'>NewsRiskGuard 24/7</span> — при новостном шторме бот ставит сделки на паузу и возобновляет работу после нормализации."
                         class="interactive-glow flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60">
                     <i data-lucide="shield-check" class="h-5 w-5 shrink-0 text-emerald-400"></i>
                     <span class="text-sm font-medium text-slate-200">NewsRiskGuard 24/7</span>
                 </button>
                 <button type="button" data-cta-pill
-                        data-cta-detail="<span class='text-emerald-400 font-medium'>100% некастодиально</span> — бот торгует через ограниченный Bybit V5 API без права вывода средств: он не может снять или перевести ваш капитал. Средства всегда остаются на вашем счёте Bybit, а вы в любой момент можете отозвать API-ключ и полностью остановить работу системы."
+                        data-cta-detail="<span class='text-emerald-400 font-medium'>100% некастодиально</span> — бот торгует через Bybit V5 API без права вывода: средства остаются на вашем счёте."
                         class="interactive-glow flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60">
                     <i data-lucide="lock" class="h-5 w-5 shrink-0 text-emerald-400"></i>
                     <span class="text-sm font-medium text-slate-200">100% некастодиально</span>
@@ -1042,7 +1042,7 @@
                         class="rounded-xl bg-emerald-400 px-8 py-4 text-base font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-300">
                     Попробовать бесплатно
                 </button>
-                <a href="#calculator" class="rounded-xl border border-white/10 bg-white/5 px-6 py-4 text-sm font-semibold text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">
+                <a href="#calculator" class="rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-6 py-4 text-sm font-semibold text-emerald-300 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-400/25">
                     Рассчитать доходность
                 </a>
             </div>
@@ -2364,12 +2364,23 @@
             });
         }
 
+        // Anchor 4 · the four #final-cta feature pills. A single cascade flows
+        // left-to-right across every [data-cta-pill] the moment the banner
+        // scrolls into view (threshold 0.25), reusing the shared .wave-glow
+        // highlight so the section lights up in sync with the rest of the page.
+        function finalCtaWave() {
+            const pills = waveTargets("#final-cta [data-cta-pill]");
+            playWave(pills);
+        }
+
         // Anchor 1 · the main chart block. The wave fires once the #tv-chart
         // container is centered in the viewport while #tv-coins is still in the
         // upper band (see observeAnchor1 for the exact bounds).
         observeAnchor1(anchor1Wave);
         observeSection("tv-trades-wrap", anchor2Wave);
         observeSection("calculator", anchor3Wave);
+        // Anchor 4 · the final conversion banner cascade.
+        observeSection("final-cta", finalCtaWave);
     })();
 </script>
 {% endblock %}
