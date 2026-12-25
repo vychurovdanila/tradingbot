@@ -63,7 +63,7 @@
             </div>
 
             <!-- Right: the macro/news chronicle -->
-            <div class="rounded-xl border border-white/10 bg-white/[0.02] p-5 sm:p-6">
+            <div id="tv-equity-note" class="rounded-xl border border-white/10 bg-white/[0.02] p-5 sm:p-6">
                 <div class="flex items-center justify-between gap-3">
                     <h4 class="text-sm font-semibold text-slate-200">Хроника событий и работа NewsRiskGuard</h4>
                     <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-300">
@@ -88,6 +88,20 @@
                         <span><span class="font-semibold text-slate-200">Страховка счёта:</span> биржевой Stop-Loss 2.5·ATR и суточный Kill-Switch 4.0% удержали Max DD на уровне 5.7% всё окно.</span>
                     </li>
                 </ul>
+                <!-- Quick-jump pills: switch the chart to a single coin and scroll
+                     back up to #tv-chart; the same .wave-glow cascade highlights
+                     them the moment the card scrolls into view. -->
+                <div class="mt-5 border-t border-white/10 pt-4">
+                    <p class="text-xs font-medium uppercase tracking-wide text-slate-500">Посмотреть сделки на графике:</p>
+                    <div id="tv-equity-note-coins" class="mt-3 flex flex-wrap gap-1.5">
+                        {% for symbol in ["ETH", "SOL", "DOGE", "XRP", "ARB", "OP", "ADA"] %}
+                        <button type="button" data-equity-jump-coin="{{ symbol }}"
+                                class="interactive-glow rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-300 transition-colors duration-200 hover:border-emerald-400/60 hover:text-emerald-400">
+                            <span class="text-emerald-400">{{ symbol }}</span>
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -598,20 +612,20 @@
                     <span id="calc-deposit-value" class="num font-mono font-semibold text-emerald-400">1 000 USDT</span>
                     <span class="num font-mono text-slate-500">100 000</span>
                 </div>
-                <div class="mt-4 flex flex-wrap gap-2" id="calc-deposit-chips">
+                <div class="mt-4 grid grid-cols-4 gap-1.5" id="calc-deposit-chips">
                     {% for chip in [100, 1000, 10000, 100000] %}
                     <button type="button" data-deposit="{{ chip }}"
-                            class="interactive-glow rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400 sm:px-4 sm:py-2 sm:text-sm{% if chip == 1000 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
+                            class="interactive-glow rounded-lg border border-white/10 bg-white/5 px-1.5 py-2 text-center font-mono text-xs font-medium text-slate-300 transition-colors duration-200 hover:border-emerald-400/60 hover:text-emerald-400{% if chip == 1000 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
                         {{ "{:,}".format(chip).replace(",", " ") }}$
                     </button>
                     {% endfor %}
                 </div>
 
                 <label class="mt-8 block text-sm font-medium text-slate-300">Горизонт, дней</label>
-                <div class="mt-4 flex flex-wrap gap-2" id="calc-days-group">
+                <div class="mt-4 grid grid-cols-5 gap-1.5" id="calc-days-group">
                     {% for horizon, label in [(30, "30"), (60, "60"), (90, "90"), (180, "180"), (365, "1 год")] %}
                     <button type="button" data-days="{{ horizon }}"
-                            class="calc-day interactive-glow rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400 sm:px-4 sm:py-2 sm:text-sm{% if horizon == 90 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
+                            class="calc-day interactive-glow rounded-lg border border-white/10 bg-white/5 px-1.5 py-2 text-center font-mono text-xs font-medium text-slate-300 transition-colors duration-200 hover:border-emerald-400/60 hover:text-emerald-400{% if horizon == 90 %} border-emerald-400/60 bg-emerald-400/10 text-emerald-400{% endif %}">
                         {{ label }}
                     </button>
                     {% endfor %}
@@ -1178,6 +1192,9 @@
         // The running left-to-right equity reveal animation handle, cancelled
         // whenever the curve is re-rendered so two reveals never fight.
         let equityRevealRaf = null;
+        // The running left-to-right coin candlestick reveal handle, cancelled
+        // whenever a new coin is rendered or a trade row zooms the chart.
+        let coinRevealRaf = null;
         // The normalized equity points of the current view, kept so the reveal
         // animation can re-draw growing slices of the exact same series.
         let equityPoints = [];
@@ -1309,6 +1326,9 @@
             if (!dataset || !trade) {
                 return;
             }
+            // Cancel any in-flight coin candlestick reveal so the trade zoom
+            // starts from a fully drawn series (no half-drawn candles).
+            cancelCoinReveal();
             if (equityMode) {
                 equityMode = false;
                 updateViewMode();
@@ -1434,21 +1454,84 @@
             // corrupted or stale range.
             chart.priceScale("right").applyOptions({ autoScale: true });
             chart.timeScale().resetTimeScale();
-            candleSeries.setData(
-                coin.candles.map((candle) => ({
-                    time: Math.round((candle.time * TIME_UNIT_MS) / 1000),
-                    open: candle.open,
-                    high: candle.high,
-                    low: candle.low,
-                    close: candle.close,
-                }))
-            );
-            candleSeries.setMarkers(buildMarkers(coin.trades));
-            chart.timeScale().fitContent();
+            // Cancel any in-flight coin reveal so two sweeps never fight.
+            cancelCoinReveal();
+            const candles = coin.candles.map((candle) => ({
+                time: Math.round((candle.time * TIME_UNIT_MS) / 1000),
+                open: candle.open,
+                high: candle.high,
+                low: candle.low,
+                close: candle.close,
+            }));
+            const allMarkers = buildMarkers(coin.trades);
+            const total = candles.length;
             if (statusEl) {
                 statusEl.textContent =
                     activeCoin + "/USDT · " + coin.candles.length + " свечей · " +
                     coin.trades.length + " сделок за 90 дней.";
+            }
+            if (total <= 2) {
+                candleSeries.setData(candles);
+                candleSeries.setMarkers(allMarkers);
+                chart.timeScale().fitContent();
+                return;
+            }
+            // Lock the FINAL fitContent() bounds across the FULL candles array
+            // BEFORE the animation starts, so the axes and grid stay rock-solid
+            // while the candles grow: the full series is painted once to
+            // establish the bounds, the time scale is pinned, then every rAF
+            // frame only swaps the visible slice WITHOUT ever calling
+            // fitContent() again.
+            candleSeries.setData(candles);
+            candleSeries.setMarkers(allMarkers);
+            chart.timeScale().fitContent();
+            // Start the sweep from two candles and grow it to the whole series.
+            candleSeries.setData(candles.slice(0, 2));
+            candleSeries.setMarkers(allMarkers.filter((m) => m.time <= candles[1].time));
+            const startedAt = window.performance && window.performance.now
+                ? window.performance.now()
+                : Date.now();
+            const REVEAL_MS = 1300;
+            function easeInOutCubic(t) {
+                return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            }
+            function step() {
+                const now = window.performance && window.performance.now
+                    ? window.performance.now()
+                    : Date.now();
+                const progress = Math.min(1, (now - startedAt) / REVEAL_MS);
+                const eased = easeInOutCubic(progress);
+                const visible = Math.max(2, Math.round(2 + eased * (total - 2)));
+                const currentCandleTime = candles[visible - 1].time;
+                try {
+                    // Only the data slice and the markers up to the current
+                    // candle change per frame; the time scale is left untouched
+                    // so the locked bounds never shift.
+                    candleSeries.setData(candles.slice(0, visible));
+                    candleSeries.setMarkers(
+                        allMarkers.filter((m) => m.time <= currentCandleTime)
+                    );
+                } catch (err) {
+                    // The series may not be ready yet; skip this frame.
+                }
+                if (progress < 1) {
+                    coinRevealRaf = window.requestAnimationFrame(step);
+                } else {
+                    coinRevealRaf = null;
+                    candleSeries.setData(candles);
+                    candleSeries.setMarkers(allMarkers);
+                }
+            }
+            coinRevealRaf = window.requestAnimationFrame(step);
+        }
+
+        // Cancel an in-flight coin candlestick reveal (called when the user
+        // clicks a trade row or switches coins) and paint the full series so
+        // the chart never stays half-drawn.
+        function cancelCoinReveal() {
+            if (coinRevealRaf !== null) {
+                window.cancelAnimationFrame(coinRevealRaf);
+                coinRevealRaf = null;
             }
         }
 
@@ -1689,7 +1772,7 @@
             render();
         };
 
-        // Fires the 1000ms left-to-right equity curve reveal on demand. Called
+        // Fires the 1300ms left-to-right equity curve reveal on demand. Called
         // from the IntersectionObserver once #tv-chart enters the viewport, from
         // the Anchor 1 observer, and whenever the Equity Curve tab is clicked.
         // A no-op before the feed has loaded so the reveal never runs against an
@@ -1700,7 +1783,7 @@
             }
             // Make sure the Equity tab is the active view and the full curve is
             // already painted (renderEquity sets equityPoints), then sweep the
-            // line in left-to-right over 1000ms.
+            // line in left-to-right over 1300ms.
             equityMode = true;
             render();
             if (!equitySeries || !chart) {
@@ -1715,27 +1798,35 @@
             const total = full.length;
             if (total <= 2) {
                 equitySeries.setData(full);
-                chart.timeScale().fitContent();
                 return;
             }
+            // Lock the FINAL fitContent() bounds BEFORE the animation starts, so
+            // the axes and grid stay rock-solid while the line grows: the full
+            // curve is painted once to establish the bounds, the time scale is
+            // pinned, and every rAF frame only swaps the visible slice WITHOUT
+            // ever calling fitContent() again.
+            equitySeries.setData(full);
+            chart.timeScale().fitContent();
             // Start the sweep from two points and grow it to the whole curve.
             equitySeries.setData(full.slice(0, 2));
-            chart.timeScale().fitContent();
             const startedAt = window.performance && window.performance.now
                 ? window.performance.now()
                 : Date.now();
-            const REVEAL_MS = 1000;
+            const REVEAL_MS = 1300;
+            function easeInOutCubic(t) {
+                return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            }
             function step() {
                 const now = window.performance && window.performance.now
                     ? window.performance.now()
                     : Date.now();
                 const progress = Math.min(1, (now - startedAt) / REVEAL_MS);
-                // Ease-out cubic keeps the sweep lively at the start and soft at the end.
-                const eased = 1 - Math.pow(1 - progress, 3);
+                const eased = easeInOutCubic(progress);
                 const visible = Math.max(2, Math.round(2 + eased * (total - 2)));
                 try {
+                    // Only the data slice changes per frame; the time scale is
+                    // left untouched so the locked bounds never shift.
                     equitySeries.setData(full.slice(0, visible));
-                    chart.timeScale().fitContent();
                 } catch (err) {
                     // The series may not be ready yet; skip this frame.
                 }
@@ -1744,7 +1835,6 @@
                 } else {
                     equityRevealRaf = null;
                     equitySeries.setData(full);
-                    chart.timeScale().fitContent();
                 }
             }
             equityRevealRaf = window.requestAnimationFrame(step);
@@ -1789,8 +1879,11 @@
             });
         }
 
-        // Reveal the Equity Curve once, the first time #tv-chart scrolls into the
-        // viewport (threshold 0.15), so the animation plays on initial entry.
+        // The Equity Curve reveal is driven exclusively from the top coin-button
+        // wave (first visit) and the Equity Curve tab click, so it never plays
+        // twice on load. The observer below only ensures the curve is painted
+        // (without animating) when the chart first scrolls into view on a
+        // repeat visit, where the wave no longer fires.
         if (container && "IntersectionObserver" in window) {
             let initialRevealDone = false;
             const equityObserver = new IntersectionObserver(function (entries) {
@@ -1798,7 +1891,9 @@
                     if (entry.isIntersecting && !initialRevealDone) {
                         initialRevealDone = true;
                         equityObserver.disconnect();
-                        window.alpha7RevealEquity();
+                        // First visit: leave the reveal to the coin-button wave
+                        // so it runs exactly once. Repeat visits: the curve is
+                        // already painted by renderEquity, so no animation here.
                     }
                 });
             }, { threshold: 0.15 });
@@ -2290,12 +2385,10 @@
                     fired = true;
                     window.removeEventListener("scroll", check);
                     window.removeEventListener("resize", check);
-                    // Trigger the 1000ms left-to-right Equity curve reveal the
-                    // moment the chart block reaches the center of the viewport,
-                    // before the first-visit coin wave switches the tab to DOGE.
-                    if (window.alpha7RevealEquity) {
-                        window.alpha7RevealEquity();
-                    }
+                    // The 1300ms left-to-right Equity curve reveal is NOT fired
+                    // here: on the first visit it runs once after the top
+                    // coin-button wave completes (see anchor1Wave), so the curve
+                    // never animates twice on load. Only the wave is triggered.
                     handler();
                 }
             }
@@ -2323,8 +2416,11 @@
                 }
             });
             playWave(nodes, function () {
-                if (isFirstVisit && window.alpha7SelectCoin) {
-                    window.alpha7SelectCoin("DOGE");
+                // First visit: the top coin-button wave just finished, so play
+                // the 1300ms left-to-right Equity curve reveal exactly once.
+                // Repeat visits skip it (the curve is already painted).
+                if (isFirstVisit && window.alpha7RevealEquity) {
+                    window.alpha7RevealEquity();
                 }
             });
         }
@@ -2364,6 +2460,32 @@
             });
         }
 
+        // Equity narrative card · the 7 coin quick-jump pills under the
+        // «Хроника событий и работа NewsRiskGuard» card. A cascading .wave-glow
+        // highlight runs the moment the card scrolls into view (threshold 0.2),
+        // and a single click switches the chart to that coin and smoothly
+        // scrolls back up to #tv-chart.
+        function equityNoteWave() {
+            const pills = waveTargets("#tv-equity-note-coins [data-equity-jump-coin]");
+            playWave(pills);
+        }
+
+        function bindEquityNoteCoins() {
+            const pills = document.querySelectorAll("#tv-equity-note-coins [data-equity-jump-coin]");
+            pills.forEach(function (pill) {
+                pill.addEventListener("click", function () {
+                    const coin = pill.dataset.equityJumpCoin;
+                    if (window.alpha7SelectCoin) {
+                        window.alpha7SelectCoin(coin);
+                    }
+                    const chartEl = document.getElementById("tv-chart");
+                    if (chartEl) {
+                        chartEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }
+                });
+            });
+        }
+
         // Anchor 4 · the four #final-cta feature pills. A single cascade flows
         // left-to-right across every [data-cta-pill] the moment the banner
         // scrolls into view (threshold 0.25), reusing the shared .wave-glow
@@ -2381,6 +2503,24 @@
         observeSection("calculator", anchor3Wave);
         // Anchor 4 · the final conversion banner cascade.
         observeSection("final-cta", finalCtaWave);
+        // Equity narrative card · coin quick-jump pills (wave on scroll-in at
+        // threshold 0.2, chart switch + smooth scroll to #tv-chart on click).
+        bindEquityNoteCoins();
+        (function observeEquityNote() {
+            const note = document.getElementById("tv-equity-note");
+            if (!note || !("IntersectionObserver" in window)) {
+                return;
+            }
+            const observer = new IntersectionObserver(function (entries) {
+                entries.forEach(function (entry) {
+                    if (entry.isIntersecting) {
+                        equityNoteWave();
+                        observer.disconnect();
+                    }
+                });
+            }, { threshold: 0.2 });
+            observer.observe(note);
+        })();
     })();
 </script>
 {% endblock %}
