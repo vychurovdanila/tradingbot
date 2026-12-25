@@ -18,6 +18,7 @@
         <button
             type="button"
             id="tv-equity-toggle"
+            style="touch-action: manipulation;"
             class="interactive-glow rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:text-emerald-400">
             Кривая эквити (90д)
         </button>
@@ -103,9 +104,9 @@
                     <tr class="border-b border-white/10">
                         <th class="px-5 py-4 font-medium sm:px-8">Вход (UTC)</th>
                         <th class="px-5 py-4 font-medium sm:px-8">Сторона</th>
+                        <th class="px-5 py-4 text-right font-medium sm:px-8">PnL</th>
                         <th class="px-5 py-4 font-medium sm:px-8">Вход</th>
                         <th class="px-5 py-4 font-medium sm:px-8">Выход</th>
-                        <th class="px-5 py-4 text-right font-medium sm:px-8">PnL</th>
                         <th class="px-5 py-4 font-medium sm:px-8">Причина</th>
                     </tr>
                 </thead>
@@ -1177,6 +1178,9 @@
         // The running left-to-right equity reveal animation handle, cancelled
         // whenever the curve is re-rendered so two reveals never fight.
         let equityRevealRaf = null;
+        // The normalized equity points of the current view, kept so the reveal
+        // animation can re-draw growing slices of the exact same series.
+        let equityPoints = [];
 
         function renderEquity() {
             ensureSeries();
@@ -1188,15 +1192,6 @@
             // of a corrupted or stale range.
             chart.priceScale("right").applyOptions({ autoScale: true });
             chart.timeScale().resetTimeScale();
-            // Identical framing on every entry (initial page load and after
-            // switching back from a coin): pin both edges and leave a 2-bar
-            // right offset so the Equity Curve renders the exact same shape 1:1
-            // in both cases, and fitContent() is applied consistently below.
-            chart.timeScale().applyOptions({
-                fixLeftEdge: true,
-                fixRightEdge: true,
-                rightOffset: 2,
-            });
             // The equity area series starts hidden behind the candle series, so
             // the chart may still be sized to a collapsed container. Resize
             // explicitly so the line is drawn immediately on load and on every
@@ -1204,55 +1199,28 @@
             if (chart && container && container.clientWidth > 0 && container.clientHeight > 0) {
                 chart.resize(container.clientWidth, container.clientHeight);
             }
-            // Animated left-to-right reveal: the series is drawn progressively
-            // over 1000ms by calling setData with a growing slice of points
-            // (from 2 points up to the full curve), refitting the time scale
-            // each frame so the line visibly sweeps in from left to right.
-            if (equityRevealRaf !== null) {
-                window.cancelAnimationFrame(equityRevealRaf);
-                equityRevealRaf = null;
-            }
-            equitySeries.setData(series.slice(0, 2));
-            const total = series.length;
-            if (total <= 2 || !chart) {
-                equitySeries.setData(series);
-                if (chart) {
-                    chart.timeScale().fitContent();
-                }
-                if (statusEl) {
-                    statusEl.textContent = "Кривая эквити за 90 дней · " + series.length + " точек.";
-                }
-                return;
-            }
-            const startedAt = window.performance && window.performance.now
-                ? window.performance.now()
-                : Date.now();
-            const REVEAL_MS = 1000;
-            function step() {
-                const now = window.performance && window.performance.now
-                    ? window.performance.now()
-                    : Date.now();
-                const progress = Math.min(1, (now - startedAt) / REVEAL_MS);
-                // Ease-out cubic keeps the sweep lively at the start and soft at the end.
-                const eased = 1 - Math.pow(1 - progress, 3);
-                const visible = Math.max(2, Math.round(2 + eased * (total - 2)));
-                try {
-                    equitySeries.setData(series.slice(0, visible));
-                    chart.timeScale().fitContent();
-                } catch (err) {
-                    // The series may not be ready yet; skip this frame.
-                }
-                if (progress < 1) {
-                    equityRevealRaf = window.requestAnimationFrame(step);
-                } else {
-                    equityRevealRaf = null;
-                    equitySeries.setData(series);
-                    chart.timeScale().fitContent();
-                }
-            }
-            equityRevealRaf = window.requestAnimationFrame(step);
+            // The chart must never be blank: clear the candle series (data AND
+            // markers) and paint the FULL equity curve immediately. The
+            // left-to-right reveal (alpha7RevealEquity) only refines this same
+            // data afterwards, so even if it never runs the curve still shows.
+            equityPoints = normalizeEquityPoints(
+                (dataset && dataset.equity_curve) ? dataset.equity_curve : []
+            );
+            candleSeries.setData([]);
+            candleSeries.setMarkers([]);
+            equitySeries.setData(equityPoints);
+            // Identical framing on every entry (initial page load and after
+            // switching back from a coin): pin both edges and leave a 2-bar
+            // right offset so the Equity Curve renders the exact same shape 1:1
+            // in both cases.
+            chart.timeScale().applyOptions({
+                fixLeftEdge: true,
+                fixRightEdge: true,
+                rightOffset: 2,
+            });
+            chart.timeScale().fitContent();
             if (statusEl) {
-                statusEl.textContent = "Кривая эквити за 90 дней · " + series.length + " точек.";
+                statusEl.textContent = "Кривая эквити за 90 дней · " + equityPoints.length + " точек.";
             }
         }
 
@@ -1608,15 +1576,15 @@
                         // 2 · Сторона — clean LONG/SHORT text in outcome colour.
                         '<td class="px-5 py-4 sm:px-8">' +
                         '<span class="font-mono text-xs font-medium ' + sideClass + '">' + String(trade.side).toUpperCase() + "</span></td>" +
-                        // 3 · Вход — entry price.
-                        '<td class="num px-5 py-4 font-mono text-slate-300 sm:px-8">' +
-                        fmtPrice(trade.entry_price) + "</td>" +
-                        // 4 · Выход — exit price.
-                        '<td class="num px-5 py-4 font-mono text-slate-300 sm:px-8">' +
-                        fmtPrice(trade.exit_price) + "</td>" +
-                        // 5 · PnL — signed +XX.XX / -XX.XX.
+                        // 3 · PnL — signed +XX.XX / -XX.XX.
                         '<td class="num px-5 py-4 text-right font-mono font-medium ' + outcomeClass + ' sm:px-8">' +
                         (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + "</td>" +
+                        // 4 · Вход — entry price.
+                        '<td class="num px-5 py-4 font-mono text-slate-300 sm:px-8">' +
+                        fmtPrice(trade.entry_price) + "</td>" +
+                        // 5 · Выход — exit price.
+                        '<td class="num px-5 py-4 font-mono text-slate-300 sm:px-8">' +
+                        fmtPrice(trade.exit_price) + "</td>" +
                         // 6 · Причина — exit reason.
                         '<td class="num px-5 py-4 font-mono text-xs text-slate-500 sm:px-8">' +
                         (trade.reason || "—") + "</td>" +
@@ -1722,16 +1690,64 @@
         };
 
         // Fires the 1000ms left-to-right equity curve reveal on demand. Called
-        // from the Anchor 1 observer once #tv-chart is centered in the viewport
-        // (before the first-visit coin wave switches to DOGE), and whenever the
-        // Equity Curve tab is viewed. A no-op before the feed has loaded so the
-        // reveal never runs against an empty dataset.
+        // from the IntersectionObserver once #tv-chart enters the viewport, from
+        // the Anchor 1 observer, and whenever the Equity Curve tab is clicked.
+        // A no-op before the feed has loaded so the reveal never runs against an
+        // empty dataset.
         window.alpha7RevealEquity = function () {
             if (!dataset || !dataset.equity_curve) {
                 return;
             }
+            // Make sure the Equity tab is the active view and the full curve is
+            // already painted (renderEquity sets equityPoints), then sweep the
+            // line in left-to-right over 1000ms.
             equityMode = true;
             render();
+            if (!equitySeries || !chart) {
+                return;
+            }
+            // Cancel any previous reveal so two sweeps never fight each other.
+            if (equityRevealRaf !== null) {
+                window.cancelAnimationFrame(equityRevealRaf);
+                equityRevealRaf = null;
+            }
+            const full = equityPoints;
+            const total = full.length;
+            if (total <= 2) {
+                equitySeries.setData(full);
+                chart.timeScale().fitContent();
+                return;
+            }
+            // Start the sweep from two points and grow it to the whole curve.
+            equitySeries.setData(full.slice(0, 2));
+            chart.timeScale().fitContent();
+            const startedAt = window.performance && window.performance.now
+                ? window.performance.now()
+                : Date.now();
+            const REVEAL_MS = 1000;
+            function step() {
+                const now = window.performance && window.performance.now
+                    ? window.performance.now()
+                    : Date.now();
+                const progress = Math.min(1, (now - startedAt) / REVEAL_MS);
+                // Ease-out cubic keeps the sweep lively at the start and soft at the end.
+                const eased = 1 - Math.pow(1 - progress, 3);
+                const visible = Math.max(2, Math.round(2 + eased * (total - 2)));
+                try {
+                    equitySeries.setData(full.slice(0, visible));
+                    chart.timeScale().fitContent();
+                } catch (err) {
+                    // The series may not be ready yet; skip this frame.
+                }
+                if (progress < 1) {
+                    equityRevealRaf = window.requestAnimationFrame(step);
+                } else {
+                    equityRevealRaf = null;
+                    equitySeries.setData(full);
+                    chart.timeScale().fitContent();
+                }
+            }
+            equityRevealRaf = window.requestAnimationFrame(step);
         };
 
         function buildCoinButtons() {
@@ -1764,10 +1780,29 @@
         }
 
         if (equityToggle) {
+            // Single-tap friendly (touch-action: manipulation is set inline on the
+            // button): a tap always switches the active state to the Equity curve
+            // and replays the 1000ms left-to-right reveal, on desktop and mobile.
             equityToggle.addEventListener("click", function () {
-                equityMode = !equityMode;
-                render();
+                equityMode = true;
+                window.alpha7RevealEquity();
             });
+        }
+
+        // Reveal the Equity Curve once, the first time #tv-chart scrolls into the
+        // viewport (threshold 0.15), so the animation plays on initial entry.
+        if (container && "IntersectionObserver" in window) {
+            let initialRevealDone = false;
+            const equityObserver = new IntersectionObserver(function (entries) {
+                entries.forEach(function (entry) {
+                    if (entry.isIntersecting && !initialRevealDone) {
+                        initialRevealDone = true;
+                        equityObserver.disconnect();
+                        window.alpha7RevealEquity();
+                    }
+                });
+            }, { threshold: 0.15 });
+            equityObserver.observe(container);
         }
 
         fetch("/static/history_180d.json")
