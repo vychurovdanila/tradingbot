@@ -1198,6 +1198,60 @@
         // The normalized equity points of the current view, kept so the reveal
         // animation can re-draw growing slices of the exact same series.
         let equityPoints = [];
+        // The locked vertical [min, max] bounds of the current full series.
+        // Both axes are pinned to these bounds for the whole 1300ms reveal so
+        // the grid and price labels never jitter while the line/candles grow.
+        let equityBounds = null;
+
+        // Compute the exact global [minVal, maxVal] price range across a full
+        // OHLC/equity array. The vertical axis is locked to this range for the
+        // entire reveal animation, so the price scale never re-autoscales as
+        // bars are revealed (that re-scaling was the source of the jitter).
+        function computeRange(items, pick) {
+            let minVal = Infinity;
+            let maxVal = -Infinity;
+            items.forEach((item) => {
+                const values = pick(item);
+                values.forEach((value) => {
+                    const num = Number(value);
+                    if (isFinite(num)) {
+                        if (num < minVal) {
+                            minVal = num;
+                        }
+                        if (num > maxVal) {
+                            maxVal = num;
+                        }
+                    }
+                });
+            });
+            if (!isFinite(minVal) || !isFinite(maxVal)) {
+                return null;
+            }
+            if (minVal === maxVal) {
+                minVal -= 1;
+                maxVal += 1;
+            }
+            return { minValue: minVal, maxValue: maxVal };
+        }
+
+        // Lock the vertical price scale to an exact [minValue, maxValue] range
+        // via autoscaleInfoProvider, so the reveal animation never triggers a
+        // mid-flight re-autoscale. Passing null/undefined clears the lock and
+        // restores the default auto-scaling (used when zooming into a trade).
+        function lockVerticalRange(series, range) {
+            if (!series) {
+                return;
+            }
+            if (range) {
+                series.applyOptions({
+                    autoscaleInfoProvider: function () {
+                        return { priceRange: { minValue: range.minValue, maxValue: range.maxValue } };
+                    },
+                });
+            } else {
+                series.applyOptions({ autoscaleInfoProvider: undefined });
+            }
+        }
 
         function renderEquity() {
             ensureSeries();
@@ -1216,16 +1270,25 @@
             if (chart && container && container.clientWidth > 0 && container.clientHeight > 0) {
                 chart.resize(container.clientWidth, container.clientHeight);
             }
-            // The chart must never be blank: clear the candle series (data AND
-            // markers) and paint the FULL equity curve immediately. The
-            // left-to-right reveal (alpha7RevealEquity) only refines this same
-            // data afterwards, so even if it never runs the curve still shows.
+            // On initial load the Equity Curve must start COMPLETELY BLANK: paint
+            // ONLY the locked 90-day whitespace grid (no line) so the grid and
+            // both axes are already framed and motionless. The single 1300ms
+            // left-to-right draw is fired later (after the top coin-button wave
+            // finishes, or on the #tv-equity-toggle click), never here — so the
+            // curve can never animate twice on load.
             equityPoints = normalizeEquityPoints(
                 (dataset && dataset.equity_curve) ? dataset.equity_curve : []
             );
+            // Exact global vertical range across the full 90-day array, locked
+            // for the whole later reveal so the price axis never re-scales.
+            equityBounds = computeRange(equityPoints, (point) => [point.value]);
+            lockVerticalRange(equitySeries, equityBounds);
             candleSeries.setData([]);
             candleSeries.setMarkers([]);
-            equitySeries.setData(equityPoints);
+            // Whitespace-only grid: every 90-day timestamp is present (so the
+            // horizontal scale spans the exact same 90 days as the reveal) but
+            // carries no `value`, so no line is drawn yet.
+            equitySeries.setData(equityPoints.map((point) => ({ time: point.time })));
             // Identical framing on every entry (initial page load and after
             // switching back from a coin): pin both edges and leave a 2-bar
             // right offset so the Equity Curve renders the exact same shape 1:1
@@ -1400,7 +1463,12 @@
                 // Time scale not ready yet; fall back to the wide window.
             }
 
-            // Follow the camera with the auto-scaled price axis for the whole flight.
+            // Follow the camera with the auto-scaled price axis for the whole
+            // flight: clear the locked reveal bounds (autoscaleInfoProvider) so
+            // zooming into an individual trade re-autoscales to the framed
+            // window instead of staying pinned to the full 90-day range.
+            lockVerticalRange(candleSeries, null);
+            lockVerticalRange(equitySeries, null);
             chart.priceScale("right").applyOptions({ autoScale: true });
             chart.priceScale("left").applyOptions({ autoScale: true });
 
@@ -1471,29 +1539,37 @@
                     coin.trades.length + " сделок за 90 дней.";
             }
             if (total <= 2) {
+                lockVerticalRange(candleSeries, computeRange(candles, (c) => [c.low, c.high]));
                 candleSeries.setData(candles);
                 candleSeries.setMarkers(allMarkers);
                 chart.timeScale().fitContent();
                 return;
             }
-            // Lock the FINAL fitContent() bounds across the FULL candles array
-            // BEFORE the animation starts, so the axes and grid stay rock-solid
-            // while the candles grow: the full series is painted once to
-            // establish the bounds, the time scale is pinned, then every rAF
-            // frame only swaps the visible slice WITHOUT ever calling
-            // fitContent() again.
-            candleSeries.setData(candles);
-            candleSeries.setMarkers(allMarkers);
+            // Lock BOTH axes before the animation starts. The full timestamp
+            // array is passed on every frame, so the time scale spans the same
+            // 90-day window from frame 0 to frame N (fitContent() runs ONCE
+            // here, never again), and the vertical price scale is pinned to the
+            // exact global [minVal, maxVal] candle range via autoscaleInfoProvider
+            // so it can never re-autoscale mid-sweep. Nothing jitters.
+            const coinBounds = computeRange(candles, (c) => [c.low, c.high]);
+            lockVerticalRange(candleSeries, coinBounds);
+            // Paint the full whitespace grid once to establish the exact locked
+            // bounds, then frame it a single time.
+            candleSeries.setData(candles.map((c) => ({ time: c.time })));
+            candleSeries.setMarkers([]);
             chart.timeScale().fitContent();
-            // Start the sweep from two candles and grow it to the whole series.
-            candleSeries.setData(candles.slice(0, 2));
-            candleSeries.setMarkers(allMarkers.filter((m) => m.time <= candles[1].time));
             const startedAt = window.performance && window.performance.now
                 ? window.performance.now()
                 : Date.now();
             const REVEAL_MS = 1300;
             function easeInOutCubic(t) {
                 return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            }
+            // Build the whole-array frame: revealed candles (i < k) carry full
+            // OHLC, unrevealed future candles stay whitespace `{ time }`. The
+            // bar COUNT never changes, so the horizontal axis cannot shift.
+            function candleFrameOf(k) {
+                return candles.map((candle, i) => (i < k ? candle : { time: candle.time }));
             }
             function step() {
                 const now = window.performance && window.performance.now
@@ -1504,10 +1580,10 @@
                 const visible = Math.max(2, Math.round(2 + eased * (total - 2)));
                 const currentCandleTime = candles[visible - 1].time;
                 try {
-                    // Only the data slice and the markers up to the current
-                    // candle change per frame; the time scale is left untouched
-                    // so the locked bounds never shift.
-                    candleSeries.setData(candles.slice(0, visible));
+                    // Only the revealed prefix and the markers up to the current
+                    // candle change per frame; the bar count and both locked axis
+                    // ranges never shift.
+                    candleSeries.setData(candleFrameOf(visible));
                     candleSeries.setMarkers(
                         allMarkers.filter((m) => m.time <= currentCandleTime)
                     );
@@ -1781,9 +1857,10 @@
             if (!dataset || !dataset.equity_curve) {
                 return;
             }
-            // Make sure the Equity tab is the active view and the full curve is
-            // already painted (renderEquity sets equityPoints), then sweep the
-            // line in left-to-right over 1300ms.
+            // Make sure the Equity tab is the active view; render() -> renderEquity()
+            // paints the locked blank 90-day whitespace grid and computes the
+            // locked vertical bounds, then the sweep below draws the line in
+            // left-to-right over 1300ms.
             equityMode = true;
             render();
             if (!equitySeries || !chart) {
@@ -1797,24 +1874,41 @@
             const full = equityPoints;
             const total = full.length;
             if (total <= 2) {
+                lockVerticalRange(equitySeries, equityBounds);
                 equitySeries.setData(full);
                 return;
             }
-            // Lock the FINAL fitContent() bounds BEFORE the animation starts, so
-            // the axes and grid stay rock-solid while the line grows: the full
-            // curve is painted once to establish the bounds, the time scale is
-            // pinned, and every rAF frame only swaps the visible slice WITHOUT
-            // ever calling fitContent() again.
-            equitySeries.setData(full);
+            // Lock BOTH axes before the animation starts: the full 90-day
+            // timestamp array is passed on every frame, so the time scale spans
+            // the same range from frame 0 to frame N (fitContent() is called
+            // ONCE here, never again), and the vertical price scale is pinned to
+            // the exact global [minVal, maxVal] range via autoscaleInfoProvider.
+            // Nothing on either axis can move during the 1300ms draw.
+            if (!equityBounds) {
+                equityBounds = computeRange(full, (point) => [point.value]);
+            }
+            lockVerticalRange(equitySeries, equityBounds);
+            // Paint the full whitespace grid once to establish the exact locked
+            // bounds, then frame it a single time. Every later frame re-uses the
+            // SAME bar count (the whole 90-day array), so this fitContent() is
+            // the only horizontal framing that ever runs.
+            equitySeries.setData(full.map((point) => ({ time: point.time })));
             chart.timeScale().fitContent();
-            // Start the sweep from two points and grow it to the whole curve.
-            equitySeries.setData(full.slice(0, 2));
             const startedAt = window.performance && window.performance.now
                 ? window.performance.now()
                 : Date.now();
             const REVEAL_MS = 1300;
             function easeInOutCubic(t) {
                 return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            }
+            // Build the whole-array frame: revealed points (i < k) carry their
+            // real value, unrevealed future points stay whitespace `{ time }`.
+            // The bar COUNT never changes, so slicing/stretching is impossible
+            // and the horizontal axis stays 100% motionless.
+            function frameOf(k) {
+                return full.map((point, i) =>
+                    i < k ? { time: point.time, value: point.value } : { time: point.time }
+                );
             }
             function step() {
                 const now = window.performance && window.performance.now
@@ -1824,9 +1918,9 @@
                 const eased = easeInOutCubic(progress);
                 const visible = Math.max(2, Math.round(2 + eased * (total - 2)));
                 try {
-                    // Only the data slice changes per frame; the time scale is
-                    // left untouched so the locked bounds never shift.
-                    equitySeries.setData(full.slice(0, visible));
+                    // Only the revealed prefix changes per frame; the bar count
+                    // and both locked axis ranges never shift.
+                    equitySeries.setData(frameOf(visible));
                 } catch (err) {
                     // The series may not be ready yet; skip this frame.
                 }
