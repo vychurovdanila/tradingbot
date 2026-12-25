@@ -15,7 +15,12 @@
         <p class="text-xs uppercase tracking-wide text-slate-400">Подписка</p>
         {% if subscription.active %}
             <p class="mt-1 text-sm font-semibold text-emerald-400">Активна</p>
-            <p class="num font-mono text-xs text-slate-400">до {{ subscription.expires_display }} ({{ subscription.days_left }} дн.)</p>
+            {% if is_paid_plan %}
+            <p class="text-xs text-slate-400">Активна подписка · осталось {{ days_remaining }} дн.</p>
+            {% else %}
+            <p class="text-xs text-slate-400">Активен триал · осталось {{ days_remaining }} дн.</p>
+            {% endif %}
+            <p class="num font-mono text-xs text-slate-400">до {{ subscription.expires_display }}</p>
         {% else %}
             <p class="mt-1 text-sm font-semibold text-rose-400">Не активна</p>
             <p class="text-xs text-slate-400">Активируйте пробный период или оплатите тариф</p>
@@ -115,8 +120,8 @@
                 <label class="block text-sm font-medium text-slate-300" for="risk_pct">Риск на сделку, %</label>
                 <div class="relative mt-2">
                     <input id="risk_pct" name="risk_pct" type="number" min="0" max="100" step="0.1"
-                           value="{{ settings.risk_pct }}"
-                           {% if guest_preview %}readonly disabled{% endif %}
+                           value="{% if is_paid_plan or guest_preview %}{{ settings.risk_pct }}{% else %}2.0{% endif %}"
+                           {% if guest_preview or not is_paid_plan %}readonly disabled{% endif %}
                            class="num w-full min-w-0 max-w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 pr-10 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
                     <div class="pointer-events-none absolute inset-y-0 right-0 flex flex-col items-stretch justify-center pr-1">
                         <button type="button" data-step="up" tabindex="-1" aria-label="Увеличить Риск"
@@ -128,7 +133,16 @@
                             <svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                         </button>
                     </div>
+                    {% if not is_paid_plan and not guest_preview %}
+                    <button type="button" id="risk-paid-lock" aria-label="Свой риск доступен на платном тарифе"
+                            class="absolute inset-0 cursor-pointer rounded-xl focus:outline-none"></button>
+                    {% endif %}
                 </div>
+                {% if not is_paid_plan and not guest_preview %}
+                <p class="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+                    <span aria-hidden="true">🔒</span> Свой риск доступен на платном тарифе
+                </p>
+                {% endif %}
             </div>
             {% if guest_preview %}
             <p class="rounded-xl border border-emerald-400/30 bg-emerald-400/5 px-4 py-3 text-xs text-slate-400">
@@ -279,11 +293,17 @@
                     Выключить Авто-защиту
                 </button>
             </form>
-            {% else %}
+            {% elif is_paid_plan %}
             <button type="button" id="auto-news-open"
                     class="rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-6 py-3.5 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-400/25">
                 Включить Авто-защиту
             </button>
+            {% else %}
+            <button type="button" id="auto-news-paid-open"
+                    class="inline-flex items-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-6 py-3.5 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-400/25">
+                <span aria-hidden="true">🔒</span> Включить Авто-защиту
+            </button>
+            <p class="mt-3 text-xs text-slate-500">Авто-защита доступна на платном тарифе.</p>
             {% endif %}
         </div>
     </div>
@@ -321,6 +341,32 @@
         </div>
     </div>
 </div>
+
+<!-- Paid-plan feature gate modal (risk sizing & Auto News Guard) -->
+<div id="paid-feature-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-lg rounded-2xl border border-white/10 bg-slate-900/95 p-6 shadow-2xl shadow-black/50 sm:p-8">
+        <h3 class="text-lg font-semibold text-slate-50">🔒 Возможность платного тарифа</h3>
+        <div class="mt-4 space-y-4 text-sm leading-relaxed text-slate-300">
+            <p>
+                Свой размер риска на сделку и <span class="font-semibold text-emerald-300">Авто-защита от новостей</span> доступны исключительно на платном тарифе.
+            </p>
+            <p class="text-slate-400">
+                На платном тарифе вы настраиваете индивидуальный процент риска и включаете автономный модуль, который автоматически ставит торговлю на паузу при новостной угрозе. Активируя эти функции, вы принимаете на себя все связанные с ними риски.
+            </p>
+        </div>
+        <div class="mt-6 flex flex-col gap-3">
+            <button type="button" data-paid-feature-close
+                    class="rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-slate-300 transition hover:bg-white/10">
+                Понятно
+            </button>
+            <a href="/#pricing"
+               class="block rounded-xl bg-emerald-400 px-5 py-3 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
+                Выбрать тариф
+            </a>
+        </div>
+    </div>
+</div>
+
 
 
 <!-- Closed trades -->
@@ -367,6 +413,136 @@
         </div>
     </div>
 </section>
+
+<!-- ==================== Demo Cabinet Tour ==================== -->
+<div id="demo-tour" class="hidden"
+     data-demo-enabled="{% if (request.query_params.get('demo') == '1') or guest_preview %}1{% else %}0{% endif %}">
+
+    <!-- Step 1/2 toast banner -->
+    <div id="demo-toast" class="fixed inset-x-0 top-4 z-[60] hidden justify-center px-4">
+        <div class="w-full max-w-xl rounded-2xl border border-emerald-400/40 bg-slate-900/95 px-5 py-4 text-center text-sm font-medium text-emerald-200 shadow-2xl shadow-black/50 backdrop-blur">
+            <span id="demo-toast-text"></span>
+        </div>
+    </div>
+
+    <!-- Step 1: sample signal modal -->
+    <div id="demo-signal-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+        <div class="w-full max-w-lg rounded-2xl border border-white/10 bg-slate-900/95 p-6 shadow-2xl shadow-black/50 sm:p-8">
+            <div class="flex items-center justify-between gap-3">
+                <h3 class="text-lg font-semibold text-slate-50">🟢 Новый сигнал Alpha-7 v5.3</h3>
+                <span class="rounded bg-rose-400/10 px-2 py-0.5 font-mono text-xs font-semibold text-rose-400">SHORT</span>
+            </div>
+            <p class="mt-1 font-mono text-sm text-slate-400">ETH/USDT · демонстрационный сигнал</p>
+            <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div class="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-center">
+                    <p class="text-xs uppercase tracking-wide text-slate-500">Вход</p>
+                    <p class="num mt-1 font-mono text-sm font-semibold text-slate-100">2231.37</p>
+                </div>
+                <div class="rounded-xl border border-rose-400/20 bg-rose-400/5 p-3 text-center">
+                    <p class="text-xs uppercase tracking-wide text-slate-500">SL</p>
+                    <p class="num mt-1 font-mono text-sm font-semibold text-rose-400">2275.80</p>
+                </div>
+                <div class="rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-3 text-center">
+                    <p class="text-xs uppercase tracking-wide text-slate-500">TP1</p>
+                    <p class="num mt-1 font-mono text-sm font-semibold text-emerald-400">2151.40</p>
+                </div>
+                <div class="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-center">
+                    <p class="text-xs uppercase tracking-wide text-slate-500">Объём</p>
+                    <p class="num mt-1 font-mono text-sm font-semibold text-slate-100">0.45 ETH</p>
+                </div>
+            </div>
+            <div class="mt-5 space-y-3 text-sm leading-relaxed text-slate-300">
+                <p>
+                    Так выглядит сигнал бота. На бесплатном доступе вы вводите ордер <span class="font-semibold text-slate-100">вручную в Bybit</span>: открываете позицию SHORT по указанной цене входа и вручную выставляете Stop-Loss и Take-Profit.
+                </p>
+                <p class="text-slate-400">
+                    На <span class="font-semibold text-emerald-300">платном тарифе</span> доступна полная автоматизация через API Bybit V5 — бот сам открывает позицию, выставляет SL/TP и ведёт сопровождение сделки без вашего участия.
+                </p>
+            </div>
+            <div class="mt-6">
+                <button type="button" data-demo-signal-close
+                        class="w-full rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-slate-300 transition hover:bg-white/10">
+                    Понятно
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 2: NewsRiskGuard alert modal -->
+    <div id="demo-news-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+        <div class="w-full max-w-lg rounded-2xl border border-white/10 bg-slate-900/95 p-6 shadow-2xl shadow-black/50 sm:p-8">
+            <h3 class="text-lg font-semibold text-slate-50">⚠️ NewsRiskGuard</h3>
+            <p class="mt-1 font-mono text-sm text-amber-300">SEC / ETF триггер по ETH</p>
+            <p class="mt-4 text-sm leading-relaxed text-slate-300">
+                Обнаружена важная рыночная новость по ETH. На платном тарифе бот реагирует автоматически — на бесплатном выберите действие вручную:
+            </p>
+            <div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <button type="button" data-demo-news-react
+                        class="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-semibold text-slate-200 transition hover:bg-white/10">
+                    ⏸ Пауза 2ч
+                </button>
+                <button type="button" data-demo-news-react
+                        class="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-semibold text-slate-200 transition hover:bg-white/10">
+                    ✅ Игнорировать
+                </button>
+                <button type="button" data-demo-news-react
+                        class="rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-4 py-3 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-400/25">
+                    🤖 Авто-защита
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 3: Auto-guard explanation modal -->
+    <div id="demo-guard-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+        <div class="w-full max-w-lg rounded-2xl border border-white/10 bg-slate-900/95 p-6 shadow-2xl shadow-black/50 sm:p-8">
+            <h3 class="text-lg font-semibold text-slate-50">🤖 Авто-защита от новостей</h3>
+            <div class="mt-4 space-y-3 text-sm leading-relaxed text-slate-300">
+                <p>
+                    При точечной новости по монете бот автоматически ставит на 2-часовую паузу только эту монету, а при глобальной или макро-новости — весь портфель на 2 часа.
+                </p>
+                <p class="text-slate-400">
+                    По истечении 2 часов пауза снимается автоматически с уведомлением о продолжении торговли. Модуль доступен <span class="font-semibold text-emerald-300">только на платном тарифе</span>.
+                </p>
+            </div>
+            <div class="mt-6 flex flex-col gap-3">
+                <button type="button" data-demo-guard-close
+                        class="rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-slate-300 transition hover:bg-white/10">
+                    Понятно
+                </button>
+                <a href="/#pricing"
+                   class="block rounded-xl bg-emerald-400 px-5 py-3 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
+                    Выбрать тариф
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 4: final demo summary modal -->
+    <div id="demo-final-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+        <div class="w-full max-w-lg rounded-2xl border border-emerald-400/30 bg-slate-900/95 p-6 shadow-2xl shadow-black/50 sm:p-8">
+            <h3 class="text-lg font-semibold text-slate-50">✅ Демо-экскурсия завершена</h3>
+            <p class="mt-3 text-sm leading-relaxed text-slate-300">
+                Это была симуляция на исторических данных. Чтобы получать реальные сигналы Alpha-7 и живые новостные алерты, выберите один из вариантов:
+            </p>
+            <div class="mt-6 flex flex-col gap-3">
+                <a href="/login/telegram"
+                   class="block rounded-xl bg-emerald-400 px-5 py-3 text-center text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
+                    Активировать 14 дней бесплатно
+                </a>
+                <a href="/#pricing"
+                   class="block rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-5 py-3 text-center text-sm font-semibold text-emerald-300 transition hover:bg-emerald-400/25">
+                    Выбрать платный тариф
+                </a>
+                <button type="button" data-demo-final-close
+                        class="rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-slate-300 transition hover:bg-white/10">
+                    Понятно
+                </button>
+            </div>
+        </div>
+    </div>
+
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -476,6 +652,138 @@
         [deposit, risk, stop].forEach((el) => el.addEventListener("input", recalc));
         recalc();
     })();
+
+    // Платная фича: модалка-заглушка для кастомного риска и Авто-защиты.
+    (function () {
+        const modal = document.getElementById("paid-feature-modal");
+        if (!modal) {
+            return;
+        }
+
+        function showModal() {
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+        }
+        function hideModal() {
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+        }
+
+        const triggers = document.querySelectorAll(
+            "#risk-paid-lock, #auto-news-paid-open, [data-paid-feature-trigger]"
+        );
+        triggers.forEach((el) => el.addEventListener("click", showModal));
+
+        modal.querySelectorAll("[data-paid-feature-close]").forEach((el) =>
+            el.addEventListener("click", hideModal)
+        );
+        modal.addEventListener("click", (event) => {
+            if (event.target === modal) {
+                hideModal();
+            }
+        });
+    })();
+
+
+    // Интерактивная демо-экскурсия по кабинету (/cabinet?demo=1 или гость).
+    (function () {
+        const tour = document.getElementById("demo-tour");
+        if (!tour || tour.getAttribute("data-demo-enabled") !== "1") {
+            return;
+        }
+
+        const toast = document.getElementById("demo-toast");
+        const toastText = document.getElementById("demo-toast-text");
+        const signalModal = document.getElementById("demo-signal-modal");
+        const newsModal = document.getElementById("demo-news-modal");
+        const guardModal = document.getElementById("demo-guard-modal");
+        const finalModal = document.getElementById("demo-final-modal");
+
+        function show(el) {
+            if (el) {
+                el.classList.remove("hidden");
+                el.classList.add("flex");
+            }
+        }
+        function hide(el) {
+            if (el) {
+                el.classList.add("hidden");
+                el.classList.remove("flex");
+            }
+        }
+        function showToast(text) {
+            if (!toast || !toastText) {
+                return;
+            }
+            toastText.textContent = text;
+            toast.classList.remove("hidden");
+            toast.classList.add("flex");
+        }
+        function hideToast() {
+            if (toast) {
+                toast.classList.add("hidden");
+                toast.classList.remove("flex");
+            }
+        }
+        function bindBackdrop(el, closeFn) {
+            if (el) {
+                el.addEventListener("click", (event) => {
+                    if (event.target === el) {
+                        closeFn();
+                    }
+                });
+            }
+        }
+
+        // Шаг 1 — демонстрационный сигнал приходит через 1.5 секунды после тоста.
+        showToast("Сейчас придёт демонстрационный сигнал Alpha-7 v5.3...");
+        setTimeout(() => {
+            hideToast();
+            show(signalModal);
+        }, 1500);
+
+        // Закрытие сигнала запускает шаг 2 ровно через 5 секунд.
+        function closeSignal() {
+            hide(signalModal);
+            setTimeout(() => {
+                showToast("Сейчас выйдет важная рыночная новость...");
+                setTimeout(() => {
+                    hideToast();
+                    show(newsModal);
+                }, 1000);
+            }, 5000);
+        }
+        signalModal
+            .querySelectorAll("[data-demo-signal-close]")
+            .forEach((el) => el.addEventListener("click", closeSignal));
+        bindBackdrop(signalModal, closeSignal);
+
+        // Шаг 3 — любая из трёх реакций открывает объяснение Авто-защиты.
+        newsModal
+            .querySelectorAll("[data-demo-news-react]")
+            .forEach((el) =>
+                el.addEventListener("click", () => {
+                    hide(newsModal);
+                    show(guardModal);
+                })
+            );
+
+        // Шаг 4 — закрытие объяснения показывает финальную сводку.
+        function closeGuard() {
+            hide(guardModal);
+            show(finalModal);
+        }
+        guardModal
+            .querySelectorAll("[data-demo-guard-close]")
+            .forEach((el) => el.addEventListener("click", closeGuard));
+        bindBackdrop(guardModal, closeGuard);
+
+        finalModal
+            .querySelectorAll("[data-demo-final-close]")
+            .forEach((el) => el.addEventListener("click", () => hide(finalModal)));
+        bindBackdrop(finalModal, () => hide(finalModal));
+    })();
+
 </script>
 {% endblock %}
 

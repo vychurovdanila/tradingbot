@@ -304,23 +304,60 @@ def _build_sitemap_xml(articles: list[dict[str, Any]]) -> str:
 def _parse_subscription(user: dict[str, Any]) -> dict[str, Any]:
     """Return the subscription status derived from ``sub_expires_at``.
 
-    Keys: ``active`` (bool), ``expires_display`` (``YYYY-MM-DD`` or ``—``) and
-    ``days_left`` (whole days, ``0`` when missing or expired).
+    Keys: ``active`` (bool), ``expires_display`` (``YYYY-MM-DD`` or ``—``),
+    ``days_left`` / ``days_remaining`` (whole days, ``0`` when missing or
+    expired), ``is_trial`` (bool, ``True`` for the free 14-day trial) and
+    ``is_paid_plan`` (bool, an active *paid* subscription).
+
+    Only two issuance paths exist: the one-time free trial (``/cabinet/trial``
+    grants exactly :data:`_TRIAL_DAYS` days) and the admin grant
+    (``/admin/grant``, an arbitrary day count). Because the store has no plan
+    flag, an active subscription is treated as a trial when at most
+    :data:`_TRIAL_DAYS` days remain and as a paid plan otherwise.
     """
     raw = user.get("sub_expires_at")
     if not raw:
-        return {"active": False, "expires_display": "—", "days_left": 0}
+        return {
+            "active": False,
+            "expires_display": "—",
+            "days_left": 0,
+            "days_remaining": 0,
+            "is_trial": False,
+            "is_paid_plan": False,
+        }
     try:
         parsed = datetime.fromisoformat(str(raw))
     except ValueError:
-        return {"active": False, "expires_display": "—", "days_left": 0}
+        return {
+            "active": False,
+            "expires_display": "—",
+            "days_left": 0,
+            "days_remaining": 0,
+            "is_trial": False,
+            "is_paid_plan": False,
+        }
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=UTC)
     now = datetime.now(UTC)
     if parsed <= now:
-        return {"active": False, "expires_display": parsed.strftime("%Y-%m-%d"), "days_left": 0}
+        return {
+            "active": False,
+            "expires_display": parsed.strftime("%Y-%m-%d"),
+            "days_left": 0,
+            "days_remaining": 0,
+            "is_trial": False,
+            "is_paid_plan": False,
+        }
     days_left = (parsed - now).days
-    return {"active": True, "expires_display": parsed.strftime("%Y-%m-%d"), "days_left": days_left}
+    is_trial = days_left <= _TRIAL_DAYS
+    return {
+        "active": True,
+        "expires_display": parsed.strftime("%Y-%m-%d"),
+        "days_left": days_left,
+        "days_remaining": max(0, days_left),
+        "is_trial": is_trial,
+        "is_paid_plan": not is_trial,
+    }
 
 
 def _position_size_usd(deposit_usd: float, risk_pct: float, position: dict[str, Any]) -> float:
@@ -828,7 +865,12 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                         "active": False,
                         "expires_display": "—",
                         "days_left": 0,
+                        "days_remaining": 0,
+                        "is_trial": False,
+                        "is_paid_plan": False,
                     },
+                    is_paid_plan=False,
+                    days_remaining=0,
                     trial_available=True,
                     open_positions=[],
                     closed_trades=[],
@@ -853,6 +895,8 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                 settings["deposit_usd"], settings["risk_pct"], position
             )
         subscription = _parse_subscription(user)
+        is_paid_plan = bool(subscription["is_paid_plan"])
+        days_remaining = int(subscription["days_remaining"])
         return templates.TemplateResponse(
             request,
             "cabinet.html",
@@ -861,6 +905,8 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                 user=user,
                 settings=settings,
                 subscription=subscription,
+                is_paid_plan=is_paid_plan,
+                days_remaining=days_remaining,
                 trial_available=not user.get("sub_expires_at"),
                 open_positions=positions,
                 closed_trades=stats.get_closed_trades(),
@@ -876,16 +922,24 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
         deposit_usd: float = Form(...),
         risk_pct: float = Form(...),
     ) -> RedirectResponse:
-        """Persist the subscriber's deposit and per-trade risk settings."""
+        """Persist the subscriber's deposit and per-trade risk settings.
+
+        Custom risk sizing is a paid-plan feature: when the subscriber is not on
+        an active paid plan the submitted ``risk_pct`` is ignored and forced back
+        to the default ``2.0``. The deposit is always persisted.
+        """
         payload = _session_or_none(request)
         if payload is None:
             return RedirectResponse(url="/", status_code=302)
         telegram_id = int(payload["telegram_id"])
         with _open_store(request) as store:
+            user = store.get_user(telegram_id)
+            is_paid_plan = bool(_parse_subscription(user or {})["is_paid_plan"])
+            effective_risk = min(100.0, max(0.0, float(risk_pct))) if is_paid_plan else 2.0
             store.update_settings(
                 telegram_id,
                 deposit_usd=max(0.0, float(deposit_usd)),
-                risk_pct=min(100.0, max(0.0, float(risk_pct))),
+                risk_pct=effective_risk,
             )
         return RedirectResponse(url=f"/cabinet?message={quote_plus('Настройки сохранены')}", status_code=302)
 
@@ -914,12 +968,20 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
         into the live bot's ``bot_settings`` store and enqueues the matching
         ``auto_news_on`` / ``auto_news_off`` command so the running bot picks the
         change up on its next poll. Requires an authenticated session.
+
+        Auto News Guard is a paid-plan feature: when the subscriber is not on an
+        active paid plan the requested activation is ignored and the guard is
+        forced off.
         """
         payload = _session_or_none(request)
         if payload is None:
             return RedirectResponse(url="/", status_code=302)
         cfg = _get_config(request)
-        turn_on = int(enabled) == 1
+        telegram_id = int(payload["telegram_id"])
+        with _open_store(request) as store:
+            user = store.get_user(telegram_id)
+            is_paid_plan = bool(_parse_subscription(user or {})["is_paid_plan"])
+        turn_on = int(enabled) == 1 and is_paid_plan
         _write_auto_news_guard(_get_bot_db_path(request), turn_on)
         _enqueue_bot_command(cfg.web_db_path, "auto_news_on" if turn_on else "auto_news_off")
         if turn_on:

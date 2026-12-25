@@ -106,6 +106,19 @@ def _read_setting(db_path: str, key: str) -> str | None:
     return row[0] if row is not None else None
 
 
+def _grant_paid_plan(config: WebConfig, telegram_id: int, days: int = 30) -> None:
+    """Grant a *paid* (non-trial) subscription to ``telegram_id``.
+
+    The free trial is exactly fourteen days, so any longer grant is treated as a
+    paid plan by :func:`web.app._parse_subscription`.
+    """
+    store = WebUserStore(config.web_db_path)
+    try:
+        store.grant_days(telegram_id, days)
+    finally:
+        store.close()
+
+
 # --- health ---------------------------------------------------------------
 
 
@@ -537,8 +550,13 @@ def test_cabinet_renders_when_authenticated(client: TestClient) -> None:
 
 
 def test_cabinet_settings_update_persists(config: WebConfig, client: TestClient) -> None:
-    """``POST /cabinet/settings`` stores the deposit and risk values."""
+    """``POST /cabinet/settings`` stores the deposit and risk values.
+
+    Custom risk sizing is a paid-plan feature, so the subscriber is first put on
+    a paid plan; the deposit is persisted regardless of the plan.
+    """
     _auth_cookie(client, _USER_ID)
+    _grant_paid_plan(config, _USER_ID)
     response = client.post(
         "/cabinet/settings",
         data={"deposit_usd": "5000", "risk_pct": "1.5"},
@@ -588,8 +606,9 @@ def test_cabinet_auto_news_requires_auth_and_persists(
     assert anon.headers["location"] == "/"
     assert _read_setting(config.bot_db_path, "auto_news_guard") is None
 
-    # An authenticated subscriber can enable the guard.
+    # A subscriber on a paid plan can enable the guard.
     _auth_cookie(client, _USER_ID)
+    _grant_paid_plan(config, _USER_ID)
     enable = client.post(
         "/cabinet/auto-news", data={"enabled": "1"}, follow_redirects=False
     )
@@ -624,6 +643,7 @@ def test_cabinet_auto_news_reflects_immediately_on_get(
     application.
     """
     _auth_cookie(client, _USER_ID)
+    _grant_paid_plan(config, _USER_ID)
 
     enable = client.post(
         "/cabinet/auto-news", data={"enabled": "1"}, follow_redirects=False
@@ -635,6 +655,136 @@ def test_cabinet_auto_news_reflects_immediately_on_get(
     assert page.status_code == 200
     assert "• Авто-защита включена" in page.text
     assert "Выключить Авто-защиту" in page.text
+
+
+def test_cabinet_auto_news_blocked_without_paid_plan(
+    config: WebConfig, client: TestClient
+) -> None:
+    """``POST /cabinet/auto-news`` cannot turn the guard on without a paid plan.
+
+    An authenticated subscriber whose plan is not paid (no subscription at all,
+    or the free trial) requesting ``enabled=1`` must be forced to the off state:
+    nothing is persisted and the cabinet keeps the locked activation control.
+    """
+    _auth_cookie(client, _USER_ID)
+
+    # No subscription: activation is silently downgraded to off.
+    blocked = client.post(
+        "/cabinet/auto-news", data={"enabled": "1"}, follow_redirects=False
+    )
+    assert blocked.status_code == 302
+    assert _read_setting(config.bot_db_path, "auto_news_guard") is None
+
+    # The free trial (14 days) is not a paid plan either.
+    trial = client.post("/cabinet/trial", follow_redirects=False)
+    assert trial.status_code == 302
+    trial_attempt = client.post(
+        "/cabinet/auto-news", data={"enabled": "1"}, follow_redirects=False
+    )
+    assert trial_attempt.status_code == 302
+    assert _read_setting(config.bot_db_path, "auto_news_guard") is None
+
+    # The cabinet renders the paid-gated activation control.
+    page = client.get("/cabinet")
+    assert page.status_code == 200
+    assert "auto-news-paid-open" in page.text
+
+
+def test_cabinet_settings_forces_default_risk_without_paid_plan(
+    config: WebConfig, client: TestClient
+) -> None:
+    """``POST /cabinet/settings`` pins ``risk_pct`` to 2.0 without a paid plan."""
+    _auth_cookie(client, _USER_ID)
+
+    # No subscription: a custom risk value is rejected and forced back to 2.0.
+    no_plan = client.post(
+        "/cabinet/settings",
+        data={"deposit_usd": "5000", "risk_pct": "7.5"},
+        follow_redirects=False,
+    )
+    assert no_plan.status_code == 302
+    store = WebUserStore(config.web_db_path)
+    try:
+        user = store.get_user(_USER_ID)
+    finally:
+        store.close()
+    assert user is not None
+    assert user["deposit_usd"] == 5000.0
+    assert user["risk_pct"] == 2.0
+
+    # The free trial is still not a paid plan.
+    client.post("/cabinet/trial", follow_redirects=False)
+    trial = client.post(
+        "/cabinet/settings",
+        data={"deposit_usd": "5000", "risk_pct": "7.5"},
+        follow_redirects=False,
+    )
+    assert trial.status_code == 302
+    store = WebUserStore(config.web_db_path)
+    try:
+        user = store.get_user(_USER_ID)
+    finally:
+        store.close()
+    assert user is not None
+    assert user["risk_pct"] == 2.0
+
+    # A paid plan lets the custom risk value through.
+    _grant_paid_plan(config, _USER_ID)
+    paid = client.post(
+        "/cabinet/settings",
+        data={"deposit_usd": "5000", "risk_pct": "7.5"},
+        follow_redirects=False,
+    )
+    assert paid.status_code == 302
+    store = WebUserStore(config.web_db_path)
+    try:
+        user = store.get_user(_USER_ID)
+    finally:
+        store.close()
+    assert user is not None
+    assert user["risk_pct"] == 7.5
+
+
+def test_cabinet_shows_paid_label_and_days_remaining(
+    config: WebConfig, client: TestClient
+) -> None:
+    """The subscription card shows exact remaining days for a paid plan."""
+    _auth_cookie(client, _USER_ID)
+    _grant_paid_plan(config, _USER_ID, days=30)
+
+    page = client.get("/cabinet")
+    assert page.status_code == 200
+    body = page.text
+    assert "Активна подписка · осталось" in body
+    # A thirty-day grant leaves 29 whole days (integer floor of 30 - epsilon).
+    assert "осталось 29 дн." in body
+
+
+def test_cabinet_shows_trial_label_with_remaining_days(client: TestClient) -> None:
+    """The subscription card labels the free trial and shows its remaining days."""
+    _auth_cookie(client, _USER_ID)
+    trial = client.post("/cabinet/trial", follow_redirects=False)
+    assert trial.status_code == 302
+
+    page = client.get("/cabinet")
+    assert page.status_code == 200
+    body = page.text
+    assert "Активен триал · осталось" in body
+    # The fourteen-day trial leaves 13 whole days immediately after activation.
+    assert "осталось 13 дн." in body
+
+
+def test_cabinet_guest_preview_renders_demo_tour(client: TestClient) -> None:
+    """``GET /cabinet?demo=1`` enables the interactive demo tour markup."""
+    response = client.get("/cabinet", params={"demo": "1"})
+    assert response.status_code == 200
+    body = response.text
+    assert 'id="demo-tour"' in body
+    assert 'data-demo-enabled="1"' in body
+    assert "Сейчас придёт демонстрационный сигнал Alpha-7 v5.3..." in body
+    assert "Сейчас выйдет важная рыночная новость..." in body
+    assert "SEC / ETF триггер по ETH" in body
+    assert "Активировать 14 дней бесплатно" in body
 
 
 def test_landing_shows_auto_news_pill(client: TestClient) -> None:
