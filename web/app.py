@@ -15,7 +15,11 @@ bot database is absent.
 
 from __future__ import annotations
 
+import json
 import sqlite3
+import urllib.error
+import urllib.parse
+import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -115,6 +119,12 @@ _BOT_CONTROL_LABELS: Final[dict[str, str]] = {
     "auto_news_on": "Авто-защита от новостей включена",
     "auto_news_off": "Авто-защита от новостей выключена",
 }
+
+# Telegram Bot API origin and per-request timeout (seconds) for the admin's
+# direct-message form on ``/admin/users/{telegram_id}``. The token is injected
+# per call from :class:`web.config.WebConfig.telegram_bot_token`.
+_TELEGRAM_API_BASE: Final[str] = "https://api.telegram.org"
+_TELEGRAM_TIMEOUT_SECONDS: Final[float] = 8.0
 
 # Static subscription plans rendered on the landing page.
 _PLANS: Final[tuple[dict[str, Any], ...]] = (
@@ -485,6 +495,32 @@ def _enqueue_bot_command(db_path: str, action: str) -> None:
         conn.commit()
     finally:
         conn.close()
+
+
+def _send_telegram_message(bot_token: str, chat_id: int, text: str) -> bool:
+    """Send ``text`` to ``chat_id`` through the Bot API; return ``True`` on success.
+
+    Uses the stdlib ``urllib`` client (mirroring the landing's URL-fetch helper)
+    so the web image needs no extra HTTP dependency. Any transport error,
+    timeout or non-``ok`` Telegram reply is swallowed and reported as ``False``
+    so a Telegram outage can never crash the admin request; the caller renders
+    the outcome as a flash banner.
+    """
+    if not bot_token:
+        return False
+    url = f"{_TELEGRAM_API_BASE}/bot{bot_token}/sendMessage"
+    payload = urllib.parse.urlencode(
+        {"chat_id": int(chat_id), "text": text}
+    ).encode("utf-8")
+    try:
+        with urllib.request.urlopen(
+            url, data=payload, timeout=_TELEGRAM_TIMEOUT_SECONDS
+        ) as response:
+            body: dict[str, Any] = json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return False
+    return bool(body.get("ok", False))
+
 
 
 def _latest_bot_command(db_path: str) -> dict[str, Any] | None:
@@ -1058,5 +1094,63 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
         else:
             message = quote_plus(f"Выдано {int(days)} дней подписки")
         return RedirectResponse(url=f"/admin?message={message}", status_code=302)
+
+    @app.get("/admin/users/{telegram_id}", response_class=HTMLResponse)
+    def admin_user(request: Request, telegram_id: int) -> Response:
+        """Render the detailed card for a single subscriber.
+
+        Shows the full Telegram profile, the derived subscription / trial status
+        with the remaining days, the deposit and risk settings, and the recent
+        bot/news activity. Unknown ``telegram_id`` values redirect back to
+        ``/admin`` with an error flash.
+        """
+        _require_admin(request)
+        with _open_store(request) as store:
+            user = store.get_user(int(telegram_id))
+        if user is None:
+            message = quote_plus("Пользователь не найден")
+            return RedirectResponse(url=f"/admin?message={message}", status_code=302)
+        subscription = _parse_subscription(user)
+        stats = _get_stats(request)
+        with _open_news_store(request) as news_store:
+            recent_articles = news_store.list_articles(limit=_ADMIN_NEWS_LIMIT)
+        return templates.TemplateResponse(
+            request,
+            "admin_user.html",
+            _template_context(
+                request,
+                user=user,
+                subscription=subscription,
+                is_paid_plan=bool(subscription["is_paid_plan"]),
+                days_remaining=int(subscription["days_remaining"]),
+                recent_news=stats.get_recent_news(),
+                recent_articles=recent_articles,
+                message=request.query_params.get("message"),
+            ),
+        )
+
+    @app.post("/admin/users/{telegram_id}/message")
+    def admin_user_message(
+        request: Request, telegram_id: int, text: str = Form(...)
+    ) -> RedirectResponse:
+        """Send a direct Telegram message to ``telegram_id`` from the admin.
+
+        Delivers ``text`` through the Bot API using ``TELEGRAM_BOT_TOKEN`` and
+        redirects back to the user card with a confirmation flash. An empty
+        message is rejected by the form validation (``422``); a delivery failure
+        is surfaced as an error flash rather than an exception.
+        """
+        _require_admin(request)
+        cfg = _get_config(request)
+        delivered = _send_telegram_message(
+            cfg.telegram_bot_token, int(telegram_id), text.strip()
+        )
+        if delivered:
+            message = quote_plus("Сообщение отправлено пользователю")
+        else:
+            message = quote_plus("Не удалось отправить сообщение")
+        return RedirectResponse(
+            url=f"/admin/users/{int(telegram_id)}?message={message}", status_code=302
+        )
 
     return app

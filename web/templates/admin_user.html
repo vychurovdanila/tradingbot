@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Карточка пользователя — botbybit.ru{% endblock %}
+
+{% macro fmt(value, digits=2) %}{{ "%.*f"|format(digits, value|float) }}{% endmacro %}
+
+{% block content %}
+<div class="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+    <div class="min-w-0 max-w-full">
+        <a href="/admin" class="text-xs font-medium text-emerald-400 hover:underline">← Назад в админ-терминал</a>
+        <h1 class="mt-2 text-xl font-semibold tracking-tight text-slate-50 sm:text-3xl lg:text-4xl">
+            {{ user.first_name or user.username or "Пользователь" }}
+        </h1>
+        <p class="num mt-2 font-mono text-sm text-slate-500">Telegram ID: {{ user.telegram_id }}</p>
+    </div>
+    <span class="num inline-flex items-center gap-2 self-start rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-1.5 font-mono text-xs font-medium text-emerald-400">
+        <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>
+        Admin · карточка
+    </span>
+</div>
+
+{% if message %}
+<div class="mt-8 rounded-2xl border border-emerald-400/40 bg-emerald-400/10 px-6 py-4 text-sm text-emerald-300">{{ message }}</div>
+{% endif %}
+
+<!-- Profile & subscription -->
+<div class="mt-8 grid gap-4 sm:mt-10 sm:gap-8 lg:grid-cols-3">
+    <!-- Profile -->
+    <div class="card rounded-2xl p-5 sm:p-8 lg:col-span-2">
+        <h2 class="text-sm font-semibold text-slate-200">Профиль</h2>
+        <dl class="mt-5 grid gap-4 sm:grid-cols-2">
+            <div>
+                <dt class="text-xs uppercase tracking-wide text-slate-500">Имя</dt>
+                <dd class="mt-1 text-sm text-slate-200">{{ user.first_name or "—" }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs uppercase tracking-wide text-slate-500">Username</dt>
+                <dd class="num mt-1 font-mono text-sm text-slate-200">{% if user.username %}@{{ user.username }}{% else %}—{% endif %}</dd>
+            </div>
+            <div>
+                <dt class="text-xs uppercase tracking-wide text-slate-500">Telegram ID</dt>
+                <dd class="num mt-1 font-mono text-sm text-slate-200">{{ user.telegram_id }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs uppercase tracking-wide text-slate-500">Зарегистрирован</dt>
+                <dd class="num mt-1 font-mono text-sm text-slate-200">{{ user.created_at or "—" }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs uppercase tracking-wide text-slate-500">Депозит</dt>
+                <dd class="num mt-1 font-mono text-sm text-slate-200">{{ fmt(user.deposit_usd) }} USDT</dd>
+            </div>
+            <div>
+                <dt class="text-xs uppercase tracking-wide text-slate-500">Риск на сделку</dt>
+                <dd class="num mt-1 font-mono text-sm text-slate-200">{{ fmt(user.risk_pct, 1) }}%</dd>
+            </div>
+        </dl>
+    </div>
+
+    <!-- Subscription -->
+    <div class="rounded-2xl p-5 sm:p-8 {% if subscription.active %}border border-emerald-400/40 bg-emerald-400/10{% else %}border border-rose-400/40 bg-rose-400/10{% endif %}">
+        <p class="text-xs uppercase tracking-wide text-slate-400">Подписка</p>
+        {% if subscription.active %}
+            <p class="mt-1 text-sm font-semibold text-emerald-400">Активна</p>
+            {% if is_paid_plan %}
+            <p class="text-xs text-slate-400">Активна подписка · осталось {{ days_remaining }} дн.</p>
+            {% else %}
+            <p class="text-xs text-slate-400">Активен триал · осталось {{ days_remaining }} дн.</p>
+            {% endif %}
+            <p class="num font-mono text-xs text-slate-400">до {{ subscription.expires_display }}</p>
+        {% else %}
+            <p class="mt-1 text-sm font-semibold text-rose-400">Не активна</p>
+            <p class="text-xs text-slate-400">Нет активного триала или подписки.</p>
+        {% endif %}
+
+        <form method="post" action="/admin/grant" class="mt-6 flex flex-col gap-3">
+            <input type="hidden" name="telegram_id" value="{{ user.telegram_id }}" />
+            <label class="block text-xs font-medium uppercase tracking-wide text-slate-500" for="grant-days">Выдать дней</label>
+            <input id="grant-days" name="days" type="number" min="1" step="1" value="30" required
+                   class="num w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-mono text-slate-100 outline-none transition focus:border-emerald-400" />
+            <button type="submit" class="w-full rounded-xl bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
+                Выдать подписку
+            </button>
+        </form>
+    </div>
+</div>
+
+<!-- Direct Telegram message -->
+<section class="mt-8 sm:mt-10">
+    <div class="card rounded-2xl p-5 sm:p-8">
+        <h2 class="text-sm font-semibold text-slate-200">Прямое сообщение в Telegram</h2>
+        <p class="mt-2 text-sm text-slate-400">
+            Сообщение будет отправлено пользователю через Telegram-бота от имени сервиса.
+        </p>
+        <form method="post" action="/admin/users/{{ user.telegram_id }}/message" class="mt-5 flex flex-col gap-4">
+            <textarea name="text" rows="4" required
+                      placeholder="Текст сообщения пользователю…"
+                      class="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-emerald-400"></textarea>
+            <div>
+                <button type="submit" class="rounded-xl bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300">
+                    Отправить сообщение
+                </button>
+            </div>
+        </form>
+    </div>
+</section>
+
+<!-- Recent activity -->
+<div class="mt-8 grid gap-4 sm:mt-10 sm:gap-8 lg:grid-cols-2">
+    <div class="card rounded-2xl">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
+            <h2 class="text-sm font-semibold text-slate-200">Последние новостные алерты</h2>
+            <span class="num font-mono text-xs text-slate-500">{{ recent_news|length }}</span>
+        </div>
+        <ul class="divide-y divide-white/5">
+            {% for news in recent_news %}
+            <li class="px-5 py-4 sm:px-8">
+                <p class="num break-words font-mono text-xs text-slate-300">{{ news.alert_id }}</p>
+                <p class="num mt-1 font-mono text-xs text-slate-500">{{ news.created_at[:16] if news.created_at else "—" }}</p>
+            </li>
+            {% else %}
+            <li class="px-5 py-10 text-center text-sm text-slate-500 sm:px-8">Нет записей.</li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <div class="card rounded-2xl">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
+            <h2 class="text-sm font-semibold text-slate-200">Лог новостей</h2>
+            <span class="num font-mono text-xs text-slate-500">{{ recent_articles|length }}</span>
+        </div>
+        <ul class="divide-y divide-white/5">
+            {% for art in recent_articles %}
+            <li class="px-5 py-4 sm:px-8">
+                <a href="/news/{{ art.slug }}" target="_blank" rel="noopener" class="break-words whitespace-normal text-sm font-medium text-emerald-400 hover:underline" title="{{ art.summary_tldr }}">{{ art.title }}</a>
+                <p class="mt-1 flex flex-wrap items-center gap-2">
+                    {% if art.coin_tag %}
+                    <span class="num inline-flex items-center rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-slate-400">{{ art.coin_tag }}</span>
+                    {% endif %}
+                    <span class="num font-mono text-xs text-slate-500">{{ art.published_at[:16] }}</span>
+                </p>
+            </li>
+            {% else %}
+            <li class="px-5 py-10 text-center text-sm text-slate-500 sm:px-8">Нет записей.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endblock %}

@@ -292,8 +292,11 @@
                 </thead>
                 <tbody class="divide-y divide-white/5">
                     {% for item in users %}
-                    <tr class="transition hover:bg-white/[0.03]">
-                        <td class="num px-5 py-4 font-mono text-xs text-slate-300 sm:px-8">{{ item.telegram_id }}</td>
+                    <tr class="cursor-pointer transition hover:bg-white/[0.03]"
+                        onclick="window.location='/admin/users/{{ item.telegram_id }}'">
+                        <td class="num px-5 py-4 font-mono text-xs text-slate-300 sm:px-8">
+                            <a href="/admin/users/{{ item.telegram_id }}" class="text-emerald-400 hover:underline">{{ item.telegram_id }}</a>
+                        </td>
                         <td class="px-5 py-4 text-slate-300 sm:px-8">{{ item.first_name or item.username or "—" }}</td>
                         <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ item.sub_expires_at or "—" }}</td>
                         <td class="num px-5 py-4 font-mono text-slate-400 sm:px-8">{{ fmt(item.deposit_usd) }}</td>

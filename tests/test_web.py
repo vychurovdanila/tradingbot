@@ -854,6 +854,40 @@ def test_admin_grant_forbidden_for_non_admin(client: TestClient) -> None:
     assert response.status_code == 403
 
 
+def test_admin_user_detail_requires_admin_auth(client: TestClient) -> None:
+    """``GET /admin/users/{telegram_id}`` is admin-only: ``403`` vs ``200``.
+
+    A regular (non-admin) subscriber attempting to open a user card is rejected
+    with ``403`` (mirroring ``/admin``, ``/admin/grant`` and ``/admin/bot-control``,
+    which all use :func:`web.app._require_admin`), while the configured admin gets
+    the rendered card (``200``). The target user is registered first so the
+    admin's request resolves a real row rather than the unknown-user redirect.
+    """
+    # Register the target subscriber so the card can render for the admin.
+    _auth_cookie(client, _USER_ID)
+
+    # A non-admin must never reach the user card.
+    non_admin = client.get(f"/admin/users/{_USER_ID}", follow_redirects=False)
+    assert non_admin.status_code == 403
+
+    # The configured admin sees the rendered detail card.
+    _auth_cookie(client, _ADMIN_ID)
+    admin_page = client.get(f"/admin/users/{_USER_ID}", follow_redirects=False)
+    assert admin_page.status_code == 200
+    assert "Прямое сообщение в Telegram" in admin_page.text
+
+
+def test_admin_user_message_forbidden_for_non_admin(client: TestClient) -> None:
+    """``POST /admin/users/{telegram_id}/message`` is closed to non-admins."""
+    _auth_cookie(client, _USER_ID)
+    response = client.post(
+        f"/admin/users/{_USER_ID}/message",
+        data={"text": "hello"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 403
+
+
 def test_admin_news_log_links_published_articles(client: TestClient) -> None:
     """The admin news log renders clickable ``/news/{slug}`` article links."""
     _auth_cookie(client, _ADMIN_ID)
