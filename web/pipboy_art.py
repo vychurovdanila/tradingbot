@@ -3,17 +3,18 @@
 Every news article on ``botbybit.ru`` owns a bespoke cover illustration drawn in
 the Fallout Pip-Boy / Vault-Boy stencil style:
 
-* the raw Hugging Face FLUX.1-schnell render already paints the final comic
-  line art — the friendly round-shelled crab mascot with thick glowing
-  ``#34d399`` neon-emerald outlines, ``#05080f`` silhouette fills and a pure
-  ``#000000`` black backdrop — straight from the prompt, so no edge detection,
-  inversion or re-colouring ever touches the artwork;
+* the raw Hugging Face render already paints the final comic line art — the
+  friendly round-shelled crab mascot with thick glowing ``#34d399``
+  neon-emerald outlines, ``#05080f`` silhouette fills and a pure ``#000000``
+  black backdrop — straight from the prompt, so no edge detection, inversion or
+  re-colouring ever touches the artwork;
 * :func:`stylize_to_transparent_pipboy_png` only keys out the *outer* dark
   backdrop border: a gentle flood-fill seeded from the four corners turns the
   uniform near-black margin into ``alpha=0`` with a 1 px feathered edge, while
   every emerald line and dark interior fill rendered by FLUX stays intact;
 * :func:`generate_hf_pipboy_cover` calls the Hugging Face Serverless Inference
-  router (``HF_TOKEN``, ``black-forest-labs/FLUX.1-schnell``) through a strict
+  router (``HF_TOKEN``, ordered ``HF_IMAGE_MODEL`` → ``FLUX.1-dev`` → ``SDXL``
+  candidates, advancing on ``410``/``404``) through a strict
   daily quota (:data:`DEFAULT_DAILY_LIMIT` generations per UTC day, persisted in
   ``out_dir / ".daily_quota.json"``) and caches the finished PNG as
   ``out_dir / f"{slug}.png"`` so a slug is generated exactly once.
@@ -52,12 +53,50 @@ __all__ = [
 ]
 
 # --- Style contract ---------------------------------------------------------
-# Hugging Face Serverless Inference router for FLUX.1-schnell text-to-image.
-HF_COVER_MODEL: Final[str] = "black-forest-labs/FLUX.1-schnell"
-HF_COVER_URL: Final[str] = f"https://router.huggingface.co/hf-inference/models/{HF_COVER_MODEL}"
+# Hugging Face Serverless Inference router for text-to-image. The deprecated
+# ``black-forest-labs/FLUX.1-schnell`` endpoint now answers ``410 Gone`` (and
+# some mirrors ``404``), so the renderer walks an ordered list of active models
+# and advances to the next one whenever a model is reported missing.
+_HF_ROUTER_BASE: Final[str] = "https://router.huggingface.co/hf-inference/models"
 
-# Character/style contract: FLUX.1-schnell renders the finished comic line art
-# itself (our friendly round-shelled crab mascot — bare crab, no clothes, no
+# Ordered fallback chain. :envvar:`HF_IMAGE_MODEL` (when set) is tried first so
+# operators can pin or experiment without a code change; the two active
+# ``hf-inference`` models then act as production fallbacks.
+_DEFAULT_HF_IMAGE_MODELS: Final[tuple[str, ...]] = (
+    "black-forest-labs/FLUX.1-dev",
+    "stabilityai/stable-diffusion-xl-base-1.0",
+)
+
+
+def _hf_image_models() -> tuple[str, ...]:
+    """Return the ordered image-model candidates for this process.
+
+    :envvar:`HF_IMAGE_MODEL` overrides the default chain when it is set to a
+    non-empty value; the active ``hf-inference`` models are always appended as
+    fallbacks (deduplicated, order preserved) so a misconfigured override can
+    never leave the renderer without a working model.
+    """
+    override = os.getenv("HF_IMAGE_MODEL", "").strip()
+    candidates: list[str] = [override] if override else []
+    candidates.extend(_DEFAULT_HF_IMAGE_MODELS)
+    ordered: list[str] = []
+    for model in candidates:
+        if model not in ordered:
+            ordered.append(model)
+    return tuple(ordered)
+
+
+# The primary model (kept for the PNG ``Software`` metadata and callers that
+# reference it directly); it mirrors the first candidate in the chain.
+HF_COVER_MODEL: Final[str] = _DEFAULT_HF_IMAGE_MODELS[0]
+
+
+def _hf_cover_url(model: str) -> str:
+    """Return the Serverless Inference router URL for ``model``."""
+    return f"{_HF_ROUTER_BASE}/{model}"
+
+# Character/style contract: the HF image model renders the finished comic line
+# art itself (our friendly round-shelled crab mascot — bare crab, no clothes, no
 # jumpsuit, no humans), so the post-processor never has to invent edges. The
 # scene description from the article is appended AFTER this block.
 PIPBOY_PROMPT_PREFIX: Final[str] = (
@@ -97,8 +136,12 @@ QUOTA_FILE_NAME: Final[str] = ".daily_quota.json"
 _TOKEN_ENV: Final[str] = "HF_TOKEN"
 _INFERENCE_TIMEOUT: Final[float] = 90.0
 _ACCEPT_HEADER: Final[str] = "image/png"
-# Errors worth one extra attempt (FLUX cold start / transient overload).
+# Errors worth one extra attempt (model cold start / transient overload).
 _RETRYABLE_STATUSES: Final[frozenset[int]] = frozenset({429, 503})
+# Statuses that mean "this model is unavailable": ``410`` is the deprecated
+# ``FLUX.1-schnell`` endpoint and ``404`` signals an unknown/removed repo. Both
+# advance the walk to the next candidate model instead of giving up.
+_MODEL_MISSING_STATUSES: Final[frozenset[int]] = frozenset({404, 410})
 _DEFAULT_RETRY_DELAY_SECONDS: Final[float] = 4.0
 
 _SLUG_RE: Final[re.Pattern[str]] = re.compile(r"[^a-z0-9]+")
@@ -241,9 +284,9 @@ def _edge_backdrop(reach: Image.Image) -> Image.Image:
 def stylize_to_transparent_pipboy_png(raw_bytes: bytes) -> bytes:
     """Key out only the *outer* backdrop of a finished FLUX render.
 
-    FLUX.1-schnell already returns the final Pip-Boy comic line art of the crab
-    mascot (thick ``#34d399`` emerald outlines, ``#05080f`` silhouette fills,
-    pure ``#000000`` backdrop), so this pass is deliberately non-destructive:
+    The HF image model already returns the final Pip-Boy comic line art of the
+    crab mascot (thick ``#34d399`` emerald outlines, ``#05080f`` silhouette
+    fills, pure ``#000000`` backdrop), so this pass is deliberately non-destructive:
 
     1. the render is fitted onto the square :data:`_COVER_SIZE` canvas;
     2. :func:`_backdrop_mask` marks the uniform near-black margin
@@ -350,15 +393,56 @@ def _error_detail(body: bytes) -> str:
     return text[:200]
 
 
+async def _post_image(
+    session: aiohttp.ClientSession,
+    url: str,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    timeout: aiohttp.ClientTimeout,
+) -> tuple[bytes | None, int]:
+    """POST ``payload`` to ``url``; return ``(image_bytes, status)``.
+
+    One extra attempt is made on the statuses in :data:`_RETRYABLE_STATUSES`
+    (model cold start / temporary overload, including the ``x-wait-for-model``
+    estimate). ``image_bytes`` is ``None`` on any failure; the caller inspects
+    ``status`` to decide between advancing to the next model and giving up.
+    """
+    for attempt in range(2):
+        try:
+            async with session.post(
+                url, json=payload, headers=headers, timeout=timeout
+            ) as response:
+                body = await response.read()
+                if response.status == 200:
+                    return _extract_image_payload(
+                        body, response.headers.get("Content-Type", "")
+                    ), response.status
+                logger.warning(
+                    "pipboy art: HF inference returned {}: {}",
+                    response.status,
+                    _error_detail(body),
+                )
+                if response.status not in _RETRYABLE_STATUSES or attempt:
+                    return None, response.status
+        except (TimeoutError, aiohttp.ClientError, OSError) as exc:
+            logger.warning("pipboy art: HF inference transport error: {}", exc)
+            if attempt:
+                return None, 0
+        if attempt == 0:
+            await asyncio.sleep(_DEFAULT_RETRY_DELAY_SECONDS)
+    return None, 0
+
+
 async def _request_image(
     session: aiohttp.ClientSession, prompt: str, token: str
 ) -> bytes | None:
-    """POST ``prompt`` to the FLUX router and return the raw image bytes.
+    """POST ``prompt`` to the HF router and return the raw image bytes.
 
-    One extra attempt is made on the statuses in :data:`_RETRYABLE_STATUSES`
-    (FLUX cold start / temporary overload, including the ``x-wait-for-model``
-    estimate). Any other failure returns ``None`` so the caller conserves the
-    daily quota.
+    Walks the ordered candidates from :func:`_hf_image_models` (``HF_IMAGE_MODEL``
+    first when set, then ``FLUX.1-dev`` / ``SDXL``) and advances to the next model
+    whenever the server reports it missing (:data:`_MODEL_MISSING_STATUSES`, i.e.
+    the deprecated ``FLUX.1-schnell`` ``410`` or an unknown-repo ``404``). Any
+    other failure returns ``None`` so the caller conserves the daily quota.
     """
     payload = {"inputs": prompt}
     headers = {
@@ -367,29 +451,21 @@ async def _request_image(
         "Content-Type": "application/json",
     }
     timeout = aiohttp.ClientTimeout(total=_INFERENCE_TIMEOUT)
-    for attempt in range(2):
-        try:
-            async with session.post(
-                HF_COVER_URL, json=payload, headers=headers, timeout=timeout
-            ) as response:
-                body = await response.read()
-                if response.status == 200:
-                    return _extract_image_payload(
-                        body, response.headers.get("Content-Type", "")
-                    )
-                logger.warning(
-                    "pipboy art: HF inference returned {}: {}",
-                    response.status,
-                    _error_detail(body),
-                )
-                if response.status not in _RETRYABLE_STATUSES or attempt:
-                    return None
-        except (TimeoutError, aiohttp.ClientError, OSError) as exc:
-            logger.warning("pipboy art: HF inference transport error: {}", exc)
-            if attempt:
-                return None
-        if attempt == 0:
-            await asyncio.sleep(_DEFAULT_RETRY_DELAY_SECONDS)
+    models = _hf_image_models()
+    for index, model in enumerate(models):
+        raw, status = await _post_image(
+            session, _hf_cover_url(model), payload, headers, timeout
+        )
+        if raw is not None:
+            return raw
+        if status in _MODEL_MISSING_STATUSES and index < len(models) - 1:
+            logger.warning(
+                "pipboy art: model {} unavailable (HTTP {}); trying next candidate",
+                model,
+                status,
+            )
+            continue
+        return None
     return None
 
 

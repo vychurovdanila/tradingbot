@@ -655,3 +655,56 @@ async def test_unauthorized_and_quota_guard_keep_network_calls_off(
     assert called["hit"] is False
     assert quota_remaining(tmp_path, daily_limit=15) == 0
 
+
+@pytest.mark.asyncio
+async def test_http_410_falls_back_to_next_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ``410 Gone`` on the primary model advances to the next candidate.
+
+    ``FLUX.1-dev`` mirrors the retired ``FLUX.1-schnell`` behaviour and may
+    answer ``410``; the renderer must transparently retry ``SDXL`` (the second
+    candidate) instead of burning the daily quota, and the URL order proves the
+    models are tried in the documented sequence.
+    """
+    monkeypatch.setenv("HF_TOKEN", "test-token")
+    monkeypatch.delenv("HF_IMAGE_MODEL", raising=False)
+
+    requested: list[str] = []
+    # A minimal, valid render for the fallback model to return.
+    render = Image.new("RGB", (256, 256), (0, 0, 0))
+    ImageDraw.Draw(render).rectangle(
+        (64, 64, 192, 192), outline=(52, 211, 153), width=8
+    )
+    buffer = io.BytesIO()
+    render.save(buffer, format="PNG")
+    good_bytes = buffer.getvalue()
+
+    async def _fake_post(
+        _session: object,
+        url: str,
+        _payload: object,
+        _headers: object,
+        _timeout: object,
+    ) -> tuple[bytes | None, int]:
+        requested.append(url)
+        if url.endswith("black-forest-labs/FLUX.1-dev"):
+            return None, 410
+        return good_bytes, 200
+
+    monkeypatch.setattr(pipboy_art, "_post_image", _fake_post)
+
+    result = await generate_hf_pipboy_cover(
+        "fallen-model-slug", "crab mascot on a broken chain", tmp_path, daily_limit=15
+    )
+
+    assert result is not None
+    assert result.exists()
+    # The walk hit FLUX.1-dev first (410) then advanced to SDXL.
+    assert requested == [
+        "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-dev",
+        "https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-xl-base-1.0",
+    ]
+    # The successful fallback consumed exactly one quota unit.
+    assert quota_remaining(tmp_path, daily_limit=15) == 14
+
