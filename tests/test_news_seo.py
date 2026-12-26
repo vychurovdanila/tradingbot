@@ -14,15 +14,21 @@ edge detection over the finished FLUX crab-mascot line art.
 from __future__ import annotations
 
 import io
+import json
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from PIL import Image, ImageDraw
 
+from web import pipboy_art
 from web.news_seo import SeoNewsStore
 from web.pipboy_art import (
     PIPBOY_PROMPT_PREFIX,
+    QUOTA_FILE_NAME,
     build_scene_prompt,
+    generate_hf_pipboy_cover,
+    quota_remaining,
     stylize_to_transparent_pipboy_png,
 )
 
@@ -563,4 +569,89 @@ def test_image_prompt_column_migration_is_additive(tmp_path: Path) -> None:
     finally:
         store.close()
 
+
+
+# --- Pip-Boy daily quota accounting ----------------------------------------
+
+
+def _seed_quota(out_dir: Path, spend: int) -> str:
+    """Write a ledger that already spent ``spend`` covers today; return the day."""
+    today = pipboy_art.datetime.now(pipboy_art.UTC).strftime("%Y-%m-%d")
+    (out_dir / QUOTA_FILE_NAME).write_text(
+        json.dumps({"date": today, "count": spend}), encoding="utf-8"
+    )
+    return today
+
+
+def test_quota_remaining_reflects_spend(tmp_path: Path) -> None:
+    """The remaining allowance is ``daily_limit`` minus today's spent count."""
+    _seed_quota(tmp_path, 3)
+    assert quota_remaining(tmp_path, daily_limit=15) == 12
+
+
+@pytest.mark.asyncio
+async def test_failed_hf_response_never_consumes_quota(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ``403``/failed Hugging Face response must not decrement the quota.
+
+    The daily counter in ``.daily_quota.json`` is charged only after a cover is
+    successfully downloaded, stylized and written to disk, so an unauthorized or
+    transient HF failure leaves ``quota_remaining`` untouched.
+    """
+    monkeypatch.setenv("HF_TOKEN", "test-token")
+    today = _seed_quota(tmp_path, spend=3)
+    before = quota_remaining(tmp_path, daily_limit=15)
+    assert before == 12
+
+    # Simulate a 403: ``_request_image`` yields no bytes (just like a real
+    # unauthorized router response). ``ClientSession`` is stubbed so no socket is
+    # ever opened.
+    async def _forbidden(*_args: object, **_kwargs: object) -> None:
+        return None
+
+    fake_session = AsyncMock()
+    fake_session.__aenter__.return_value = fake_session
+    fake_session.__aexit__.return_value = None
+    monkeypatch.setattr(pipboy_art.aiohttp, "ClientSession", lambda *a, **k: fake_session)
+    monkeypatch.setattr(pipboy_art, "_request_image", _forbidden)
+
+    result = await generate_hf_pipboy_cover(
+        "solana-outage-no-cover", "crab mascot on a broken chain", tmp_path, daily_limit=15
+    )
+
+    assert result is None
+    # Quota is intact and the ledger still records exactly the pre-existing spend.
+    assert quota_remaining(tmp_path, daily_limit=15) == before
+    ledger = json.loads((tmp_path / QUOTA_FILE_NAME).read_text(encoding="utf-8"))
+    assert ledger["date"] == today
+    assert ledger["count"] == 3
+    # No cover file was written either.
+    assert not (tmp_path / "solana-outage-no-cover.png").exists()
+
+
+@pytest.mark.asyncio
+async def test_unauthorized_and_quota_guard_keep_network_calls_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the quota already exhausted the HF API is never called at all."""
+    monkeypatch.setenv("HF_TOKEN", "test-token")
+    _seed_quota(tmp_path, spend=15)
+    assert quota_remaining(tmp_path, daily_limit=15) == 0
+
+    called = {"hit": False}
+
+    async def _spy(*_args: object, **_kwargs: object) -> bytes:
+        called["hit"] = True
+        return b"\x89PNG\r\n\x1a\n"
+
+    monkeypatch.setattr(pipboy_art, "_request_image", _spy)
+
+    result = await generate_hf_pipboy_cover(
+        "exhausted-slug", "crab mascot", tmp_path, daily_limit=15
+    )
+
+    assert result is None
+    assert called["hit"] is False
+    assert quota_remaining(tmp_path, daily_limit=15) == 0
 

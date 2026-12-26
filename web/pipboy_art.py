@@ -406,6 +406,10 @@ async def generate_hf_pipboy_cover(
     (:data:`DEFAULT_DAILY_LIMIT` covers per UTC day, tracked in
     :data:`QUOTA_FILE_NAME`) is exhausted, the request fails, or the payload is
     not a decodable image. Never raises.
+
+    The daily counter is incremented in :data:`QUOTA_FILE_NAME` only *after* the
+    stylized PNG is written to disk, so a failed or unauthorized request
+    (``401``/``403``/``429``/``5xx``/transport error) never consumes a unit.
     """
     out_dir = Path(out_dir)
     target = pipboy_cover_path(out_dir, slug)
@@ -430,9 +434,10 @@ async def generate_hf_pipboy_cover(
 
     async with aiohttp.ClientSession() as session:
         raw = await _request_image(session, build_scene_prompt(scene_prompt), token)
-    # Every request that actually reached the model spends one quota unit, so a
-    # failed render can never be retried past the daily cap by a restart loop.
-    _write_quota(out_dir, today, spend + 1)
+    # The daily quota is consumed ONLY once the cover is fully produced and
+    # persisted: a ``401``/``403``/``429``/``5xx`` response, a transport error or
+    # an undecodable payload must never burn a unit, so a transient Hugging Face
+    # outage can be retried for free.
     if not raw:
         return None
     try:
@@ -445,6 +450,8 @@ async def generate_hf_pipboy_cover(
     except OSError as exc:  # pragma: no cover - read-only volume
         logger.warning("pipboy art: cover file not writable: {}", exc)
         return None
+    # Charge the ledger last: the counter now tracks *successful* covers only.
+    _write_quota(out_dir, today, spend + 1)
     logger.info("pipboy art: cached cover {}", target.name)
     return target
 
