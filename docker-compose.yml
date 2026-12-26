@@ -21,6 +21,9 @@ services:
       MAX_OPEN_POSITIONS: ${MAX_OPEN_POSITIONS:-3}
       TELEGRAM_PROXY: ${TELEGRAM_PROXY:-}
       TELEGRAM_BASE_URL: ${TELEGRAM_BASE_URL:-https://api.telegram.org}
+      GIGACHAT_AUTH_KEY: ${GIGACHAT_AUTH_KEY:-}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat}
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
