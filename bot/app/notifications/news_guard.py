@@ -1,15 +1,28 @@
-"""High-impact news and macro risk guard for the live trading bot.
+"""High-impact news and macro risk guard with a GigaChat AI analyst.
 
 :class:`NewsRiskGuard` polls two public, key-less feeds and turns them into
 actionable :class:`NewsAlert` items:
 
 * Public crypto RSS headlines (CoinDesk with a Cointelegraph fallback)
   filtered by the traded portfolio coins *and* crash/regulatory volatility
-  keywords.
+  keywords. Items older than :data:`NEWS_MAX_AGE` are dropped and duplicate
+  stories covering the same event are suppressed by a token-overlap Jaccard
+  check (:meth:`NewsRiskGuard._is_similar_headline`).
 * The ForexFactory weekly calendar
   (``https://nfs.faireconomy.media/ff_calendar_thisweek.json``) filtered to
   ``USD`` ``High`` impact events that are about to print within the next
   :data:`MACRO_LOOKAHEAD_MINUTES` minutes.
+
+Fresh crypto headlines are handed to the GigaChat AI analyst
+(:meth:`NewsRiskGuard._analyze_with_gigachat`), which translates the story into
+unique Russian and returns a structured JSON verdict (``risk_verdict``,
+``affected_coins``, ``ru_title``, ``ru_tldr``, ``ru_market_impact``,
+``ru_risk_comment``) attached to the alert. The client authenticates with
+:envvar:`GIGACHAT_AUTH_KEY` / :envvar:`GIGACHAT_SCOPE` / :envvar:`GIGACHAT_MODEL`
+(read strictly through :func:`os.getenv`), caching the OAuth token for
+:data:`_GIGACHAT_TOKEN_TTL_SECONDS`. When :envvar:`GIGACHAT_AUTH_KEY` is unset
+the AI step is skipped safely: non-critical RSS noise is dropped without ever
+emitting English boilerplate.
 
 Alerts are deduplicated through a ``seen_news`` SQLite table stored in the
 existing live database (:attr:`bot.app.core.live_config.LiveConfig.db_path`),
@@ -25,13 +38,18 @@ code, comments and log lines stay English (``AGENTS.md``).
 from __future__ import annotations
 
 import hashlib
+import html
 import json
+import os
+import re
 import sqlite3
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Final
+from uuid import uuid4
 
 import aiohttp
 from loguru import logger
@@ -41,6 +59,7 @@ from bot.app.core.live_config import LiveConfig
 __all__ = [
     "COIN_ALIASES",
     "MACRO_LOOKAHEAD_MINUTES",
+    "NEWS_MAX_AGE",
     "PORTFOLIO_TAGS",
     "VOLATILITY_KEYWORDS",
     "NewsAlert",
@@ -123,6 +142,112 @@ _SEVERITY_CRYPTO: Final[str] = "medium"
 # Attribution used when an RSS ``<channel>`` does not declare a title.
 _CRYPTO_SOURCE_FALLBACK: Final[str] = "Crypto RSS"
 
+# --- Freshness & deduplication ---------------------------------------------
+# Only headlines published within this window are considered live news; stale
+# items (mirrored/archived stories) are dropped so the AI analyst never wastes a
+# call on an old event.
+NEWS_MAX_AGE: Final[timedelta] = timedelta(hours=2)
+
+# Duplicate suppression: two headlines are treated as the same story when their
+# token-set Jaccard overlap exceeds this threshold, checked against the titles
+# seen in the last :data:`_SIMILARITY_LOOKBACK_HOURS` hours.
+_SIMILARITY_THRESHOLD: Final[float] = 0.45
+_SIMILARITY_LOOKBACK_HOURS: Final[int] = 24
+
+# Minimum token count before the Jaccard overlap is trusted (very short
+# headlines collapse to a handful of tokens and would over-match).
+_SIMILARITY_MIN_TOKENS: Final[int] = 3
+
+# --- GigaChat AI analyst ----------------------------------------------------
+# OAuth2 endpoint issues short-lived bearer tokens; ``ngw`` sits on a private CA
+# so certificate verification is disabled (``ssl=False``) per the Sber SDK.
+_GIGACHAT_OAUTH_URL: Final[str] = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
+_GIGACHAT_CHAT_URL: Final[str] = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions"
+# Sber tokens live ~30 min; refresh a little early to stay ahead of expiry.
+_GIGACHAT_TOKEN_TTL_SECONDS: Final[int] = 25 * 60
+# ``temperature=0.2`` keeps the verdict deterministic, not chatty.
+_GIGACHAT_TEMPERATURE: Final[float] = 0.2
+
+# Stable punctuation/stop-word noise stripped before headline tokenisation.
+_HEADLINE_TOKEN_RE: Final[re.Pattern[str]] = re.compile(r"[a-z0-9]+")
+_HTML_TAG_RE: Final[re.Pattern[str]] = re.compile(r"<[^>]+>")
+
+# Words ignored by the duplicate-similarity token sets (English filler that
+# carries no signal about *which* event a headline describes).
+_HEADLINE_STOPWORDS: Final[frozenset[str]] = frozenset(
+    {
+        "the", "a", "an", "and", "or", "to", "of", "in", "on", "for", "as",
+        "at", "by", "is", "are", "was", "were", "be", "with", "from", "after",
+        "over", "its", "it", "this", "that", "new", "says", "said", "amid",
+        "up", "down", "out", "into", "will", "has", "have", "had", "not",
+    }
+)
+
+# The only verdicts the analyst may return; anything else degrades to INFO_ONLY.
+_RISK_VERDICTS: Final[frozenset[str]] = frozenset(
+    {"PAUSE_PORTFOLIO", "PAUSE_COIN", "INFO_ONLY"}
+)
+
+# System prompt: frames GigaChat as a senior crypto-derivatives risk analyst and
+# pins the exact JSON contract. Generic/template answers are explicitly banned
+# so every response is a unique, article-specific Russian analysis.
+_GIGACHAT_SYSTEM_PROMPT: Final[str] = (
+    "Ты — старший риск-аналитик криптовалютных деривативов и фьючерсов Bybit "
+    "USDT-Perpetual. Проанализируй новость и верни СТРОГО валидный JSON без "
+    "markdown и пояснений со следующими полями:\n"
+    '{"is_relevant": bool, "risk_verdict": "PAUSE_PORTFOLIO" | "PAUSE_COIN" | '
+    '"INFO_ONLY", "affected_coins": [str], "ru_title": str, "ru_tldr": str, '
+    '"ru_market_impact": str, "ru_risk_comment": str}.\n'
+    "Правила: is_relevant=false, если новость не влияет на рынок криптовалютных "
+    "деривативов (общие/личные/немировые события) — тогда остальные поля можно "
+    "оставить пустыми. risk_verdict=PAUSE_PORTFOLIO только при системном риске "
+    "для всего портфеля, PAUSE_COIN при риске для конкретной монеты, иначе "
+    "INFO_ONLY. ru_title — уникальный заголовок на русском языке. ru_tldr — одно "
+    "ёмкое предложение по сути. ru_market_impact — конкретное влияние на "
+    "ликвидность и волатильность фьючерсов. ru_risk_comment — практический вывод "
+    "риск-менеджера. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНЫ шаблонные фразы и общие заглушки: "
+    "пиши только уникальный текст по этой конкретной новости, на русском языке."
+)
+
+
+def _gigachat_user_prompt(title: str, body: str, source: str) -> str:
+    """Build the per-item user prompt carrying the headline, lede and source."""
+    lede = (body or "").strip()[:1200]
+    return (
+        f"Источник: {source or 'Crypto RSS'}\n"
+        f"Заголовок: {title}\n"
+        f"Текст: {lede}\n\n"
+        "Проанализируй и верни строго JSON по заданной схеме."
+    )
+
+
+def _parse_gigachat_json(content: str) -> dict[str, Any] | None:
+    """Extract and decode the JSON object embedded in a GigaChat reply.
+
+    The model sometimes wraps the payload in a `````json`` fence or adds a
+    sentence around it; the first ``{`` .. last ``}`` slice is decoded so a
+    well-formed verdict survives the surrounding chatter. Returns ``None`` when
+    no valid JSON object can be recovered.
+    """
+    text = (content or "").strip()
+    if not text:
+        return None
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[4:]
+        text = text.strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end < start:
+        return None
+    try:
+        parsed = json.loads(text[start : end + 1])
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 
 @dataclass(frozen=True)
 class NewsAlert:
@@ -132,6 +257,10 @@ class NewsAlert:
     same feed payload collapse into one alert. ``matched_tags`` lists the
     portfolio symbols and/or volatility keywords that fired, ``severity`` is
     ``"high"`` for macro prints and ``"medium"`` for crypto headlines.
+
+    The ``ru_*`` fields plus ``risk_verdict`` are filled in by the GigaChat AI
+    analyst for crypto headlines (empty for macro prints and whenever the AI
+    step is skipped, e.g. when :envvar:`GIGACHAT_AUTH_KEY` is unset).
     """
 
     alert_id: str
@@ -140,12 +269,66 @@ class NewsAlert:
     url: str
     matched_tags: list[str] = field(default_factory=list)
     severity: str = _SEVERITY_CRYPTO
+    ru_title: str = ""
+    ru_tldr: str = ""
+    ru_market_impact: str = ""
+    ru_risk_comment: str = ""
+    risk_verdict: str = ""
 
 
 def _make_alert_id(kind: str, *parts: str) -> str:
     """Return a stable SHA-256 based alert id for ``kind`` and ``parts``."""
     payload = "|".join((kind, *parts)).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
+
+
+def _strip_html(raw: str) -> str:
+    """Return ``raw`` with HTML tags removed and entities collapsed to text.
+
+    RSS ``<description>`` bodies commonly wrap the lede in ``<p>``/``<a>``
+    markup and encode entities; both are unwrapped so the AI analyst (and the
+    token-overlap deduplication) see clean, comparable text.
+    """
+    without_tags = _HTML_TAG_RE.sub(" ", raw or "")
+    collapsed = re.sub(r"\s+", " ", html.unescape(without_tags))
+    return collapsed.strip()
+
+
+def _headline_tokens(title: str) -> frozenset[str]:
+    """Return the content tokens of ``title`` for similarity comparison.
+
+    Lower-cased alphanumeric tokens with the English stop-words removed; the
+    result drives the Jaccard overlap in :meth:`NewsRiskGuard._is_similar_headline`.
+    """
+    tokens = _HEADLINE_TOKEN_RE.findall((title or "").lower())
+    return frozenset(tok for tok in tokens if tok not in _HEADLINE_STOPWORDS)
+
+
+def _jaccard(left: frozenset[str], right: frozenset[str]) -> float:
+    """Return the Jaccard overlap of two token sets (``0.0`` when empty)."""
+    if not left or not right:
+        return 0.0
+    union = left | right
+    return len(left & right) / len(union)
+
+
+def _parse_pubdate(raw: str) -> datetime | None:
+    """Parse an RFC-822 ``<pubDate>`` into an aware UTC datetime (or ``None``).
+
+    Feed timestamps are almost always published with an explicit offset
+    (``+0000``); naive values are treated as UTC. Unparsable values yield
+    ``None`` so the caller can decide whether to keep or drop the item.
+    """
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = parsedate_to_datetime(text)
+    except (TypeError, ValueError):
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 def _parse_event_time(raw: str) -> datetime | None:
@@ -172,19 +355,29 @@ def format_alert_ru(alert: NewsAlert) -> str:
     """Render ``alert`` as a Russian HTML block ready for Telegram.
 
     Macro alerts expose the countdown in ``source``; crypto alerts list their
-    matched tags so the operator sees *why* the headline fired.
+    matched tags so the operator sees *why* the headline fired. When the AI
+    analyst has produced Russian copy (``ru_title`` / ``ru_tldr``) it is shown
+    instead of the raw English headline so the operator reads a translated,
+    risk-framed summary. All interpolated values are HTML-escaped.
     """
     if alert.severity == _SEVERITY_MACRO:
         header = "🚨 МАКРО-СОБЫТИЕ"
     else:
         header = "⚠️ НОВОСТЬ РЫНКА"
     tags = ", ".join(alert.matched_tags) if alert.matched_tags else "—"
+    headline = html.escape(alert.ru_title or alert.title)
     lines = [
         f"<b>{header}</b>",
-        f"<b>{alert.title}</b>",
-        f"Источник: {alert.source}",
-        f"Теги: {tags}",
+        f"<b>{headline}</b>",
     ]
+    if alert.ru_tldr:
+        lines.append(html.escape(alert.ru_tldr))
+    if alert.ru_market_impact:
+        lines.append(f"Влияние: {html.escape(alert.ru_market_impact)}")
+    if alert.risk_verdict:
+        lines.append(f"Вердикт: <b>{html.escape(alert.risk_verdict)}</b>")
+    lines.append(f"Источник: {html.escape(alert.source)}")
+    lines.append(f"Теги: {html.escape(tags)}")
     if alert.url:
         lines.append(f'<a href="{alert.url}">Подробнее</a>')
     return "\n".join(lines)
@@ -205,6 +398,12 @@ class NewsRiskGuard:
         self._proxy: str | None = proxy if proxy is not None else config.telegram_proxy
         self._session: aiohttp.ClientSession | None = None
         self._conn: sqlite3.Connection | None = None
+        # GigaChat OAuth token cache: (bearer token, expiry UTC) or ``None``.
+        self._gigachat_token: str | None = None
+        self._gigachat_token_expiry: datetime | None = None
+        # Recently seen crypto headlines for Jaccard duplicate suppression:
+        # list of (published_at UTC, token frozenset), pruned to 24h on use.
+        self._recent_headlines: list[tuple[datetime, frozenset[str]]] = []
         self._init_db()
 
     # --- lifecycle --------------------------------------------------------
@@ -302,9 +501,12 @@ class NewsRiskGuard:
     def _parse_rss_items(xml_text: str) -> list[dict[str, Any]]:
         """Parse a standard RSS 2.0 document into plain news-item dicts.
 
-        Every ``<item>`` is turned into ``{"title", "body", "link", "source"}``
-        using the ``<title>``, ``<description>`` and ``<link>`` elements
-        (``<pubDate>`` is part of the standard shape but unused for filtering);
+        Every ``<item>`` is turned into
+        ``{"title", "body", "link", "source", "published_at"}`` using the
+        ``<title>``, ``<description>``, ``<link>`` and ``<pubDate>`` elements.
+        The description is HTML-stripped and entity-decoded so the full lede is
+        available to the AI analyst. ``published_at`` is the parsed UTC
+        ``<pubDate>`` (``None`` when the element is missing or unparsable) and
         ``source`` is the channel-level ``<title>`` (e.g. ``"CoinDesk"``) with a
         neutral fallback when the feed omits it. Malformed XML is swallowed and
         yields an empty list so a broken feed can never break a poll cycle.
@@ -324,29 +526,43 @@ class NewsRiskGuard:
             items.append(
                 {
                     "title": (element.findtext("title") or "").strip(),
-                    "body": (element.findtext("description") or "").strip(),
+                    "body": _strip_html(element.findtext("description") or ""),
                     "link": (element.findtext("link") or "").strip(),
                     "source": source,
+                    "published_at": _parse_pubdate(element.findtext("pubDate") or ""),
                 }
             )
         return items
 
-    @staticmethod
-    def _crypto_items_to_alerts(items: list[dict[str, Any]]) -> list[NewsAlert]:
-        """Convert RSS news items into alerts when they pass the filters.
+    def _crypto_items_to_alerts(
+        self, items: list[dict[str, Any]], now: datetime | None = None
+    ) -> list[NewsAlert]:
+        """Convert RSS news items into alerts when they pass every filter.
 
         An item must mention at least one portfolio tag (ticker or coin name)
         *and* one volatility keyword; irrelevant altcoins and low-impact fluff
-        are dropped. The resulting :class:`NewsAlert` uses exactly the same
-        shape (title / source / url / matched tags / severity) as before.
+        are dropped. Items older than :data:`NEWS_MAX_AGE` are dropped, and a
+        headline whose token set overlaps a recently seen title by more than
+        :data:`_SIMILARITY_THRESHOLD` (Jaccard) is suppressed as a duplicate of
+        the same event. The returned :class:`NewsAlert` objects carry the raw
+        English headline/body; the Russian AI copy is attached later by
+        :meth:`collect_alerts`.
         """
+        reference = now or datetime.now(UTC)
+        self._prune_recent_headlines(reference)
         alerts: list[NewsAlert] = []
         for item in items:
             title = str(item.get("title") or "").strip()
             if not title:
                 continue
-            haystack = f"{title} {item.get('body') or ''}".lower()
 
+            published_at = item.get("published_at")
+            if not isinstance(published_at, datetime):
+                continue
+            if reference - published_at > NEWS_MAX_AGE:
+                continue
+
+            haystack = f"{title} {item.get('body') or ''}".lower()
             tags = sorted(
                 tag
                 for tag in PORTFOLIO_TAGS
@@ -358,6 +574,12 @@ class NewsRiskGuard:
             keywords = [word for word in VOLATILITY_KEYWORDS if word in haystack]
             if not keywords:
                 continue
+
+            tokens = _headline_tokens(title)
+            if self._is_similar_headline(tokens):
+                logger.info("news guard: duplicate headline suppressed: {}", title[:80])
+                continue
+            self._recent_headlines.append((published_at, tokens))
 
             source = str(item.get("source") or _CRYPTO_SOURCE_FALLBACK).strip()
             url = str(item.get("link") or item.get("url") or "")
@@ -372,6 +594,29 @@ class NewsRiskGuard:
                 )
             )
         return alerts
+
+    # --- duplicate suppression --------------------------------------------
+    def _prune_recent_headlines(self, now: datetime) -> None:
+        """Drop cached headline tokens older than the similarity look-back."""
+        cutoff = now - timedelta(hours=_SIMILARITY_LOOKBACK_HOURS)
+        self._recent_headlines = [
+            entry for entry in self._recent_headlines if entry[0] >= cutoff
+        ]
+
+    def _is_similar_headline(self, tokens: frozenset[str]) -> bool:
+        """Return ``True`` when ``tokens`` duplicates a recently seen headline.
+
+        The Jaccard overlap (intersection over union) against every cached
+        24h-title token set is compared to :data:`_SIMILARITY_THRESHOLD`; very
+        short headlines (fewer than :data:`_SIMILARITY_MIN_TOKENS` tokens) are
+        never treated as duplicates to avoid false positives.
+        """
+        if len(tokens) < _SIMILARITY_MIN_TOKENS:
+            return False
+        return any(
+            _jaccard(tokens, seen) > _SIMILARITY_THRESHOLD
+            for _, seen in self._recent_headlines
+        )
 
     @staticmethod
     def _macro_to_alert(item: dict[str, Any], now: datetime) -> NewsAlert | None:
@@ -404,6 +649,149 @@ class NewsRiskGuard:
             matched_tags=[_MACRO_CURRENCY, _MACRO_IMPACT],
             severity=_SEVERITY_MACRO,
         )
+
+    # --- GigaChat AI analyst ----------------------------------------------
+    async def _gigachat_access_token(self) -> str | None:
+        """Return a cached GigaChat OAuth bearer token, refreshing as needed.
+
+        Returns ``None`` (and logs a warning) when :envvar:`GIGACHAT_AUTH_KEY`
+        is unset or the OAuth handshake fails, so callers degrade gracefully
+        instead of raising. The token is cached for
+        :data:`_GIGACHAT_TOKEN_TTL_SECONDS`.
+        """
+        auth_key = os.getenv("GIGACHAT_AUTH_KEY")
+        if not auth_key:
+            return None
+        now = datetime.now(UTC)
+        if (
+            self._gigachat_token is not None
+            and self._gigachat_token_expiry is not None
+            and now < self._gigachat_token_expiry
+        ):
+            return self._gigachat_token
+
+        scope = os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")
+        headers = {
+            "Authorization": f"Basic {auth_key}",
+            "RqUID": str(uuid4()),
+            "Content-Type": "application/x-www-form-urlencoded",
+        }
+        session = await self._get_session()
+        try:
+            async with session.post(
+                _GIGACHAT_OAUTH_URL,
+                headers=headers,
+                data={"scope": scope},
+                ssl=False,
+            ) as response:
+                if response.status != 200:
+                    logger.warning(
+                        "news guard: GigaChat OAuth failed with status {}",
+                        response.status,
+                    )
+                    return None
+                payload = await response.json(content_type=None)
+        except (TimeoutError, aiohttp.ClientError, OSError, ValueError) as exc:
+            logger.warning("news guard: GigaChat OAuth error: {}", exc)
+            return None
+
+        token = str(payload.get("access_token") or "") if isinstance(payload, dict) else ""
+        if not token:
+            return None
+        self._gigachat_token = token
+        self._gigachat_token_expiry = now + timedelta(seconds=_GIGACHAT_TOKEN_TTL_SECONDS)
+        return token
+
+    async def _analyze_with_gigachat(
+        self, alert: NewsAlert, body: str
+    ) -> NewsAlert | None:
+        """Run the GigaChat analyst over one crypto headline.
+
+        Returns a new :class:`NewsAlert` carrying the Russian ``ru_*`` copy and
+        the ``risk_verdict`` when the model judges the story relevant, and
+        ``None`` when it is irrelevant *or* when the AI step is unavailable
+        (no :envvar:`GIGACHAT_AUTH_KEY`). No English boilerplate is ever emitted
+        in either case, so non-critical RSS noise is dropped silently. The
+        analyst's ``affected_coins`` are merged with the feed's matched tags so
+        the volatility-keyword context is preserved.
+        """
+        token = await self._gigachat_access_token()
+        if token is None:
+            logger.debug("news guard: GigaChat analyst unavailable; dropping crypto item")
+            return None
+
+        analysis = await self._gigachat_completion(token, alert.title, body, alert.source)
+        if analysis is None or not analysis.get("is_relevant", False):
+            return None
+
+        verdict = str(analysis.get("risk_verdict") or "INFO_ONLY").strip().upper()
+        if verdict not in _RISK_VERDICTS:
+            verdict = "INFO_ONLY"
+        coins = analysis.get("affected_coins")
+        ai_tags = [str(coin) for coin in coins] if isinstance(coins, list) else []
+        merged_tags = list(dict.fromkeys([*ai_tags, *alert.matched_tags]))
+        return NewsAlert(
+            alert_id=alert.alert_id,
+            title=alert.title,
+            source=alert.source,
+            url=alert.url,
+            matched_tags=merged_tags,
+            severity=_SEVERITY_CRYPTO,
+            ru_title=str(analysis.get("ru_title") or "").strip(),
+            ru_tldr=str(analysis.get("ru_tldr") or "").strip(),
+            ru_market_impact=str(analysis.get("ru_market_impact") or "").strip(),
+            ru_risk_comment=str(analysis.get("ru_risk_comment") or "").strip(),
+            risk_verdict=verdict,
+        )
+
+    async def _gigachat_completion(
+        self, token: str, title: str, body: str, source: str
+    ) -> dict[str, Any] | None:
+        """Call the GigaChat chat endpoint and parse the strict-JSON verdict.
+
+        Returns the decoded JSON object, or ``None`` on any transport/target
+        error or when the model output is not valid JSON.
+        """
+        model = os.getenv("GIGACHAT_MODEL", "GigaChat")
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "model": model,
+            "temperature": _GIGACHAT_TEMPERATURE,
+            "messages": [
+                {"role": "system", "content": _GIGACHAT_SYSTEM_PROMPT},
+                {"role": "user", "content": _gigachat_user_prompt(title, body, source)},
+            ],
+        }
+        session = await self._get_session()
+        try:
+            async with session.post(
+                _GIGACHAT_CHAT_URL,
+                headers=headers,
+                json=payload,
+                ssl=False,
+            ) as response:
+                if response.status != 200:
+                    logger.warning(
+                        "news guard: GigaChat chat failed with status {}",
+                        response.status,
+                    )
+                    return None
+                data = await response.json(content_type=None)
+        except (TimeoutError, aiohttp.ClientError, OSError, ValueError) as exc:
+            logger.warning("news guard: GigaChat chat error: {}", exc)
+            return None
+
+        content = ""
+        if isinstance(data, dict):
+            choices = data.get("choices")
+            if isinstance(choices, list) and choices:
+                message = choices[0].get("message") if isinstance(choices[0], dict) else None
+                if isinstance(message, dict):
+                    content = str(message.get("content") or "")
+        return _parse_gigachat_json(content)
 
     # --- orchestration ----------------------------------------------------
     async def _fetch_crypto_items(self) -> list[dict[str, Any]]:
@@ -444,9 +832,16 @@ class NewsRiskGuard:
     async def collect_alerts(self) -> list[NewsAlert]:
         """Fetch both feeds and return every alert that passes the filters.
 
-        No deduplication is applied here; a feed that fails (timeout, transport
-        error, malformed body) is logged as a warning and treated as empty so
-        the caller always receives a list.
+        Crypto headlines are freshness-filtered and de-duplicated by
+        :meth:`_crypto_items_to_alerts`, then enriched by the GigaChat AI
+        analyst (:meth:`_analyze_with_gigachat`) which attaches the unique
+        Russian copy and the ``risk_verdict``. An analyser verdict of
+        ``is_relevant == False`` (or a missing :envvar:`GIGACHAT_AUTH_KEY`)
+        drops the crypto alert so non-market RSS noise never reaches the
+        operator. Macro prints bypass the AI step (they are already structured).
+
+        A feed that fails (timeout, transport error, malformed body) is logged
+        as a warning and treated as empty, so the caller always receives a list.
         """
         now = datetime.now(UTC)
         try:
@@ -460,8 +855,18 @@ class NewsRiskGuard:
             logger.warning("news guard: macro feed unavailable: {}", exc)
             macro_items = []
 
+        bodies = {
+            str(item.get("title") or "").strip(): str(item.get("body") or "")
+            for item in crypto_items
+        }
         alerts: list[NewsAlert] = []
-        alerts.extend(self._crypto_items_to_alerts(crypto_items))
+        for alert in self._crypto_items_to_alerts(crypto_items, now):
+            analyzed = await self._analyze_with_gigachat(
+                alert, bodies.get(alert.title, "")
+            )
+            if analyzed is None:
+                continue
+            alerts.append(analyzed)
         for item in macro_items:
             macro_alert = self._macro_to_alert(item, now)
             if macro_alert is not None:

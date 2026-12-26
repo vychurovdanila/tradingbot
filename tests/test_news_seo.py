@@ -286,3 +286,108 @@ def test_ingest_drops_duplicate_ticker_prefix(store: SeoNewsStore) -> None:
     assert "BTC: BITCOIN: " not in btc_article["title"]
     assert btc_article["title"].startswith("BTC: Bitcoin rebounds")
 
+
+# --- AI-driven Russian analytical articles (GigaChat fields) ---------------
+
+
+def _ai_fields() -> dict[str, str]:
+    """Return a representative set of GigaChat Russian analysis fields."""
+    return {
+        "ru_title": "Сбой в сети Solana остановил валидаторов",
+        "ru_tldr": "Сеть Solana приостановила производство блоков на 40 минут.",
+        "ru_market_impact": "Рост волатильности SOL и риск каскадных ликвидаций.",
+        "ru_risk_comment": "Пауза по паре SOL до подтверждения на закрытой 1H-свече.",
+        "risk_verdict": "PAUSE_COIN",
+    }
+
+
+def test_ingest_uses_ai_russian_copy_and_drops_boilerplate(
+    store: SeoNewsStore,
+) -> None:
+    """The GigaChat Russian copy drives the article; no generic template remains."""
+    fields = _ai_fields()
+    slug = store.ingest_from_news_alert(
+        title="Solana network outage halts validator blocks",
+        source="CoinDesk",
+        matched_tags=["SOL", "outage"],
+        severity="medium",
+        **fields,
+    )
+
+    article = store.get_article(slug)
+    assert article is not None
+    # Unique Russian headline from the analyst appears in the article title.
+    assert "Сбой в сети Solana остановил валидаторов" in article["title"]
+    # The TL;DR and body come straight from the AI fields.
+    assert article["summary_tldr"] == fields["ru_tldr"]
+    assert fields["ru_tldr"] in article["body_html"]
+    assert fields["ru_market_impact"] in article["body_html"]
+    assert fields["ru_risk_comment"] in article["body_html"]
+    # The legacy boilerplate sentence is gone for good.
+    assert "В первые 15" not in article["body_html"]
+    assert "Информационный радар зафиксировал" not in article["body_html"]
+    # The risk verdict is surfaced as a keyword for filtering/SEO.
+    assert "PAUSE_COIN" in article["keywords"]
+
+
+def test_ai_fields_produce_unique_slugs_per_event(store: SeoNewsStore) -> None:
+    """Two different AI headlines for one source yield distinct slugs."""
+    first = store.ingest_from_news_alert(
+        title="Solana outage",
+        source="CoinDesk",
+        matched_tags=["SOL"],
+        severity="medium",
+        ru_title="Первый уникальный заголовок",
+        ru_tldr="тлдр один",
+        ru_market_impact="влияние один",
+        ru_risk_comment="риск один",
+    )
+    second = store.ingest_from_news_alert(
+        title="Solana outage",
+        source="CoinDesk",
+        matched_tags=["SOL"],
+        severity="medium",
+        ru_title="Второй уникальный заголовок",
+        ru_tldr="тлдр два",
+        ru_market_impact="влияние два",
+        ru_risk_comment="риск два",
+    )
+
+    assert first != second
+    assert len([a for a in store.list_articles(50) if a["slug"] in {first, second}]) == 2
+
+
+def test_seed_purges_legacy_boilerplate_rows(store: SeoNewsStore) -> None:
+    """A legacy boilerplate row is deleted by ``seed_default_articles``."""
+    store.seed_default_articles()
+    # Simulate a pre-AI live alert written with the generic boilerplate body.
+    with store._connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO seo_articles
+                (slug, title, summary_tldr, category, coin_tag, body_html, keywords, published_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "legacy-boilerplate-row",
+                "Legacy: templated alert",
+                "старый шаблонный разбор",
+                "MARKET",
+                "ETH",
+                "<p>Информационный радар зафиксировал событийный триггер ликвидности: X.</p>",
+                "legacy",
+                "2024-01-01T00:00:00Z",
+            ),
+        )
+        conn.commit()
+    assert store.get_article("legacy-boilerplate-row") is not None
+
+    seeded = store.seed_default_articles()
+
+    assert seeded == 14
+    assert store.get_article("legacy-boilerplate-row") is None
+    for article in store.list_articles(50):
+        assert "Информационный радар зафиксировал" not in article["body_html"]
+        assert "В первые 15" not in article["body_html"]
+
+

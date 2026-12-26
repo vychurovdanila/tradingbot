@@ -18,6 +18,7 @@ process fails fast when the required secrets are missing.
 from __future__ import annotations
 
 import asyncio
+import html
 import os
 import signal
 import sys
@@ -152,13 +153,28 @@ def _format_news_alert_ru(alert: NewsAlert) -> str:
     """Render ``alert`` as a clean Russian HTML block for Telegram.
 
     Uses bullet points, an explicit affected-coins line and a short risk
-    context so the operator can triage the headline at a glance. Macro alerts
-    (``severity == "high"``) carry a stronger risk note than crypto headlines.
+    context so the operator can triage the headline at a glance. When the
+    GigaChat analyst has produced Russian copy the translated ``ru_title`` and
+    ``ru_tldr`` headline the card (instead of the raw English headline) and its
+    ``ru_market_impact`` / ``ru_risk_comment`` replace the static risk note, so
+    every message is a unique, article-specific analysis. Macro alerts
+    (``severity == "high"``) without AI copy keep the stronger macro risk note.
     """
     is_macro = alert.severity == "high"
     header = "🚨 МАКРО-СОБЫТИЕ" if is_macro else "⚡ НОВОСТЬ РЫНКА"
     coins = ", ".join(alert.matched_tags) if alert.matched_tags else "—"
-    if is_macro:
+    lines = [f"<b>{header}</b>", f"• <b>{html.escape(alert.ru_title or alert.title)}</b>"]
+    if alert.ru_tldr:
+        lines.append(f"• {html.escape(alert.ru_tldr)}")
+    lines.append(f"• Источник: {html.escape(alert.source)}")
+    lines.append(f"• Затронуты: {html.escape(coins)}")
+    if alert.ru_market_impact:
+        lines.append(f"• Влияние: {html.escape(alert.ru_market_impact)}")
+    if alert.risk_verdict:
+        lines.append(f"• Вердикт: <b>{html.escape(alert.risk_verdict)}</b>")
+    if alert.ru_risk_comment:
+        risk = alert.ru_risk_comment
+    elif is_macro:
         risk = (
             "Риск: повышенная волатильность на макро-выходе — входы "
             "приостановлены до стабилизации."
@@ -168,13 +184,7 @@ def _format_news_alert_ru(alert: NewsAlert) -> str:
             "Риск: точечная реакция по затронутым монетам — следим за "
             "подтверждением на закрытой 1H-свече."
         )
-    lines = [
-        f"<b>{header}</b>",
-        f"• <b>{alert.title}</b>",
-        f"• Источник: {alert.source}",
-        f"• Затронуты: {coins}",
-        f"• {risk}",
-    ]
+    lines.append(f"• {html.escape(risk)}")
     if alert.url:
         lines.append(f'• <a href="{alert.url}">Первоисточник</a>')
     return "\n".join(lines)
@@ -216,12 +226,14 @@ async def _news_watcher(
     :meth:`TelegramNotifier.send_news_alert`.
 
     When the persisted ``auto_news_guard`` toggle is on (see
-    :meth:`TelegramNotifier.is_auto_news_guard_enabled`) a global/macro headline
-    pauses the whole portfolio for two hours and a coin-specific headline pauses
-    only the affected pairs, each announced with a calm notice. Expired pauses
-    are lifted automatically with a single "trading resumed" message. Feed errors
-    are logged and never terminate the loop; :class:`asyncio.CancelledError` is
-    re-raised so shutdown works.
+    :meth:`TelegramNotifier.is_auto_news_guard_enabled`) a pause is triggered
+    *only* for headlines whose GigaChat ``risk_verdict`` is ``PAUSE_PORTFOLIO``
+    or ``PAUSE_COIN``: a portfolio-wide verdict pauses the whole book for two
+    hours and a coin-specific verdict pauses only the affected pairs, each
+    announced with a calm notice. ``INFO_ONLY`` news still informs the operator
+    but never halts trading. Expired pauses are lifted automatically with a
+    single "trading resumed" message. Feed errors are logged and never terminate
+    the loop; :class:`asyncio.CancelledError` is re-raised so shutdown works.
     """
     logger.info(
         "news watcher: started (interval={}s)", _NEWS_POLL_INTERVAL_SECONDS
@@ -245,7 +257,7 @@ async def _news_watcher(
             await notifier.send_news_alert(
                 _format_news_alert_ru(alert), article_url=article_url
             )
-            if auto_guard:
+            if auto_guard and alert.risk_verdict in {"PAUSE_PORTFOLIO", "PAUSE_COIN"}:
                 await _apply_auto_news_pause(alert, notifier, risk_manager, pairs)
         await _notify_expired_pauses(risk_manager, notifier)
 
@@ -258,16 +270,14 @@ async def _apply_auto_news_pause(
 ) -> None:
     """Apply an automatic 2h news pause for ``alert`` under the auto-guard.
 
-    A global/macro headline (``severity`` of ``high``/``critical`` or every
-    portfolio coin affected) pauses the whole portfolio; otherwise only the
-    affected pairs are paused. Each case sends one calm Russian notice that
-    trading resumes automatically after two hours.
+    ``PAUSE_PORTFOLIO`` pauses the whole portfolio; ``PAUSE_COIN`` pauses only
+    the affected pairs (falling back to a portfolio pause when no specific pair
+    matches). Each case sends one calm Russian notice that trading resumes
+    automatically after two hours.
     """
     window = _AUTO_NEWS_PAUSE_SECONDS
     affected = _affected_pairs(alert, pairs)
-    is_global = alert.severity in {"high", "critical"} or (
-        pairs and len(affected) == len(pairs)
-    )
+    is_global = alert.risk_verdict == "PAUSE_PORTFOLIO" or not affected
     if is_global:
         risk_manager.pause_for(window)
         logger.info("news guard: portfolio paused for {}s (auto)", window)
@@ -276,8 +286,6 @@ async def _apply_auto_news_pause(
             "Весь портфель поставлен на паузу 2 часа. По истечении торговля "
             "возобновится автоматически — вручную включать ничего не нужно."
         )
-        return
-    if not affected:
         return
     for pair in affected:
         risk_manager.pause_symbol_for(pair, window)
@@ -312,6 +320,11 @@ def _publish_alerts_to_portal(alerts: list[NewsAlert]) -> dict[str, str]:
                 alert.source,
                 list(alert.matched_tags),
                 alert.severity,
+                ru_title=alert.ru_title,
+                ru_tldr=alert.ru_tldr,
+                ru_market_impact=alert.ru_market_impact,
+                ru_risk_comment=alert.ru_risk_comment,
+                risk_verdict=alert.risk_verdict,
             )
             slugs[alert.alert_id] = slug
             logger.info("news watcher: published article slug={}", slug)

@@ -10,6 +10,7 @@ in isolation, mirroring the style of ``tests/test_risk_manager.py``.
 from __future__ import annotations
 
 import asyncio
+import os
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -117,6 +118,7 @@ def _make_guard(
     macro_items: list[dict[str, Any]],
     *,
     news_xml: str | None = None,
+    ai_analysis: dict[str, Any] | None = None,
 ) -> NewsRiskGuard:
     """Return a guard whose HTTP layer is a fake serving the given payloads.
 
@@ -124,8 +126,15 @@ def _make_guard(
     real parsing path); the macro calendar is served as JSON through
     ``_fetch_json``. ``news_xml`` overrides the rendered RSS document so a test
     can supply malformed XML.
+
+    The GigaChat analyst is stubbed at the token/completion boundary (never the
+    network): ``_gigachat_access_token`` returns a fake bearer and
+    ``_gigachat_completion`` returns ``ai_analysis`` (a relevant verdict by
+    default) so fresh crypto headlines survive the AI gate in the existing
+    tests. Pass ``ai_analysis`` to simulate an irrelevant verdict.
     """
     document = news_xml if news_xml is not None else _rss_document(news_items)
+    verdict = ai_analysis if ai_analysis is not None else _relevant_analysis(news_items)
 
     async def fake_fetch_text(url: str) -> str:
         if url in (news_guard._CRYPTO_NEWS_URL, news_guard._CRYPTO_NEWS_FALLBACK_URL):
@@ -140,7 +149,38 @@ def _make_guard(
     guard = NewsRiskGuard(_make_config(db_path))
     guard._fetch_text = fake_fetch_text  # type: ignore[method-assign]
     guard._fetch_json = fake_fetch_json  # type: ignore[method-assign]
+    _stub_analyst(guard, verdict)
     return guard
+
+
+def _relevant_analysis(news_items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return a GigaChat-shaped relevant verdict carrying Russian AI copy."""
+    title = str(news_items[0].get("title", "")) if news_items else "Событие рынка"
+    return {
+        "is_relevant": True,
+        "risk_verdict": "INFO_ONLY",
+        "affected_coins": ["ETH"],
+        "ru_title": f"Разбор: {title}",
+        "ru_tldr": "Краткая суть события на русском языке.",
+        "ru_market_impact": "Влияние на ликвидность и фьючерсы Bybit.",
+        "ru_risk_comment": "Точечный контроль пары, подтверждение на закрытой 1H-свече.",
+    }
+
+
+def _stub_analyst(guard: NewsRiskGuard, analysis: dict[str, Any]) -> None:
+    """Replace the guard's GigaChat boundary with an in-memory stub."""
+    os.environ.setdefault("GIGACHAT_AUTH_KEY", "test-auth-key")
+
+    async def fake_access_token() -> str:
+        return "test-bearer"
+
+    async def fake_completion(
+        token: str, title: str, body: str, source: str
+    ) -> dict[str, Any]:
+        return dict(analysis)
+
+    guard._gigachat_access_token = fake_access_token  # type: ignore[method-assign]
+    guard._gigachat_completion = fake_completion  # type: ignore[method-assign]
 
 
 def _run(guard: NewsRiskGuard) -> list[NewsAlert]:
@@ -322,6 +362,194 @@ def test_proxy_is_applied_and_close_releases_state(tmp_path: Path) -> None:
         assert guard._conn is None
 
     asyncio.run(lifecycle())
+
+
+# --- freshness, deduplication & GigaChat AI analyst -----------------------
+
+
+def test_parse_pubdate_handles_offsets_and_garbage() -> None:
+    """RFC-822 ``<pubDate>`` values parse to aware UTC; junk yields ``None``."""
+    parsed = news_guard._parse_pubdate("Mon, 22 Dec 2025 12:00:00 +0300")
+    assert parsed is not None
+    assert parsed.tzinfo is not None
+    assert parsed.hour == 9  # converted from +0300 to UTC
+
+    assert news_guard._parse_pubdate("") is None
+    assert news_guard._parse_pubdate("not-a-date") is None
+
+
+def test_rss_parser_attaches_pubdate_and_strips_html() -> None:
+    """``<pubDate>`` becomes ``published_at`` and HTML is stripped from bodies."""
+    document = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<rss version="2.0"><channel><title>CoinDesk</title><item>'
+        "<title>Bitcoin ETF approved</title>"
+        "<description>&lt;p&gt;The &lt;a href='x'&gt;SEC&lt;/a&gt; greenlights it&lt;/p&gt;</description>"
+        "<link>https://coindesk.com/bitcoin-etf</link>"
+        "<pubDate>Mon, 22 Dec 2025 12:00:00 +0000</pubDate>"
+        "</item></channel></rss>"
+    )
+
+    items = NewsRiskGuard._parse_rss_items(document)
+
+    assert len(items) == 1
+    item = items[0]
+    assert item["body"] == "The SEC greenlights it"
+    assert item["published_at"] is not None
+    assert item["published_at"].year == 2025
+
+
+def _rss_with_dates(entries: list[tuple[str, str, str]]) -> str:
+    """Render RSS from ``[(title, body, pub_date), ...]`` with explicit dates."""
+    items = "".join(
+        (
+            "<item>"
+            f"<title>{title}</title>"
+            f"<description>{body}</description>"
+            f"<link>https://example.com/{i}</link>"
+            f"<pubDate>{pub_date}</pubDate>"
+            "</item>"
+        )
+        for i, (title, body, pub_date) in enumerate(entries)
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<rss version="2.0"><channel><title>CoinDesk</title>'
+        f"{items}</channel></rss>"
+    )
+
+
+def test_stale_headlines_older_than_two_hours_are_dropped(tmp_path: Path) -> None:
+    """A fresh headline fires; the same story published 3h ago is dropped."""
+    fresh = datetime.now(UTC).strftime("%a, %d %b %Y %H:%M:%S +0000")
+    stale = (datetime.now(UTC) - timedelta(hours=3)).strftime("%a, %d %b %Y %H:%M:%S +0000")
+    document = _rss_with_dates(
+        [
+            ("Ethereum ETF approved by SEC", "market impact", fresh),
+            ("Bitcoin exchange hack drains wallets", "old news", stale),
+        ]
+    )
+    guard = _make_guard(tmp_path / "guard.sqlite3", [], [], news_xml=document)
+
+    alerts = _run(guard)
+
+    titles = {alert.title for alert in alerts}
+    assert titles == {"Ethereum ETF approved by SEC"}
+
+
+def test_similar_headlines_are_deduplicated(tmp_path: Path) -> None:
+    """Two headlines describing the same event collapse to a single alert."""
+    fresh = datetime.now(UTC).strftime("%a, %d %b %Y %H:%M:%S +0000")
+    document = _rss_with_dates(
+        [
+            ("Solana network outage halts validator blocks", "impact", fresh),
+            ("Solana network outage halts validators blocks", "impact", fresh),
+        ]
+    )
+    guard = _make_guard(tmp_path / "guard.sqlite3", [], [], news_xml=document)
+
+    alerts = _run(guard)
+
+    assert len(alerts) == 1
+    assert "Solana" in alerts[0].title
+
+
+def test_is_similar_headline_jaccard_threshold() -> None:
+    """Jaccard overlap above 0.45 flags a duplicate; disjoint titles do not."""
+    guard = NewsRiskGuard(_make_config(Path("ignored.sqlite3")))
+    now = datetime.now(UTC)
+    guard._recent_headlines = [
+        (now, news_guard._headline_tokens("Solana outage halts validators"))
+    ]
+
+    assert guard._is_similar_headline(
+        news_guard._headline_tokens("Solana outage halts validator")
+    )
+    assert not guard._is_similar_headline(
+        news_guard._headline_tokens("Ethereum ETF approved by regulator")
+    )
+
+
+# --- GigaChat JSON verdict parsing & AI gate ------------------------------
+
+
+def test_parse_gigachat_json_extracts_fenced_object() -> None:
+    """A JSON verdict wrapped in a ```json fence or chatter still parses."""
+    fenced = '```json\n{"is_relevant": true, "risk_verdict": "INFO_ONLY"}\n```'
+    assert news_guard._parse_gigachat_json(fenced) == {
+        "is_relevant": True,
+        "risk_verdict": "INFO_ONLY",
+    }
+    chatty = 'Вот результат: {"is_relevant": false} — готово.'
+    assert news_guard._parse_gigachat_json(chatty) == {"is_relevant": False}
+    assert news_guard._parse_gigachat_json("no json here") is None
+    assert news_guard._parse_gigachat_json("") is None
+
+
+def test_gigachat_drops_irrelevant_item(tmp_path: Path) -> None:
+    """``is_relevant == False`` drops the crypto alert entirely (no boilerplate)."""
+    guard = _make_guard(
+        tmp_path / "guard.sqlite3",
+        [_news_item("Solana network outage halts validator blocks")],
+        [],
+        ai_analysis={"is_relevant": False},
+    )
+
+    assert _run(guard) == []
+
+
+def test_gigachat_translates_relevant_item_to_russian(tmp_path: Path) -> None:
+    """A relevant verdict attaches unique Russian copy and the risk verdict."""
+    analysis = {
+        "is_relevant": True,
+        "risk_verdict": "PAUSE_COIN",
+        "affected_coins": ["SOL"],
+        "ru_title": "Сбой в сети Solana остановил валидаторов",
+        "ru_tldr": "Сеть Solana приостановила производство блоков.",
+        "ru_market_impact": "Рост волатильности SOL и риск каскадных ликвидаций.",
+        "ru_risk_comment": "Пауза по паре SOL до подтверждения на закрытой 1H-свече.",
+    }
+    guard = _make_guard(
+        tmp_path / "guard.sqlite3",
+        [_news_item("Solana network outage halts validator blocks")],
+        [],
+        ai_analysis=analysis,
+    )
+
+    alerts = _run(guard)
+
+    assert len(alerts) == 1
+    alert = alerts[0]
+    assert alert.risk_verdict == "PAUSE_COIN"
+    assert alert.ru_title == "Сбой в сети Solana остановил валидаторов"
+    assert alert.ru_tldr == "Сеть Solana приостановила производство блоков."
+    assert alert.ru_market_impact.startswith("Рост волатильности SOL")
+    assert alert.ru_risk_comment.startswith("Пауза по паре SOL")
+    # The feed's volatility keyword is preserved alongside the AI coins.
+    assert "SOL" in alert.matched_tags
+    assert "outage" in alert.matched_tags
+
+
+def test_missing_auth_key_drops_crypto_without_boilerplate(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Without ``GIGACHAT_AUTH_KEY`` the crypto item is skipped, not templated."""
+    monkeypatch.delenv("GIGACHAT_AUTH_KEY", raising=False)
+    guard = _make_guard(
+        tmp_path / "guard.sqlite3",
+        [_news_item("Solana network outage halts validator blocks")],
+        [],
+    )
+    # Restore the real analyst boundary (``_make_guard`` stubs it out) so the
+    # missing-key path is exercised end-to-end.
+    guard._gigachat_access_token = NewsRiskGuard.__dict__[  # type: ignore[method-assign]
+        "_gigachat_access_token"
+    ].__get__(guard, NewsRiskGuard)
+    guard._gigachat_completion = NewsRiskGuard.__dict__[  # type: ignore[method-assign]
+        "_gigachat_completion"
+    ].__get__(guard, NewsRiskGuard)
+
+    assert _run(guard) == []
 
 
 # --- auto news-guard: per-symbol pause & auto-expiry -----------------------
