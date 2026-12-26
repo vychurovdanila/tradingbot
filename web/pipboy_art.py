@@ -3,13 +3,15 @@
 Every news article on ``botbybit.ru`` owns a bespoke cover illustration drawn in
 the Fallout Pip-Boy / Vault-Boy stencil style:
 
-* the raw Hugging Face FLUX.1-schnell render is requested with a flat black
-  background (``#05080f``), so the ``Pillow`` post-processor can key it out;
-* :func:`stylize_to_transparent_pipboy_png` turns the render into a *transparent*
-  RGBA PNG — backdrop pixels become ``alpha=0``, all foreground ink becomes the
-  deep obsidian silhouette fill (``#05080f``) and a crisp neon-emerald
-  (``#34d399``) comic outline is drawn around every silhouette (exactly the
-  two-colour look of the shipped ``_preview_pipboy.html`` reference);
+* the raw Hugging Face FLUX.1-schnell render already paints the final comic
+  line art — the friendly round-shelled crab mascot with thick glowing
+  ``#34d399`` neon-emerald outlines, ``#05080f`` silhouette fills and a pure
+  ``#000000`` black backdrop — straight from the prompt, so no edge detection,
+  inversion or re-colouring ever touches the artwork;
+* :func:`stylize_to_transparent_pipboy_png` only keys out the *outer* dark
+  backdrop border: a gentle flood-fill seeded from the four corners turns the
+  uniform near-black margin into ``alpha=0`` with a 1 px feathered edge, while
+  every emerald line and dark interior fill rendered by FLUX stays intact;
 * :func:`generate_hf_pipboy_cover` calls the Hugging Face Serverless Inference
   router (``HF_TOKEN``, ``black-forest-labs/FLUX.1-schnell``) through a strict
   daily quota (:data:`DEFAULT_DAILY_LIMIT` generations per UTC day, persisted in
@@ -54,29 +56,19 @@ __all__ = [
 HF_COVER_MODEL: Final[str] = "black-forest-labs/FLUX.1-schnell"
 HF_COVER_URL: Final[str] = f"https://router.huggingface.co/hf-inference/models/{HF_COVER_MODEL}"
 
-# Flat 2D stencil prompt suffix: black backdrop for the chroma key, a single
-# ink colour so the post-processor owns the palette, no text or shading.
+# Character/style contract: FLUX.1-schnell renders the finished comic line art
+# itself (our friendly round-shelled crab mascot — bare crab, no clothes, no
+# jumpsuit, no humans), so the post-processor never has to invent edges. The
+# scene description from the article is appended AFTER this block.
 PIPBOY_PROMPT_PREFIX: Final[str] = (
-    "Flat 2D comic stencil illustration in Vault-Boy / Pip-Boy style, thick "
-    "clean outlines, single-colour black ink on a pure black background "
-    "#05080f, high contrast, no gradients, no shading, no text, no watermark, "
-    "no frame, centred composition, generous empty margin. Scene: "
+    "Fallout 3 Pip-Boy monochrome retro comic line art illustration of a "
+    "friendly round-shelled crab mascot with big eyes on short stalks, wide "
+    "smile, two large raised curved pincer claws, and three segmented legs per "
+    "side (bare crab anatomy, no clothes, no jumpsuit, no humans), solid "
+    "#05080f silhouette fill, thick glowing #34d399 neon-emerald comic "
+    "outlines on pure solid #000000 black background, flat 2D vector stencil "
+    "style, zero 3D, zero text. Scene: "
 )
-
-# Obsidian silhouette fill and neon-emerald outline (Pip-Boy reference palette).
-SILHOUETTE_RGB: Final[tuple[int, int, int]] = (5, 8, 15)
-OUTLINE_RGB: Final[tuple[int, int, int]] = (52, 211, 153)
-
-# Backdrop key thresholds: pixels brighter than ``_BG_ALPHA_HIGH`` are ink,
-# pixels darker than ``_BG_ALPHA_LOW`` are the keyed-out backdrop (a two-step
-# ramp so the antialiased FLUX edges keep a clean, comic-style hard boundary).
-_BG_ALPHA_HIGH: Final[int] = 210
-_BG_ALPHA_LOW: Final[int] = 130
-
-# Plausible artwork coverage of the frame (0..1). Outside this window the
-# backdrop polarity is considered inverted and flipped by ``_artwork_mask``.
-_MIN_COVERAGE: Final[float] = 0.005
-_MAX_COVERAGE: Final[float] = 0.90
 
 # Working resolution of the post-processor (covers are square thumbnails).
 _COVER_SIZE: Final[tuple[int, int]] = (1024, 1024)
@@ -84,15 +76,20 @@ _COVER_SIZE: Final[tuple[int, int]] = (1024, 1024)
 # Crop that removes the outer margin before the square fit.
 _CROP_INSET_PX: Final[int] = 2
 
-# Outline rendering: dilate the filled mask by ``_OUTLINE_STROKE_PX`` and blur
-# the dilation for rounded, comic-book stroke corners.
-_OUTLINE_STROKE_PX: Final[int] = 2
-_OUTLINE_BLUR: Final[float] = 0.9
-_OUTLINE_INK_THRESHOLD: Final[int] = 20
+# Gentle outer-backdrop key: a pixel belongs to the backdrop flood-fill when its
+# plain RGB sum is below this threshold (uniform near-black ``#05080f`` /
+# ``#000000`` margin). The emerald ``#34d399`` outlines sum to 496 and every
+# dark interior fill is enclosed by those outlines, so neither is ever touched.
+_BACKDROP_SUM_MAX: Final[int] = 35
+# Rows/columns that are almost entirely backdrop are treated as transparent so
+# a faint FLUX vignette or JPEG halo on the very edge never survives the key.
+_EDGE_BACKDROP_RATIO: Final[float] = 0.95
 
-# Hue/saturation window (0..255 scale) for "coloured ink" detection.
-_INK_VALUE_MIN: Final[int] = 70
-_INK_SATURATION_MIN: Final[int] = 40
+# 1 px feathered edge on the keyed backdrop (soft comic JPEG artefacts).
+_FEATHER_RADIUS: Final[float] = 1.0
+# Extra 8-connected diagonals for a robust corner flood-fill: real backdrop is
+# legitimately continuous through diagonals, so it must not be blocked by them.
+_DIAGONAL_PX: Final[tuple[tuple[int, int], ...]] = ((1, 1), (1, -1), (-1, 1), (-1, -1))
 
 # --- Quota / request policy --------------------------------------------------
 DEFAULT_DAILY_LIMIT: Final[int] = 15
@@ -125,13 +122,16 @@ def pipboy_cover_path(out_dir: Path, slug: str) -> Path:
 
 
 def build_scene_prompt(scene_prompt: str) -> str:
-    """Return the FLUX prompt: the flat stencil suffix plus ``scene_prompt``.
+    """Return the FLUX prompt: the crab-mascot style contract plus the scene.
 
-    The suffix pins the flat 2D Vault-Boy / Pip-Boy look and the pure-black
-    backdrop so :func:`stylize_to_transparent_pipboy_png` can key it out.
+    The prefix pins the friendly round-shelled crab mascot, its neon-emerald
+    comic line art and the pure-black backdrop so
+    :func:`stylize_to_transparent_pipboy_png` only has to key out the outer
+    background — FLUX renders the finished artwork itself.
     """
     scene = " ".join((scene_prompt or "").split())
-    return f"{PIPBOY_PROMPT_PREFIX}{scene or 'a calm crypto trader silhouette'}."
+    fallback = "the friendly crab mascot raising its pincer claws over a candlestick chart"
+    return f"{PIPBOY_PROMPT_PREFIX}{scene or fallback}."
 
 
 # --- post-processing --------------------------------------------------------
@@ -158,130 +158,121 @@ def _prepare_canvas(raw_bytes: bytes) -> Image.Image:
     return canvas
 
 
-def _foreground_mask(rgb: Image.Image) -> Image.Image:
-    """Return ``255`` where the artwork (silhouette ink) lies, ``0`` on backdrop.
+def _backdrop_mask(rgb: Image.Image) -> Image.Image:
+    """Return an ``L`` mask marking backdrop *candidates* (``255``).
 
-    FLUX renders the stencil on the pure-black ``#05080f`` backdrop, so a
-    luminance ramp separates the two: pixels at/above :data:`_BG_ALPHA_HIGH`
-    are bright ink (``255``), pixels at/below :data:`_BG_ALPHA_LOW` are the
-    keyed-out backdrop (``0``), and the two-step ramp between keeps comic-crisp
-    edges on the antialiased border. Saturated/bright coloured accents are
-    added so loud colours FLUX may paint are never keyed out. A light median
-    pass removes isolated single-pixel speckle, and :func:`_artwork_mask` keeps
-    the result plausible (an all-ink frame is re-keyed) so the keyed artwork is
-    always what ends up outlined.
+    A pixel is a backdrop candidate when its plain ``R + G + B`` sum is below
+    :data:`_BACKDROP_SUM_MAX` — far darker than the ``#34d399`` emerald outlines
+    (sum 496) and darker than any lit interior fill. The three bands are added
+    with a saturating ``ImageChops.add`` so the sum simply clamps at ``255``.
+    No blur or median pass is applied: the threshold is exact, so a thin emerald
+    line is never eroded and isolated singular pixels cannot open a false
+    channel through the mask.
     """
-    luminance = rgb.convert("L").filter(ImageFilter.MedianFilter(size=3))
-    high, low = _BG_ALPHA_HIGH, max(_BG_ALPHA_LOW, _BG_ALPHA_HIGH - 1)
-
-    def ramp(value: float) -> float:
-        if value >= high:
-            return 255.0
-        if value <= low:
-            return 0.0
-        return (value - low) / (high - low) * 255.0
-
-    mask = luminance.point(ramp).convert("L")
-    _, saturation, value = rgb.convert("HSV").split()
-    accents = ImageChops.multiply(
-        value.point(lambda v: 255 if v >= _INK_VALUE_MIN else 0),
-        saturation.point(lambda v: 255 if v >= _INK_SATURATION_MIN else 0),
-    )
-    return _clean_mask(ImageChops.lighter(mask, accents))
+    red, green, blue = rgb.split()
+    summed = ImageChops.add(ImageChops.add(red, green), blue)
+    return summed.point(lambda v: 255 if v < _BACKDROP_SUM_MAX else 0)
 
 
-def _artwork_mask(rgb: Image.Image) -> Image.Image:
-    """Return the foreground mask with an automatic backdrop-polarity guard.
+def _corner_flood_fill(backdrop: Image.Image) -> Image.Image:
+    """Return the backdrop pixels connected to any frame corner (``255``).
 
-    The stencil contract is dark backdrop + bright ink, but a render (or a test
-    fixture) may invert that. The mask is judged by its artwork coverage: a
-    believable foreground covers between :data:`_MIN_COVERAGE` and
-    :data:`_MAX_COVERAGE` of the frame. When it is implausibly saturated
-    (``>`` :data:`_MAX_COVERAGE`) the backdrop polarity is flipped, and when the
-    foreground is implausibly sparse (``<`` :data:`_MIN_COVERAGE`) the inverted
-    mask is preferred if it covers more — so the silhouette (and therefore its
-    emerald outline) always survives the transparent key.
+    ``backdrop`` is a black/white ``L`` mask (``255`` = backdrop candidate). An
+    iterative 8-connected fill seeded from the four corners keeps only the
+    *outer* margin, so a dark interior fill enclosed by the emerald outlines is
+    never selected and therefore never erased.
     """
-    mask = _foreground_mask(rgb)
-    coverage = _coverage(mask)
-    if coverage <= _MAX_COVERAGE and coverage >= _MIN_COVERAGE:
-        return mask
-    inverted = ImageChops.invert(mask)
-    if coverage > _MAX_COVERAGE:
-        return inverted
-    return inverted if _coverage(inverted) > coverage else mask
+    width, height = backdrop.size
+    pixels = backdrop.load()
+    reachable = Image.new("L", (width, height), 0)
+    reach = reachable.load()
+    stack: list[tuple[int, int]] = []
+
+    def push(x: int, y: int) -> None:
+        if pixels[x, y] == 255 and not reach[x, y]:
+            reach[x, y] = 255
+            stack.append((x, y))
+
+    push(0, 0)
+    push(width - 1, 0)
+    push(0, height - 1)
+    push(width - 1, height - 1)
+    neighbours = ((1, 0), (-1, 0), (0, 1), (0, -1), *_DIAGONAL_PX)
+    while stack:
+        x, y = stack.pop()
+        for dx, dy in neighbours:
+            nx, ny = x + dx, y + dy
+            if 0 <= nx < width and 0 <= ny < height:
+                push(nx, ny)
+    return reachable
 
 
-def _coverage(mask: Image.Image) -> float:
-    """Return the fraction (``0.0``..``1.0``) of ``mask`` painted white."""
-    histogram = mask.histogram()
-    total = sum(histogram)
-    if not total:
-        return 0.0
-    return histogram[255] / total
+def _edge_backdrop(reach: Image.Image) -> Image.Image:
+    """Return the near-solid backdrop rows/columns of the keyed border (``255``).
 
+    A faint FLUX vignette can leave a slightly brighter halo on the outermost
+    row/column; when such an edge is at least :data:`_EDGE_BACKDROP_RATIO` keyed
+    backdrop it is promoted to transparent so the cover has no stray opaque rim.
+    """
+    width, height = reach.size
+    pixels = reach.load()
+    promoted = Image.new("L", (width, height), 0)
+    prom = promoted.load()
 
-def _round_mask(mask: Image.Image, radius: int) -> Image.Image:
-    """Grow ``mask`` by ``radius`` px using two stacked 3x3 max filters."""
-    grown = mask
-    for _ in range(max(1, radius)):
-        grown = grown.filter(ImageFilter.MaxFilter(size=3))
-    return grown
-
-
-def _clean_mask(mask: Image.Image) -> Image.Image:
-    """Snap a soft mask to hard black/white and drop single-pixel speckle."""
-    hard = mask.point(lambda v: 255 if v >= _OUTLINE_INK_THRESHOLD else 0)
-    return hard.filter(ImageFilter.MedianFilter(size=3))
+    solid_rows = [
+        y for y in range(height)
+        if sum(1 for x in range(width) if pixels[x, y] == 255) / width >= _EDGE_BACKDROP_RATIO
+    ]
+    solid_cols = [
+        x for x in range(width)
+        if sum(1 for y in range(height) if pixels[x, y] == 255) / height >= _EDGE_BACKDROP_RATIO
+    ]
+    for y in solid_rows:
+        for x in range(width):
+            if pixels[x, y] == 255:
+                prom[x, y] = 255
+    for x in solid_cols:
+        for y in range(height):
+            if pixels[x, y] == 255:
+                prom[x, y] = 255
+    return promoted
 
 
 def stylize_to_transparent_pipboy_png(raw_bytes: bytes) -> bytes:
-    """Turn a raw FLUX render into a transparent Pip-Boy RGBA PNG.
+    """Key out only the *outer* backdrop of a finished FLUX render.
 
-    The pipeline mirrors the shipped ``_preview_pipboy.html`` artwork:
+    FLUX.1-schnell already returns the final Pip-Boy comic line art of the crab
+    mascot (thick ``#34d399`` emerald outlines, ``#05080f`` silhouette fills,
+    pure ``#000000`` backdrop), so this pass is deliberately non-destructive:
 
-    1. dark background pixels are keyed out to full transparency (``alpha=0``);
-    2. every silhouette is dilated by :data:`_OUTLINE_STROKE_PX` px and painted
-       with the neon-emerald :data:`OUTLINE_RGB` (``#34d399``);
-    3. the outline's interior is filled with the obsidian
-       :data:`SILHOUETTE_RGB` (``#05080f``) silhouette colour;
-    4. an :data:`_OUTLINE_BLUR` Gaussian pass rounds the stroke corners.
+    1. the render is fitted onto the square :data:`_COVER_SIZE` canvas;
+    2. :func:`_backdrop_mask` marks the uniform near-black margin
+       (``R + G + B < 35``) and :func:`_corner_flood_fill` keeps only the part of
+       it connected to the frame corners — that is the outer border;
+    3. near-solid backdrop edges are promoted (:func:`_edge_backdrop`), the
+       border is softened by a 1 px feather and becomes ``alpha=0``.
 
-    Returns the encoded PNG bytes of the square :data:`_COVER_SIZE` cover whose
-    ``alpha`` is ``0`` on the background and ``255`` on the artwork. Raises
+    No edge detection, inversion or re-colouring is ever applied: every emerald
+    line and dark interior fill rendered by FLUX survives untouched. Returns the
+    encoded PNG bytes of the square cover. Raises
     ``UnidentifiedImageError``/``OSError`` when ``raw_bytes`` cannot be decoded
     (callers swallow that gracefully).
     """
     canvas = _prepare_canvas(raw_bytes)
     rgb = canvas.convert("RGB")
-    ink = _artwork_mask(rgb)
 
-    # Emerald comic outline: the ink dilated by the stroke width, over the
-    # original ink so the stroke never eats into the silhouette.
-    outline_alpha = _round_mask(ink, _OUTLINE_STROKE_PX)
-    outline_alpha = ImageChops.lighter(outline_alpha, ink)
-    outline_alpha = outline_alpha.filter(ImageFilter.GaussianBlur(_OUTLINE_BLUR)).point(
-        lambda v: 255 if v >= _OUTLINE_INK_THRESHOLD else 0
-    )
+    outer = _corner_flood_fill(_backdrop_mask(rgb))
+    outer = _edge_backdrop(outer)
+    # 1 px feathered halo so the keyed border blends softly into the page.
+    outer = outer.filter(ImageFilter.GaussianBlur(_FEATHER_RADIUS))
+    alpha = Image.eval(outer, lambda v: 255 - v)
 
-    # Obsidian silhouette interior: the ink with the emerald stroke removed.
-    fill_alpha = ink.filter(ImageFilter.MinFilter(size=2 * _OUTLINE_STROKE_PX + 1))
-
-    out = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    out.paste(Image.new("RGBA", canvas.size, (*OUTLINE_RGB, 255)), (0, 0), outline_alpha)
-    out.paste(Image.new("RGBA", canvas.size, (*SILHOUETTE_RGB, 255)), (0, 0), fill_alpha)
-
-    # Final key: everything that is not artwork becomes fully transparent
-    # (``alpha=0``) and the remaining artwork alpha is hard 0/255, so the PNG
-    # composites cleanly on any page background.
-    keep = ImageChops.lighter(outline_alpha, fill_alpha).point(
-        lambda v: 255 if v >= _OUTLINE_INK_THRESHOLD else 0
-    )
-    out.putalpha(keep)
+    out = canvas.copy()
+    out.putalpha(alpha)
 
     metadata = PngInfo()
-    metadata.add_text("Software", f"Hugging Face {HF_COVER_MODEL} + Pillow Pip-Boy stylizer")
-    metadata.add_text("Style", "transparent #05080f silhouette with #34d399 comic outline")
+    metadata.add_text("Software", f"Hugging Face {HF_COVER_MODEL} + Pillow backdrop keyer")
+    metadata.add_text("Style", "FLUX crab mascot line art, outer backdrop keyed to alpha=0")
     buffer = io.BytesIO()
     out.save(buffer, format="PNG", optimize=True, pnginfo=metadata)
     return buffer.getvalue()

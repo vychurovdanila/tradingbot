@@ -21,7 +21,7 @@
         "В архитектуре Alpha-7 v5.2 покупки (LONG) разрешены исключительно при нахождении цены выше скользящих EMA(200) и EMA(400) на часовом графике при силе тренда ADX >= 22. На протяжении всего 90-дневного снижения BTC этот фильтр автоматически заблокировал убыточные лонги и переключил портфель на работу по тренду вниз."
       ]
     ],
-    "image_prompt": "a lone Vault-Boy trader standing on the edge of a steep descending staircase of falling candlesticks, a broken uptrend arrow snapping downward, scattered liquidated position papers falling like autumn leaves"
+    "image_prompt": "our friendly round-shelled crab mascot standing bravely on the top edge of a steep descending staircase of falling candlesticks, one raised pincer pointing down the bearish slope while a broken uptrend arrow snaps beneath it, liquidated position papers drifting down like autumn leaves"
   },
   {
     "slug": "pochemu-setochnye-i-martingeyl-boty-slivayut-na-trende-2026",
@@ -45,7 +45,7 @@
         "Вместо наращивания убыточной позиции каждая сделка должна иметь заранее рассчитанный предел потери. Риск ровно 2.00% от депозита на вход со стопом 2.5·ATR и суточным ограничителем Kill-Switch 4.00% гарантирует, что даже серия из нескольких стопов не выведет счёт из строя."
       ]
     ],
-    "image_prompt": "a tangled fishing net dragging a small robot down under the waves, grid lines snapping on an axes chart, a relentless one-way trend arrow pulling everything to the bottom of a cliff"
+    "image_prompt": "a tangled fishing net dragging a tiny gauge-bot down under the waves, our friendly crab mascot snipping the snapping grid lines of an axes chart with one pincer, a relentless one-way trend arrow pulling the catch toward the bottom of a seabed cliff"
   },
   {
     "slug": "fomc-i-cpi-kak-perezhit-dvustoronnie-skvizy-na-fyuchersah",
@@ -69,7 +69,7 @@
         "Интеграция с экономическим календарём категории High Impact USD позволяет заблаговременно за 35 минут до релиза перевести контур в режим ожидания, запретить новые входы и дождаться формирования реального пост-новостного тренда."
       ]
     ],
-    "image_prompt": "the Federal Reserve building radiating shockwaves outward while a Vault-Boy trader is squeezed between two saw-blade charts rushing in opposite directions, lightning bolts of volatility"
+    "image_prompt": "the central bank building radiating shockwaves outward over a stormy sea while our friendly crab mascot is squeezed between two saw-blade charts rushing in opposite directions, both pincers braced and lightning bolts of macro volatility"
   },
   {
     "slug": "lovushki-market-meykerov-sbor-stopov-i-limitnyy-vkhod-atr",
@@ -93,7 +93,7 @@
         "Выставление лимитного ордера со скидкой 0.20·ATR от цены закрытия сигнального бара решает сразу две задачи: улучшает точку входа (уменьшая дистанцию до стоп-лосса) и снижает биржевую комиссию почти втрое за счёт статуса Maker."
       ]
     ],
-    "image_prompt": "a market-maker wearing a top hat sweeping tiny stop-loss orders into a basket with a broom, a wick spike spearing a row of stop buttons on a candlestick chart"
+    "image_prompt": "a sly octopus market-maker sweeping tiny stop-loss order tickets into a basket with a broom, while our friendly crab mascot narrowly sidesteps a wick spike spearing a row of stop buttons on a candlestick chart"
   },
   {
     "slug": "open-interest-i-obyem-kak-otlichit-istinnyy-proboy-ot-skviza",
@@ -117,7 +117,7 @@
         "Требование одновременного роста Открытого Интереса, всплеска торгового объёма выше 20-часового среднего в 1.35 раза и крупного тела свечи (> 0.55·ATR) позволило отсечь основную массу ложных движений в боковике."
       ]
     ],
-    "image_prompt": "a Vault-Boy analyst holding a magnifying glass over a candlestick that pierces a ceiling line, fake thin breakout candles fading to smoke beside a solid heavy-volume bar"
+    "image_prompt": "our friendly crab mascot peering through a large magnifying glass at a candlestick piercing a ceiling line, one pincer pinching a fake thin breakout candle that fades to smoke beside a solid heavy-volume bar"
   },
   {
     "slug": "ii-i-pereobuchenie-v-algotreydinge-out-of-sample-validatsiya",
@@ -141,7 +141,7 @@
         "Profit Factor выше 2.0, максимальная просадка ниже 5% на свежем 60-дневном отрезке и публикация каждой сделки с точным временем входа и выхода — главный стандарт открытой аналитики."
       ]
     ],
-    "image_prompt": "a robot brain wired to a perfect upward performance curve that then crashes into a jagged wall, a straight ruler against a wildly overfitted squiggly trend line"
+    "image_prompt": "an octopus professor wiring a robot brain to a perfect upward performance curve that then crashes into a jagged wall, our friendly crab mascot holding a straight ruler against a wildly overfitted squiggly trend line"
   },
   {
     "slug": "xrp-impuls-dekabrya-2026-razbor-sdelki-09038-08615",
@@ -165,7 +165,7 @@
         "Движение вниз развилось без глубоких встречных выкупов: на цели TP1 была зафиксирована половина объёма, стоп переведён в безубыток, а остаток закрылся по трейлинг-стопу на 0.86153, принеся +49.47 USDT при строго ограниченном риске."
       ]
     ],
-    "image_prompt": "a Vault-Boy trader surfing a giant X-shaped ribbon wave, a vertical price ramp with a breakout arrow shooting upward past a broken ceiling"
+    "image_prompt": "our friendly crab mascot surfing a giant X-shaped ribbon wave with both pincers raised, a vertical price ramp and a breakout arrow shooting upward past a broken ceiling"
   },
   {
     "slug": "arb-i-op-l2-sektor-osenyu-2026-razbor-synkhronnykh-proboev-19-noyabrya",
@@ -189,7 +189,7 @@
         "Поскольку ARB и OP часто двигаются синхронно, ограничение на максимум 3 одновременно открытые позиции в портфеле не позволяет перегрузить депозит одним сектором."
       ]
     ],
-    "image_prompt": "two identical Vault-Boy figures sliding down parallel steep ramps side by side, twin downward arrows and two synchronized cliff dives on a dual candlestick chart"
+    "image_prompt": "two friendly round-shelled crab mascots sliding down parallel steep ramps side by side, twin downward arrows and two synchronized cliff dives on a dual candlestick chart"
   },
   {
     "slug": "op-optimism-volatilnost-i-upravlenie-riskom-na-l2-kontraktakh",
@@ -213,7 +213,7 @@
         "Оставшийся объём ведётся скользящим стопом на дистанции 1.2·ATR за экстремумом движения — именно этот механизм позволил забрать полную волну снижения OP в ноябре 2026 года."
       ]
     ],
-    "image_prompt": "a Vault-Boy trader riding a wild bull on a rollercoaster track made of candlesticks, holding a trailing-stop shield that follows behind along the trend wave"
+    "image_prompt": "our friendly crab mascot riding a wild liquidity whale along a rollercoaster track made of candlesticks, holding a trailing-stop shield with one pincer so it follows behind along the trend wave"
   },
   {
     "slug": "eth-noyabrskiy-proboy-2026-razbor-sdelki-2231-2066-i-rol-etf-potokov",
@@ -237,7 +237,7 @@
         "Высокая ликвидность ETHUSDT обеспечивает минимальное проскальзывание и делает эфир базовым якорем стабильности портфеля."
       ]
     ],
-    "image_prompt": "a Vault-Boy trader watching a diamond-shaped Ethereum gem sink on a chart, money flowing out through tall exit doors labeled with fund arrows draining away"
+    "image_prompt": "our friendly crab mascot watching a diamond-shaped Ethereum gem sink on a chart, while outflow fund arrows stream out through tall exit doors and a school of retail fish darts away draining liquidity"
   },
   {
     "slug": "sol-vysokaya-beta-i-skachki-oi-razbor-dvizheniya-7-noyabrya",
@@ -261,7 +261,7 @@
         "Узкие стопы (1.5·ATR) на Solana выбиваются рыночным шумом в половине случаев, тогда как адаптивный буфер 2.5·ATR от часовой волатильности позволяет пережить первичный ретест уровня."
       ]
     ],
-    "image_prompt": "a Vault-Boy rocket leaping up a stepped mountain of candlesticks, a skyrocketing open-interest gauge needle swinging in the red, lightning around the launch pad"
+    "image_prompt": "our friendly crab mascot in a tiny rocket leaping up a stepped mountain of candlesticks, a skyrocketing open-interest gauge needle swinging into the red, lightning crackling around the launch pad"
   },
   {
     "slug": "doge-impulsy-roznichnoy-likvidnosti-razbor-7-noyabrya-007138-006759",
@@ -285,7 +285,7 @@
         "Если после выхода из флэта в DOGE не подключается вторая волна объёма, 36-часовой тайм-стоп закрывает сделку по рынку, освобождая слот под более активные пары."
       ]
     ],
-    "image_prompt": "a cartoon Shiba dog coin bouncing on a pogo stick across a chart, a crowd of tiny retail traders celebrating small green profit candles around it"
+    "image_prompt": "a school of tiny retail fish in a feeding frenzy around shimmering green profit candles, our friendly crab mascot cheerfully bouncing on a chart line above them with both pincers raised"
   },
   {
     "slug": "ada-cardano-plavnye-trendy-razbor-oktyabrskogo-impulsa-022095-021291",
@@ -309,7 +309,7 @@
         "В октябре, когда часть альткоинов стояла в боковике, именно ADA дала портфелю чистый трендовый импульс."
       ]
     ],
-    "image_prompt": "a Vault-Boy trader calmly surfing a smooth flat gentle wave that breaks on a plateau ledge, a straight steady trend ruler along a slow-moving stair-step chart"
+    "image_prompt": "our friendly crab mascot calmly surfing a smooth flat gentle wave that breaks on a plateau ledge, one pincer holding a straight steady trend ruler along a slow-moving stair-step chart"
   },
   {
     "slug": "nekastodialnyy-algotreyding-i-komissii-1h-protiv-skalpinga",
@@ -333,6 +333,6 @@
         "Сочетание редких высоковероятностных входов на 1H, лимитных заявок Maker и полного контроля над собственным счётом формирует устойчивую основу для системной работы на деривативах."
       ]
     ],
-    "image_prompt": "two Vault-Boy traders at a balance scale, one trading with a single large coin on a slow 1H clock and the other buried under a mountain of tiny fee coins from rapid scalping"
+    "image_prompt": "a balance scale with our friendly crab mascot on one side holding a single large coin beside a slow 1H clock, and a tired school of retail fish on the other buried under a mountain of tiny fee coins from rapid scalping"
   }
 ]

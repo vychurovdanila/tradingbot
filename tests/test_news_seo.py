@@ -5,15 +5,26 @@ research articles loaded from ``web/seed_articles.json``, single article lookup
 by slug, and ingestion of a live ``NewsRiskGuard`` alert into an objective
 analytical article. Every test uses an isolated temporary SQLite file so the
 live portal database is untouched.
+
+The Pip-Boy cover pipeline is exercised too: ``stylize_to_transparent_pipboy_png``
+must only key out the outer dark backdrop (corner flood-fill) and never run any
+edge detection over the finished FLUX crab-mascot line art.
 """
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 import pytest
+from PIL import Image, ImageDraw
 
 from web.news_seo import SeoNewsStore
+from web.pipboy_art import (
+    PIPBOY_PROMPT_PREFIX,
+    build_scene_prompt,
+    stylize_to_transparent_pipboy_png,
+)
 
 # Slugs of the fourteen historical articles seeded from ``web/seed_articles.json``.
 _EXPECTED_SEED_SLUGS: frozenset[str] = frozenset(
@@ -418,6 +429,94 @@ def test_ingest_uses_ai_image_prompt(store: SeoNewsStore) -> None:
     article = store.get_article(slug)
     assert article is not None
     assert article["image_prompt"] == scene
+
+
+def test_seeded_articles_prompts_star_the_crab_mascot(store: SeoNewsStore) -> None:
+    """Every seeded cover scene stars the bare crab mascot or a marine metaphor.
+
+    The brand contract is a friendly round-shelled crab (or the octopus
+    market-maker / liquidity whale / retail fish school) drawn in Pip-Boy comic
+    line art — never a Vault-Boy human in a jumpsuit.
+    """
+    store.seed_default_articles()
+    prompts = [article["image_prompt"].lower() for article in store.list_articles(50)]
+
+    assert len(prompts) == 14
+    for prompt in prompts:
+        assert any(token in prompt for token in ("crab mascot", "fish", "octopus", "whale"))
+        assert "vault-boy" not in prompt
+        assert "jumpsuit" not in prompt
+
+
+def test_cover_prompt_prefix_pins_the_crab_mascot_contract() -> None:
+    """The FLUX prefix describes our bare crab and the emerald/black palette."""
+    assert "friendly round-shelled crab mascot" in PIPBOY_PROMPT_PREFIX
+    assert "pincer claws" in PIPBOY_PROMPT_PREFIX
+    assert "no clothes" in PIPBOY_PROMPT_PREFIX
+    assert "no jumpsuit" in PIPBOY_PROMPT_PREFIX
+    assert "no humans" in PIPBOY_PROMPT_PREFIX
+    assert "#34d399" in PIPBOY_PROMPT_PREFIX
+    assert "#05080f" in PIPBOY_PROMPT_PREFIX
+    assert "#000000" in PIPBOY_PROMPT_PREFIX
+
+    prompt = build_scene_prompt("the crab mascot juggling two candlesticks")
+    assert prompt.startswith(PIPBOY_PROMPT_PREFIX)
+    assert prompt.endswith("the crab mascot juggling two candlesticks.")
+
+
+def _flux_render(backdrop: tuple[int, int, int]) -> bytes:
+    """Return a JPEG PNG-like FLUX render: emerald outline, dark fill, backdrop.
+
+    The shell is drawn as a ``#34d399`` ring enclosing a ``#05080f`` fill, with a
+    pincer line outside it, so a test can prove the flood-fill keeps both the
+    emerald stroke and the dark interior while erasing only the outer backdrop.
+    """
+    source = Image.new("RGB", (512, 512), backdrop)
+    draw = ImageDraw.Draw(source)
+    draw.ellipse((150, 90, 362, 302), fill=(5, 8, 15), outline=(52, 211, 153), width=10)
+    draw.line((236, 320, 120, 400), fill=(52, 211, 153), width=14)
+    buffer = io.BytesIO()
+    source.save(buffer, format="JPEG", quality=72)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("backdrop", [(0, 0, 0), (5, 8, 15)])
+def test_stylize_keys_out_only_the_outer_backdrop(backdrop: tuple[int, int, int]) -> None:
+    """Corner flood-fill erases the border but keeps every emerald line and fill."""
+    png = stylize_to_transparent_pipboy_png(_flux_render(backdrop))
+    cover = Image.open(io.BytesIO(png)).convert("RGBA")
+
+    assert cover.size == (1024, 1024)
+    alpha = cover.getchannel("A")
+    # All four corners (and a far backdrop pixel) are fully transparent.
+    for point in ((0, 0), (1023, 0), (0, 1023), (1023, 1023), (40, 40)):
+        assert alpha.getpixel(point) == 0
+    # The emerald shell stroke and the dark silhouette fill both survive.
+    rim_alphas = [alpha.getpixel((512, y)) for y in range(172, 200)]
+    assert max(rim_alphas) == 255
+    assert alpha.getpixel((512, 420)) == 255
+    # A pincer line away from the shell keeps its neon-emerald colour.
+    r, g, _b, a = cover.getpixel((432, 659))
+    assert a == 255 and g > 150 and g > r
+
+
+def test_stylize_never_detects_edges_on_a_flat_emerald_render() -> None:
+    """A finished line-art frame is preserved untouched: no inversion, no re-ink."""
+    source = Image.new("RGB", (256, 256), (0, 0, 0))
+    draw = ImageDraw.Draw(source)
+    draw.rectangle((64, 64, 192, 192), outline=(52, 211, 153), width=8)
+    buffer = io.BytesIO()
+    source.save(buffer, format="PNG")
+
+    cover = Image.open(io.BytesIO(stylize_to_transparent_pipboy_png(buffer.getvalue())))
+    cover = cover.convert("RGBA")
+    # The backdrop stays transparent; the emerald stroke keeps exactly #34d399
+    # (sampled at its centre — the 256 px render is centred and upscaled 4x, so
+    # the hollow dark interior covers the middle of the cover).
+    assert cover.getchannel("A").getpixel((5, 5)) == 0
+    assert cover.getpixel((264, 400)) == (52, 211, 153, 255)
+    # The dark interior enclosed by the outline is *not* keyed out.
+    assert cover.getpixel((512, 512)) == (0, 0, 0, 255)
 
 
 def test_ingest_derives_cover_prompt_without_ai(store: SeoNewsStore) -> None:

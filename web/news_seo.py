@@ -165,18 +165,21 @@ def _load_seed_articles() -> list[dict[str, str]]:
 
 
 def _derive_cover_prompt(headline: str, primary_coin: str) -> str:
-    """Return a Pip-Boy scene prompt for a live alert without AI copy.
+    """Return a Pip-Boy crab-mascot scene prompt for a live alert without AI copy.
 
     Used only when the GigaChat analyst did not return an ``image_prompt``, so
     every published article still owns a distinct, coin-specific cover scene
-    regardless of the AI step's availability.
+    regardless of the AI step's availability. The scene always stars our
+    friendly round-shelled crab mascot (bare crab, no clothes) or a marine
+    ecosystem metaphor, never a human trader.
     """
     coin = (primary_coin or "CRYPTO").strip().upper()
     subject = (headline or "рыночный импульс").strip()
     return (
-        f"a Vault-Boy market analyst reading a live alert about {coin} "
-        f"({subject[:80]}), a candlestick chart screen glowing on the wall "
-        "behind, warning sirens and volatility arrows"
+        f"our friendly round-shelled crab mascot raising both large pincer claws "
+        f"at a live {coin} alert candle on a chart terminal, an octopus "
+        f"market-maker shuffling orders in the background, the stormy headline "
+        f"({subject[:80]}) shaking the deck"
     )
 
 
