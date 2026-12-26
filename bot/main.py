@@ -30,13 +30,13 @@ from loguru import logger
 
 from bot.app.core.live_config import LiveConfig
 from bot.app.exchange.bybit_gateway import BybitGateway
-from bot.app.execution.runner import LiveRunner
+from bot.app.execution.runner import ClosedTrade, LiveRunner
 from bot.app.notifications.news_guard import NewsAlert, NewsRiskGuard
 from bot.app.notifications.telegram import TelegramNotifier
 from bot.app.risk.manager import RiskManager
 from web.news_seo import SeoNewsStore
 
-__all__ = ["main", "seconds_until_next_hour_tick"]
+__all__ = ["main", "seconds_until_next_hour_tick", "seconds_until_utc_hour"]
 
 # Rotating file sink policy (see ``AGENTS.md``): 10 MB per file x 5 files.
 _LOG_MAX_BYTES: Final[int] = 10 * 1024 * 1024
@@ -58,6 +58,13 @@ _NEWS_POLL_INTERVAL_SECONDS: Final[int] = 600
 
 # Duration (seconds) of an automatic news pause — 2 hours per the task spec.
 _AUTO_NEWS_PAUSE_SECONDS: Final[int] = 7200
+
+# Daily GigaChat liquidity briefing wake-up: 09:00 MSK == 06:00 UTC.
+_BRIEFING_HOUR_UTC: Final[int] = 6
+
+# Post-mortem drain cadence (seconds); the closed-trade buffer is polled every
+# 15 minutes so an AI review lands shortly after a position closes.
+_POSTMORTEM_POLL_INTERVAL_SECONDS: Final[int] = 900
 
 # Portal SQLite database where live news alerts are published as SEO articles.
 _WEB_DB_PATH_ENV: Final[str] = "WEB_DB_PATH"
@@ -336,6 +343,143 @@ def _publish_alerts_to_portal(alerts: list[NewsAlert]) -> dict[str, str]:
     return slugs
 
 
+async def _daily_briefing(news_guard: NewsRiskGuard, notifier: TelegramNotifier) -> None:
+    """Send one GigaChat liquidity briefing per day at 09:00 MSK (06:00 UTC).
+
+    Sleeps to the next :data:`_BRIEFING_HOUR_UTC`, asks the analyst for the
+    briefing and sends the Russian card. When the AI step is unavailable or the
+    answer is malformed the day is skipped (no boilerplate). A bad cycle is
+    logged and never kills the loop; :class:`asyncio.CancelledError` is re-raised
+    so shutdown works.
+    """
+    logger.info("daily briefing: scheduled for {:02d}:00 UTC", _BRIEFING_HOUR_UTC)
+    while True:
+        delay = seconds_until_utc_hour(datetime.now(UTC), _BRIEFING_HOUR_UTC)
+        logger.info("daily briefing: next in {:.0f}s", delay)
+        await asyncio.sleep(delay)
+        try:
+            context = _market_context(list(notifier.config.pairs))
+            briefing = await news_guard.daily_liquidity_briefing(context)
+            if briefing:
+                await notifier.send_message(_format_briefing_ru(briefing))
+                logger.info("daily briefing: sent")
+            else:
+                logger.info("daily briefing: analyst unavailable; skipped")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - a bad briefing must not kill the loop
+            logger.exception("daily briefing: failed: {}", exc)
+
+
+async def _post_mortem_watcher(
+    runner: LiveRunner,
+    news_guard: NewsRiskGuard,
+    notifier: TelegramNotifier,
+) -> None:
+    """Drain just-closed trades every :data:`_POSTMORTEM_POLL_INTERVAL_SECONDS`.
+
+    Each :class:`~bot.app.execution.runner.ClosedTrade` buffered on the runner is
+    turned into a GigaChat post-mortem (with a Pip-Boy cover prompt) and sent as
+    a Russian review card. Failures are logged and swallowed so a review backlog
+    can never break the trading loop.
+    """
+    logger.info(
+        "post-mortem watcher: started (interval={}s)",
+        _POSTMORTEM_POLL_INTERVAL_SECONDS,
+    )
+    while True:
+        await asyncio.sleep(_POSTMORTEM_POLL_INTERVAL_SECONDS)
+        try:
+            while runner.closed_trades:
+                trade = runner.closed_trades.popleft()
+                review = await news_guard.trade_post_mortem(
+                    trade.symbol,
+                    trade.side,
+                    trade.entry_price,
+                    trade.exit_price,
+                    trade.qty,
+                    trade.pnl,
+                    trade.reason,
+                )
+                if review:
+                    await notifier.send_message(_format_postmortem_ru(trade, review))
+                    logger.info("post-mortem: sent review for {}", trade.symbol)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - a bad review must not kill the loop
+            logger.exception("post-mortem watcher: failed: {}", exc)
+
+
+def seconds_until_utc_hour(now_utc: datetime, hour: int) -> float:
+    """Return seconds until the next ``hour:00:00`` UTC instant.
+
+    Used by the daily-briefing scheduler so the memo fires once per day at the
+    configured UTC hour (09:00 MSK == 06:00 UTC), independent of process start.
+    """
+    target = now_utc.replace(hour=hour, minute=0, second=0, microsecond=0)
+    if target <= now_utc:
+        target += timedelta(days=1)
+    return (target - now_utc).total_seconds()
+
+
+def _market_context(pairs: list[str]) -> str:
+    """Build the Russian market-context block for the daily briefing prompt.
+
+    Only locally-known facts are passed (portfolio coins and the current UTC
+    session window); no exchange call is made so the briefing never blocks on the
+    network and cannot break the trading stack.
+    """
+    coins = ", ".join(sorted({pair.split("/", 1)[0] for pair in pairs}))
+    now_utc = datetime.now(UTC)
+    return (
+        f"Монеты портфеля: {coins or '—'}.\n"
+        f"Торговая сессия (UTC): {now_utc:%Y-%m-%d %H:%M}.\n"
+        "Оцени баланс ликвидности, вероятные зоны ликвидаций и риски фандинга "
+        "на предстоящую сессию."
+    )
+
+
+def _format_briefing_ru(briefing: dict[str, Any]) -> str:
+    """Render the daily liquidity briefing JSON as a Russian Telegram card."""
+    title = str(briefing.get("ru_title") or "Утренний брифинг ликвидности").strip()
+    tldr = str(briefing.get("ru_tldr") or "").strip()
+    note = str(briefing.get("liquidity_note") or "").strip()
+    risk = str(briefing.get("risk_level") or "MEDIUM").strip().upper()
+    watch = briefing.get("watch_coins")
+    coins = ", ".join(str(c) for c in watch) if isinstance(watch, list) and watch else "—"
+    lines = [
+        "🧭 <b>Утренний брифинг ликвидности (09:00 МСК)</b>",
+        f"• <b>{html.escape(title)}</b>",
+    ]
+    if tldr:
+        lines.append(f"• {html.escape(tldr)}")
+    if note:
+        lines.append(f"• Ликвидность: {html.escape(note)}")
+    lines.append(f"• В фокусе: {html.escape(coins)}")
+    lines.append(f"• Риск сессии: <b>{html.escape(risk)}</b>")
+    return "\n".join(lines)
+
+
+def _format_postmortem_ru(trade: ClosedTrade, review: dict[str, Any]) -> str:
+    """Render a closed-trade AI post-mortem as a Russian Telegram card."""
+    title = str(review.get("ru_title") or f"Разбор сделки {trade.symbol}").strip()
+    tldr = str(review.get("ru_tldr") or "").strip()
+    verdict = str(review.get("verdict") or "").strip()
+    lessons = str(review.get("lessons") or "").strip()
+    lines = [
+        "📋 <b>Разбор закрытой сделки</b>",
+        f"• <b>{html.escape(title)}</b>",
+        f"• Итог: {trade.pnl:+.4f} USDT ({html.escape(trade.side)})",
+    ]
+    if tldr:
+        lines.append(f"• {html.escape(tldr)}")
+    if verdict:
+        lines.append(f"• Оценка: {html.escape(verdict)}")
+    if lessons:
+        lines.append(f"• Вывод: {html.escape(lessons)}")
+    return "\n".join(lines)
+
+
 def _mode_label(config: LiveConfig) -> tuple[str, str]:
     """Return the Russian ``(execution, network)`` mode labels for alerts."""
     execution = "DRY-RUN" if config.dry_run else "LIVE"
@@ -444,6 +588,14 @@ async def _run_stack() -> None:
             asyncio.create_task(
                 _news_watcher(news_guard, telegram, risk_manager),
                 name="news-watcher",
+            ),
+            asyncio.create_task(
+                _daily_briefing(news_guard, telegram),
+                name="daily-briefing",
+            ),
+            asyncio.create_task(
+                _post_mortem_watcher(runner, news_guard, telegram),
+                name="post-mortem-watcher",
             ),
         ]
         await _wait_for_stop(tasks, stop_event)

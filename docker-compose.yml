@@ -24,6 +24,10 @@ services:
       GIGACHAT_AUTH_KEY: ${GIGACHAT_AUTH_KEY:-}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
       GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat}
+      HF_TOKEN: ${HF_TOKEN:-}
+      WEB_DB_PATH: ${WEB_DB_PATH:-/app/data/web/users.db}
+      WEB_SITE_URL: ${WEB_SITE_URL:-https://botbybit.ru}
+      WEB_COVERS_DIR: ${WEB_COVERS_DIR:-/app/data/web/covers}
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
@@ -41,6 +45,9 @@ services:
     environment:
       BOT_DB_PATH: ${BOT_DB_PATH:-/app/data/live/tradingbot.sqlite3}
       WEB_DB_PATH: ${WEB_DB_PATH:-/app/data/web/users.db}
+      WEB_COVERS_DIR: ${WEB_COVERS_DIR:-/app/data/web/covers}
+      WEB_SITE_URL: ${WEB_SITE_URL:-https://botbybit.ru}
+      HF_TOKEN: ${HF_TOKEN:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-makefab_trading_bot}
       TELEGRAM_ADMIN_ID: ${TELEGRAM_ADMIN_ID}

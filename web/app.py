@@ -15,7 +15,9 @@ bot database is absent.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 import sqlite3
 import urllib.error
 import urllib.parse
@@ -31,6 +33,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from loguru import logger
 
 from web.auth import (
     SESSION_MAX_AGE_SECONDS,
@@ -41,6 +44,11 @@ from web.auth import (
 from web.config import WebConfig
 from web.db import BotStatsReader, WebUserStore
 from web.news_seo import SeoNewsStore
+from web.pipboy_art import (
+    DEFAULT_DAILY_LIMIT,
+    generate_missing_covers,
+    pipboy_cover_path,
+)
 
 __all__ = ["create_app"]
 
@@ -52,6 +60,15 @@ _WEB_DIR: Final[Path] = Path(__file__).resolve().parent
 
 # Static assets directory (served under ``/static``).
 _STATIC_DIR: Final[Path] = _WEB_DIR / "static"
+
+# Pip-Boy article covers cached on disk and served under ``/news/cover``. The
+# directory lives on the shared ``/app/data`` volume so covers survive restarts
+# and are visible to both the web container and any local generator run.
+_COVERS_DIR_ENV: Final[str] = "WEB_COVERS_DIR"
+_COVERS_DIR_DEFAULT: Final[str] = "/app/data/web/covers"
+
+# Media type of the generated Pip-Boy cover PNGs.
+_COVER_MEDIA_TYPE: Final[str] = "image/png"
 
 # Name of the signed session cookie.
 _SESSION_COOKIE: Final[str] = "session"
@@ -463,6 +480,94 @@ def _seed_news_store(db_path: str) -> None:
         store.close()
 
 
+def _get_covers_dir() -> Path:
+    """Return the on-disk Pip-Boy cover cache directory.
+
+    Read from :envvar:`WEB_COVERS_DIR` (default :data:`_COVERS_DIR_DEFAULT`) so
+    the path is never hard-coded (``AGENTS.md``) and the portal and the local
+    generator agree on a single location on the shared ``/app/data`` volume.
+    """
+    return Path(os.getenv(_COVERS_DIR_ENV, _COVERS_DIR_DEFAULT))
+
+
+def _has_cover(article: dict[str, Any]) -> bool:
+    """Return ``True`` when a cached Pip-Boy cover exists for ``article``.
+
+    The templates use this flag to decide whether to render the ``<img>`` so a
+    missing cover degrades to a clean text card (no broken-image icon) while the
+    background generator catches up.
+    """
+    slug = str(article.get("slug") or "")
+    if not slug:
+        return False
+    return pipboy_cover_path(_get_covers_dir(), slug).is_file()
+
+
+def _annotate_covers(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return ``articles`` with a ``has_cover`` flag set on every entry.
+
+    The flag lets the news templates render the cover ``<img>`` only for
+    articles whose Pip-Boy PNG is already cached, keeping the markup clean while
+    the background generator fills the backlog.
+    """
+    covers_dir = _get_covers_dir()
+    for article in articles:
+        slug = str(article.get("slug") or "")
+        article["has_cover"] = bool(slug) and pipboy_cover_path(covers_dir, slug).is_file()
+    return articles
+
+
+async def _generate_missing_covers_task(articles: list[dict[str, Any]]) -> None:
+    """Generate missing Pip-Boy covers in the background within the quota.
+
+    Runs as a fire-and-forget :mod:`asyncio` task from ``create_app`` so the
+    portal boots instantly; the quota-guarded generator
+    (:func:`web.pipboy_art.generate_missing_covers`) spends at most
+    :data:`web.pipboy_art.DEFAULT_DAILY_LIMIT` Hugging Face calls per UTC day.
+    Never raises: any failure is logged so a cover backlog can never break the
+    web worker.
+    """
+    try:
+        await generate_missing_covers(
+            articles, _get_covers_dir(), daily_limit=DEFAULT_DAILY_LIMIT
+        )
+    except Exception as exc:  # noqa: BLE001 - covers are best-effort
+        logger.warning("web covers: background generation failed: {}", exc)
+
+
+def _schedule_cover_backfill(app: FastAPI, config: WebConfig) -> None:
+    """Schedule a fire-and-forget cover backfill for missing article covers.
+
+    Reads the seeded article list once at startup and, when a running
+    :mod:`asyncio` loop is available, spawns
+    :func:`_generate_missing_covers_task`. The task is registered on
+    ``app.state`` so it can be cancelled on shutdown and is a no-op when there is
+    no event loop (e.g. a synchronous ``create_app`` in a unit test) or when
+    :envvar:`HF_TOKEN` is unset.
+    """
+    if not os.getenv("HF_TOKEN", "").strip():
+        return
+    try:
+        store = SeoNewsStore(config.web_db_path)
+        try:
+            articles = store.list_articles(limit=_NEWS_SITEMAP_LIMIT)
+        finally:
+            store.close()
+    except Exception as exc:  # noqa: BLE001 - covers are best-effort
+        logger.warning("web covers: cannot read article backlog: {}", exc)
+        return
+    if not articles:
+        return
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return  # no loop at startup (synchronous create_app) — nothing to schedule
+    task = loop.create_task(
+        _generate_missing_covers_task(articles), name="pipboy-cover-backfill"
+    )
+    app.state.cover_task = task
+
+
 def _open_bot_commands(db_path: str) -> sqlite3.Connection:
     """Open (creating the table) the ``bot_commands`` queue in ``db_path``.
 
@@ -666,6 +771,10 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
     # the bot reads on its next poll.
     app.state.bot_db_path = config.bot_db_path
     _seed_news_store(config.web_db_path)
+    # Kick off quota-guarded Pip-Boy cover generation for any article that still
+    # lacks one. Fire-and-forget so app startup is instant; the task stops as
+    # soon as the daily Hugging Face quota is spent.
+    _schedule_cover_backfill(app, config)
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
     if _STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
@@ -723,6 +832,7 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                     str(article.get("coin_tag", "")).upper(),
                 )
             ]
+        _annotate_covers(articles)
         return templates.TemplateResponse(
             request,
             "news.html",
@@ -733,6 +843,25 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                 coin_filters=list(_NEWS_COIN_FILTERS),
                 active_filter=active_filter,
             ),
+        )
+
+    @app.get("/news/cover/{slug}.png")
+    def news_cover(slug: str) -> Response:
+        """Serve the cached transparent Pip-Boy cover for ``slug``.
+
+        Returns ``404`` when no cover has been generated yet (the templates then
+        hide the ``<img>``), and ``200`` with ``image/png`` plus a long
+        ``Cache-Control`` once the background generator has cached the file. The
+        slug is sanitised by :func:`web.pipboy_art.pipboy_cover_path`, so the
+        path can never escape the covers directory.
+        """
+        path = pipboy_cover_path(_get_covers_dir(), slug)
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Cover not found")
+        return Response(
+            content=path.read_bytes(),
+            media_type=_COVER_MEDIA_TYPE,
+            headers={"Cache-Control": "public, max-age=86400"},
         )
 
     @app.get("/news/{slug}", response_class=HTMLResponse)
@@ -757,6 +886,7 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
                 or item.get("coin_tag") == article.get("coin_tag")
             )
         ][:3]
+        _annotate_covers([article, *related])
         return templates.TemplateResponse(
             request,
             "news_article.html",
@@ -777,6 +907,7 @@ def create_app(config: WebConfig | None = None) -> FastAPI:
         recent_trades = stats.get_closed_trades(limit=_LANDING_TRADE_LIMIT)
         with _open_news_store(request) as news_store:
             latest_articles = news_store.list_articles(limit=_LANDING_NEWS_LIMIT)
+        _annotate_covers(latest_articles)
         return templates.TemplateResponse(
             request,
             "index.html",

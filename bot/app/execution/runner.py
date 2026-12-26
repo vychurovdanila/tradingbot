@@ -21,6 +21,7 @@ messages are Russian; code, comments and logs stay English (``AGENTS.md``).
 from __future__ import annotations
 
 import sqlite3
+from collections import deque
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -36,13 +37,16 @@ from bot.app.notifications.telegram import TelegramNotifier
 from bot.app.risk.manager import RiskManager
 from bot.backtest.signals import compute_indicators, generate_signals
 
-__all__ = ["LiveRunner", "OpenPosition"]
+__all__ = ["ClosedTrade", "LiveRunner", "OpenPosition"]
 
 # ATR multiple used to ratchet the trailing stop behind the extreme price.
 _TRAIL_ATR_MULT: Final[float] = 1.2
 
 # Hard time-stop: close the position after this many closed 1H bars.
 _MAX_BARS_HELD: Final[int] = 36
+
+# Maximum number of just-closed trades buffered for the AI post-mortem drain.
+_MAX_CLOSED_TRADES: Final[int] = 20
 
 # Number of trailing 15m candles requested per pair (needs > EMA200 on 1H).
 _FRAME_LIMIT_15M: Final[int] = 900
@@ -177,6 +181,26 @@ class OpenPosition:
         return cls(**values)
 
 
+@dataclass
+class ClosedTrade:
+    """Record of one just-closed live position for AI post-mortem review.
+
+    Captured in :meth:`LiveRunner._close_position` and drained by the news/analyst
+    scheduler in ``bot/main.py`` so each closed trade gets a GigaChat review with
+    a distinct Pip-Boy cover prompt. ``exit_price`` is the last known close price
+    (or the stop price for an exchange-side stop), and ``pnl`` is signed USDT.
+    """
+
+    symbol: str
+    side: str
+    entry_price: float
+    exit_price: float
+    qty: float
+    reason: str
+    pnl: float
+    closed_at: datetime
+
+
 class LiveRunner:
     """Coordinates the hourly live trading cycle for Strategy v5.0.
 
@@ -199,6 +223,9 @@ class LiveRunner:
         self.notifier = notifier
         self._positions: dict[str, OpenPosition] = {}
         self._conn: sqlite3.Connection | None = None
+        # Bounded buffer of just-closed trades, drained by the analyst scheduler
+        # in ``bot/main.py`` for GigaChat post-mortems (never persisted).
+        self.closed_trades: deque[ClosedTrade] = deque(maxlen=_MAX_CLOSED_TRADES)
         # Timed pause state (news guard): ``paused`` mirrors ``risk_manager.paused``
         # so a scheduled auto-resume can be driven from the hourly cycle itself.
         self.paused: bool = False
@@ -500,22 +527,49 @@ class LiveRunner:
 
         # Hard time-stop after _MAX_BARS_HELD closed 1H bars.
         if position.bars_held >= _MAX_BARS_HELD:
-            await self._close_position(position, "Истёк лимит времени удержания (36 баров).")
+            await self._close_position(
+                position, "Истёк лимит времени удержания (36 баров).", close_price
+            )
             return
 
         self._save_position(position)
 
-    async def _close_position(self, position: OpenPosition, reason: str) -> None:
-        """Close ``position`` at market and drop it from the persisted state."""
+    async def _close_position(
+        self, position: OpenPosition, reason: str, exit_price: float = 0.0
+    ) -> None:
+        """Close ``position`` at market and drop it from the persisted state.
+
+        ``exit_price`` is the last known close price (or the stop price) used to
+        compute the realized ``pnl`` recorded on :attr:`closed_trades` for the AI
+        post-mortem; it defaults to ``0`` for an emergency market close where no
+        price is at hand, in which case the trade is still queued with a neutral
+        ``0`` PnL so the operator still receives a review.
+        """
         close_side = "sell" if position.side == "LONG" else "buy"
         await self.gateway.close_position_market(
             position.symbol, close_side, position.qty
+        )
+        exit_value = exit_price if exit_price > 0.0 else position.stop_loss
+        direction = 1.0 if position.side == "LONG" else -1.0
+        pnl = (exit_value - position.entry_price) * position.qty * direction
+        self.closed_trades.append(
+            ClosedTrade(
+                symbol=position.symbol,
+                side=position.side,
+                entry_price=position.entry_price,
+                exit_price=exit_value,
+                qty=position.qty,
+                reason=reason,
+                pnl=pnl,
+                closed_at=datetime.now(UTC),
+            )
         )
         self._delete_position(position.symbol)
         await self.notifier.send_message(
             f"🏁 <b>Позиция закрыта</b> {position.symbol}\n"
             f"Причина: {reason}\n"
-            f"Объём: {position.qty:.6g}"
+            f"Объём: {position.qty:.6g}\n"
+            f"Результат: {pnl:+.4f} USDT"
         )
 
     # --- emergency --------------------------------------------------------

@@ -3,6 +3,7 @@
 {% block description %}{{ article.summary_tldr }}{% endblock %}
 {% block og_title %}{{ article.title }} — botbybit.ru{% endblock %}
 {% block og_description %}{{ article.summary_tldr }}{% endblock %}
+{% block og_image %}{% if article.has_cover %}<meta property="og:image" content="https://botbybit.ru/news/cover/{{ article.slug }}.png" />{% endif %}{% endblock %}
 
 {% block scripts %}
 <!-- Schema.org Article structured data (for search & AI citation) -->
@@ -49,6 +50,13 @@
     </div>
 
     <h1 class="mt-4 text-3xl font-bold leading-tight tracking-tight text-slate-50 sm:text-4xl">{{ article.title }}</h1>
+
+    {% if article.has_cover %}
+        <img src="/news/cover/{{ article.slug }}.png"
+             alt="{{ article.title }}"
+             width="220" height="220"
+             class="mt-6 h-56 w-56 object-contain" />
+    {% endif %}
 
     <!-- TL;DR summary box (top, for AI search citation) -->
     <div class="card mt-6 rounded-2xl border-emerald-400/25 p-5 sm:p-6">

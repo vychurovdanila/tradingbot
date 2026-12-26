@@ -210,6 +210,43 @@ _GIGACHAT_SYSTEM_PROMPT: Final[str] = (
 )
 
 
+# --- GigaChat daily liquidity briefing --------------------------------------
+# System prompt for the 09:00 MSK (06:00 UTC) pre-session briefing: one compact
+# Russian macro/liquidity memo with a strict JSON contract (never markdown).
+_GIGACHAT_BRIEFING_SYSTEM_PROMPT: Final[str] = (
+    "Ты — старший аналитик ликвидности криптовалютных фьючерсов Bybit "
+    "USDT-Perpetual. Подготовь утренний брифинг ликвидности перед торговой "
+    "сессией и верни СТРОГО валидный JSON без markdown и пояснений со "
+    "следующими полями:\n"
+    '{"ru_title": str, "ru_tldr": str, "liquidity_note": str, '
+    '"watch_coins": [str], "risk_level": "LOW" | "MEDIUM" | "HIGH"}.\n'
+    "Правила: ru_title — короткий заголовок брифинга на русском. ru_tldr — одно "
+    "ёмкое предложение о ключевом риске дня. liquidity_note — 2–3 предложения о "
+    "балансе ликвидности, вероятных зонах ликвидаций и поведении фандинга. "
+    "watch_coins — монеты портфеля, требующие особого внимания. risk_level — "
+    "общая оценка риска сессии. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНЫ шаблонные заглушки: пиши "
+    "только конкретный текст по переданным рыночным данным, на русском языке."
+)
+
+# --- GigaChat trade post-mortem ---------------------------------------------
+# System prompt for the per-trade post-mortem: a short Russian breakdown of a
+# closed trade plus a Pip-Boy scene description used for the review cover.
+_GIGACHAT_POSTMORTEM_SYSTEM_PROMPT: Final[str] = (
+    "Ты — старший риск-аналитик криптовалютных деривативов и фьючерсов Bybit "
+    "USDT-Perpetual. Разбери закрытую сделку и верни СТРОГО валидный JSON без "
+    "markdown и пояснений со следующими полями:\n"
+    '{"ru_title": str, "ru_tldr": str, "verdict": str, "lessons": str, '
+    '"image_prompt": str}.\n'
+    "Правила: ru_title — короткий заголовок разбора на русском. ru_tldr — одно "
+    "ёмкое предложение об итоге сделки. verdict — оценка исполнения (что "
+    "сработало/не сработало). lessons — практический вывод на будущее. "
+    "image_prompt — ОДНО предложение на английском, описывающее сцену в стиле "
+    "Vault-Boy / Pip-Boy для обложки разбора (без текста и цифр в описании). "
+    "КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНЫ шаблонные заглушки: пиши только конкретный текст по "
+    "этой сделке, на русском языке."
+)
+
+
 def _gigachat_user_prompt(title: str, body: str, source: str) -> str:
     """Build the per-item user prompt carrying the headline, lede and source."""
     lede = (body or "").strip()[:1200]
@@ -744,14 +781,19 @@ class NewsRiskGuard:
             risk_verdict=verdict,
         )
 
-    async def _gigachat_completion(
-        self, token: str, title: str, body: str, source: str
+    async def _gigachat_chat(
+        self, system_prompt: str, user_prompt: str
     ) -> dict[str, Any] | None:
-        """Call the GigaChat chat endpoint and parse the strict-JSON verdict.
+        """Call the GigaChat chat endpoint and parse a strict-JSON answer.
 
-        Returns the decoded JSON object, or ``None`` on any transport/target
-        error or when the model output is not valid JSON.
+        Shared by every analyst flow (news verdicts, the daily liquidity
+        briefing and trade post-mortems). Returns the decoded JSON object, or
+        ``None`` on any transport/target error or when the model output is not
+        valid JSON, so every caller degrades gracefully.
         """
+        token = await self._gigachat_access_token()
+        if token is None:
+            return None
         model = os.getenv("GIGACHAT_MODEL", "GigaChat")
         headers = {
             "Authorization": f"Bearer {token}",
@@ -761,8 +803,8 @@ class NewsRiskGuard:
             "model": model,
             "temperature": _GIGACHAT_TEMPERATURE,
             "messages": [
-                {"role": "system", "content": _GIGACHAT_SYSTEM_PROMPT},
-                {"role": "user", "content": _gigachat_user_prompt(title, body, source)},
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
             ],
         }
         session = await self._get_session()
@@ -792,6 +834,69 @@ class NewsRiskGuard:
                 if isinstance(message, dict):
                     content = str(message.get("content") or "")
         return _parse_gigachat_json(content)
+
+    async def _gigachat_completion(
+        self, token: str, title: str, body: str, source: str
+    ) -> dict[str, Any] | None:
+        """Call the GigaChat chat endpoint and parse the strict-JSON verdict.
+
+        Returns the decoded JSON object, or ``None`` on any transport/target
+        error or when the model output is not valid JSON.
+        """
+        return await self._gigachat_chat(
+            _GIGACHAT_SYSTEM_PROMPT, _gigachat_user_prompt(title, body, source)
+        )
+
+    # --- daily briefing & trade post-mortems ------------------------------
+    async def daily_liquidity_briefing(self, market_context: str) -> dict[str, Any] | None:
+        """Return the GigaChat 09:00 MSK pre-session liquidity briefing.
+
+        ``market_context`` carries the raw Russian market state (portfolio coins,
+        funding and open-interest snapshots) assembled by the caller. Returns the
+        strict-JSON briefing object (``ru_title`` / ``ru_tldr`` /
+        ``liquidity_note`` / ``watch_coins`` / ``risk_level``) or ``None`` when
+        the AI step is unavailable or the answer is malformed — the scheduler
+        then skips the memo for the day instead of sending boilerplate.
+        """
+        return await self._gigachat_chat(
+            _GIGACHAT_BRIEFING_SYSTEM_PROMPT,
+            (
+                f"Рыночные данные на утро:\n{market_context.strip()}\n\n"
+                "Подготовь утренний брифинг ликвидности и верни строго JSON по схеме."
+            ),
+        )
+
+    async def trade_post_mortem(
+        self,
+        symbol: str,
+        side: str,
+        entry_price: float,
+        exit_price: float,
+        qty: float,
+        pnl: float,
+        reason: str,
+    ) -> dict[str, Any] | None:
+        """Return a GigaChat post-mortem for a closed trade.
+
+        Produces the Russian review (``ru_title`` / ``ru_tldr`` / ``verdict`` /
+        ``lessons``) plus an English ``image_prompt`` describing a Pip-Boy scene
+        for the review cover. Returns ``None`` when the AI step is unavailable or
+        the answer is malformed, so the caller simply skips the review.
+        """
+        direction = "ЛОНГ" if str(side).upper() == "LONG" else "ШОРТ"
+        pnl_pct = (pnl / (abs(entry_price * qty) or 1.0)) * 100.0
+        return await self._gigachat_chat(
+            _GIGACHAT_POSTMORTEM_SYSTEM_PROMPT,
+            (
+                f"Сделка по {symbol} ({direction}).\n"
+                f"Цена входа: {entry_price:g}\n"
+                f"Цена выхода: {exit_price:g}\n"
+                f"Объём: {qty:g}\n"
+                f"Результат: {pnl:+.4f} USDT ({pnl_pct:+.2f}%)\n"
+                f"Причина закрытия: {reason}\n\n"
+                "Разбери сделку и верни строго JSON по схеме."
+            ),
+        )
 
     # --- orchestration ----------------------------------------------------
     async def _fetch_crypto_items(self) -> list[dict[str, Any]]:

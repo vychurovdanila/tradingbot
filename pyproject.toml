@@ -12,6 +12,7 @@ dependencies = [
     "loguru",
     "plotly",
     "aiohttp",
+    "pillow",
 ]
 
 [project.optional-dependencies]

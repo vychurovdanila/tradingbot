@@ -486,6 +486,126 @@ def test_parse_gigachat_json_extracts_fenced_object() -> None:
     assert news_guard._parse_gigachat_json("") is None
 
 
+# --- daily liquidity briefing & trade post-mortems -------------------------
+
+
+def _capture_chat(guard: NewsRiskGuard, reply: dict[str, Any] | None) -> list[tuple[str, str]]:
+    """Replace ``_gigachat_chat`` with a stub recording ``(system, user)`` pairs."""
+    calls: list[tuple[str, str]] = []
+
+    async def fake_chat(system_prompt: str, user_prompt: str) -> dict[str, Any] | None:
+        calls.append((system_prompt, user_prompt))
+        return reply
+
+    guard._gigachat_chat = fake_chat  # type: ignore[method-assign]
+    return calls
+
+
+def test_daily_liquidity_briefing_uses_briefing_prompt(tmp_path: Path) -> None:
+    """The briefing flow sends the briefing system prompt and market context."""
+    guard = NewsRiskGuard(_make_config(tmp_path / "guard.sqlite3"))
+    reply = {
+        "ru_title": "Брифинг ликвидности",
+        "ru_tldr": "Тонкий стакан перед выходом CPI.",
+        "liquidity_note": "Асимметрия ликвидности на ETH и SOL.",
+        "watch_coins": ["ETH", "SOL"],
+        "risk_level": "HIGH",
+    }
+    calls = _capture_chat(guard, reply)
+
+    briefing = asyncio.run(
+        guard.daily_liquidity_briefing("Монеты портфеля: ETH, SOL.")
+    )
+    asyncio.run(guard.close())
+
+    assert briefing == reply
+    assert len(calls) == 1
+    system_prompt, user_prompt = calls[0]
+    assert system_prompt == news_guard._GIGACHAT_BRIEFING_SYSTEM_PROMPT
+    assert "Монеты портфеля: ETH, SOL." in user_prompt
+
+
+def test_daily_liquidity_briefing_returns_none_without_analyst(
+    tmp_path: Path,
+) -> None:
+    """A ``None`` analyst reply leaves the briefing unset (no boilerplate)."""
+    guard = NewsRiskGuard(_make_config(tmp_path / "guard.sqlite3"))
+    _capture_chat(guard, None)
+
+    assert asyncio.run(guard.daily_liquidity_briefing("context")) is None
+    asyncio.run(guard.close())
+
+
+def test_trade_post_mortem_uses_postmortem_prompt(tmp_path: Path) -> None:
+    """The post-mortem flow sends trade details and returns the review."""
+    guard = NewsRiskGuard(_make_config(tmp_path / "guard.sqlite3"))
+    reply = {
+        "ru_title": "Разбор LONG SOL",
+        "ru_tldr": "Трейлинг удержал тренд.",
+        "verdict": "Исполнение чистое.",
+        "lessons": "Держать стоп по ATR.",
+        "image_prompt": "a Vault-Boy trader riding a bullish SOL wave",
+    }
+    calls = _capture_chat(guard, reply)
+
+    review = asyncio.run(
+        guard.trade_post_mortem(
+            symbol="SOL/USDT:USDT",
+            side="LONG",
+            entry_price=89.58,
+            exit_price=85.56,
+            qty=2.0,
+            pnl=-8.04,
+            reason="Трейлинг-стоп.",
+        )
+    )
+    asyncio.run(guard.close())
+
+    assert review == reply
+    assert len(calls) == 1
+    system_prompt, user_prompt = calls[0]
+    assert system_prompt == news_guard._GIGACHAT_POSTMORTEM_SYSTEM_PROMPT
+    assert "SOL/USDT:USDT" in user_prompt
+    assert "ЛОНГ" in user_prompt
+    assert "Трейлинг-стоп." in user_prompt
+    assert "USDT" in user_prompt
+
+
+def test_trade_post_mortem_formats_short_side(tmp_path: Path) -> None:
+    """A ``SHORT`` trade is labelled as ``ШОРТ`` in the user prompt."""
+    guard = NewsRiskGuard(_make_config(tmp_path / "guard.sqlite3"))
+    calls = _capture_chat(guard, {"ru_tldr": "ок"})
+
+    asyncio.run(
+        guard.trade_post_mortem(
+            symbol="ETH/USDT:USDT",
+            side="SHORT",
+            entry_price=2231.0,
+            exit_price=2066.0,
+            qty=1.0,
+            pnl=10.0,
+            reason="Тейк-профит.",
+        )
+    )
+    asyncio.run(guard.close())
+
+    _, user_prompt = calls[0]
+    assert "ШОРТ" in user_prompt
+
+
+def test_gigachat_chat_returns_none_without_auth_key(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """``_gigachat_chat`` degrades to ``None`` when GigaChat is unconfigured."""
+    monkeypatch.delenv("GIGACHAT_AUTH_KEY", raising=False)
+    guard = NewsRiskGuard(_make_config(tmp_path / "guard.sqlite3"))
+
+    result = asyncio.run(guard._gigachat_chat("sys", "user"))
+    asyncio.run(guard.close())
+
+    assert result is None
+
+
 def test_gigachat_drops_irrelevant_item(tmp_path: Path) -> None:
     """``is_relevant == False`` drops the crypto alert entirely (no boilerplate)."""
     guard = _make_guard(

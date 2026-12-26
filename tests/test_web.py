@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from web.app import create_app
 from web.config import WebConfig
@@ -942,3 +944,67 @@ def test_admin_bot_control_forbidden_for_non_admin(client: TestClient) -> None:
         follow_redirects=False,
     )
     assert response.status_code == 403
+
+
+# --- Pip-Boy covers --------------------------------------------------------
+
+
+def _write_cover(config: WebConfig, slug: str) -> Path:
+    """Write a tiny valid PNG cover for ``slug`` under the configured covers dir.
+
+    Uses :func:`web.pipboy_art.pipboy_cover_path` so the on-disk filename matches
+    exactly what the web route and templates expect.
+    """
+    from web.pipboy_art import pipboy_cover_path
+
+    covers_dir = Path(os.environ["WEB_COVERS_DIR"])
+    covers_dir.mkdir(parents=True, exist_ok=True)
+    path = pipboy_cover_path(covers_dir, slug)
+    Image.new("RGBA", (16, 16), (5, 8, 15, 255)).save(path)
+    return path
+
+
+@pytest.fixture()
+def cover_config(tmp_path: Path) -> WebConfig:
+    """Return a web config whose covers dir points at a temporary directory."""
+    covers_dir = tmp_path / "covers"
+    covers_dir.mkdir()
+    os.environ["WEB_COVERS_DIR"] = str(covers_dir)
+    # No ``HF_TOKEN`` is set so the background cover backfill stays disabled and
+    # the test never makes a Hugging Face call.
+    os.environ.pop("HF_TOKEN", None)
+    return WebConfig(
+        _env_file=None,
+        bot_db_path=str(tmp_path / "bot" / "state.db"),
+        web_db_path=str(tmp_path / "web" / "users.db"),
+        telegram_bot_token=_BOT_TOKEN,
+        telegram_admin_id=_ADMIN_ID,
+        session_secret=_SESSION_SECRET,
+        site_domain="botbybit.ru",
+    )
+
+
+def test_news_cover_route_returns_404_when_missing(client: TestClient) -> None:
+    """``/news/cover/{slug}.png`` returns ``404`` until a cover is generated."""
+    response = client.get(f"/news/cover/{_SEEDED_SLUG}.png")
+    assert response.status_code == 404
+
+
+def test_news_cover_route_serves_png_and_renders_image(
+    cover_config: WebConfig,
+) -> None:
+    """A cached cover is served as ``image/png`` and rendered by the templates."""
+    with TestClient(create_app(cover_config)) as cover_client:
+        _write_cover(cover_config, _SEEDED_SLUG)
+
+        response = cover_client.get(f"/news/cover/{_SEEDED_SLUG}.png")
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/png"
+        assert response.content  # non-empty PNG body
+
+        listing = cover_client.get("/news")
+        assert f"/news/cover/{_SEEDED_SLUG}.png" in listing.text
+
+        article = cover_client.get(f"/news/{_SEEDED_SLUG}")
+        assert f"/news/cover/{_SEEDED_SLUG}.png" in article.text
+        assert 'property="og:image"' in article.text

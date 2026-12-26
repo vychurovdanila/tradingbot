@@ -391,3 +391,77 @@ def test_seed_purges_legacy_boilerplate_rows(store: SeoNewsStore) -> None:
         assert "В первые 15" not in article["body_html"]
 
 
+# --- Pip-Boy cover prompts -------------------------------------------------
+
+
+def test_seeded_articles_expose_unique_image_prompts(store: SeoNewsStore) -> None:
+    """Every seeded article carries a non-empty, unique Pip-Boy cover prompt."""
+    store.seed_default_articles()
+    prompts = [article["image_prompt"] for article in store.list_articles(50)]
+
+    assert len(prompts) == 14
+    assert all(prompt.strip() for prompt in prompts)
+    assert len(set(prompts)) == 14
+
+
+def test_ingest_uses_ai_image_prompt(store: SeoNewsStore) -> None:
+    """A GigaChat ``image_prompt`` is stored verbatim on the article."""
+    scene = "a Vault-Boy trader surfing a giant SOL candlestick wave"
+    slug = store.ingest_from_news_alert(
+        title="Solana network outage halts validator blocks",
+        source="CoinDesk",
+        matched_tags=["SOL"],
+        severity="medium",
+        image_prompt=scene,
+    )
+
+    article = store.get_article(slug)
+    assert article is not None
+    assert article["image_prompt"] == scene
+
+
+def test_ingest_derives_cover_prompt_without_ai(store: SeoNewsStore) -> None:
+    """Without an AI prompt a coin-specific cover scene is derived."""
+    slug = store.ingest_from_news_alert(
+        title="Solana network outage halts validator blocks",
+        source="CoinDesk",
+        matched_tags=["SOL"],
+        severity="medium",
+    )
+
+    article = store.get_article(slug)
+    assert article is not None
+    assert article["image_prompt"].strip()
+    assert "SOL" in article["image_prompt"]
+
+
+def test_image_prompt_column_migration_is_additive(tmp_path: Path) -> None:
+    """An older ``seo_articles`` schema is upgraded in place on open."""
+    import sqlite3
+
+    db_path = tmp_path / "legacy" / "articles.db"
+    db_path.parent.mkdir(parents=True)
+    legacy = sqlite3.connect(str(db_path))
+    legacy.execute(
+        """
+        CREATE TABLE seo_articles (
+            slug TEXT PRIMARY KEY, title TEXT NOT NULL, summary_tldr TEXT NOT NULL,
+            category TEXT NOT NULL, coin_tag TEXT NOT NULL, body_html TEXT NOT NULL,
+            keywords TEXT NOT NULL, published_at TEXT NOT NULL
+        )
+        """
+    )
+    legacy.commit()
+    legacy.close()
+
+    store = SeoNewsStore(str(db_path))
+    try:
+        columns = {
+            row[1]
+            for row in store._connect().execute("PRAGMA table_info(seo_articles)")
+        }
+        assert "image_prompt" in columns
+    finally:
+        store.close()
+
+

@@ -64,6 +64,12 @@
             {% for article in articles %}
                 <a href="/news/{{ article.slug }}"
                    class="card group flex flex-col rounded-2xl p-5 transition hover:border-emerald-400/40 sm:p-6">
+                    {% if article.has_cover %}
+                        <img src="/news/cover/{{ article.slug }}.png"
+                             alt="{{ article.title }}"
+                             loading="lazy" width="96" height="96"
+                             class="mb-4 h-24 w-24 self-center object-contain" />
+                    {% endif %}
                     <div class="flex items-center gap-2">
                         <span class="rounded-full border border-cyan-400/25 bg-cyan-400/10 px-2.5 py-1 font-mono text-[11px] font-medium text-cyan-300">{{ article.coin_tag }}</span>
                         <span class="text-[11px] uppercase tracking-wide text-slate-500">{{ article.category }}</span>
